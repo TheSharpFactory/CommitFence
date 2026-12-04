@@ -60,18 +60,24 @@ internal sealed class SampleCodeTrial
     /// <summary>
     /// Tries the rule on the code of a file, which the rule's paths are matched against. A file below the folder of the
     /// settings file is read by its real path, and never through a link that leads outside that folder; the result names the
-    /// file it judged.
+    /// file it judged, and what the reading of the file's project could not tell, as a review says it.
     /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="settingsPath">The path of the settings file.</param>
+    /// <param name="filePath">The path of the file.</param>
+    /// <param name="repositoryFolder">The work folder of the repository the file is in; null when it is in no repository.</param>
     /// <exception cref="RuleChangeException">The file lies behind a link that leads outside the folder of the settings file,
     /// or cannot be read.</exception>
-    public RuleTryResult OnFile(RuleDefinition rule, string settingsPath, string filePath)
+    public RuleTryResult OnFile(RuleDefinition rule, string settingsPath, string filePath, string repositoryFolder)
     {
         var full = RealFile(settingsPath, Path.GetFullPath(filePath));
         var shownName = ShownName(settingsPath, full);
+        var notes = new List<string>();
 
         CheckReadable(full, shownName);
 
-        var result = OnReadableFile(rule, settingsPath, full, shownName);
+        var sample = new SampleFile(shownName, full, repositoryFolder);
+        var result = OnReadableFile(rule, settingsPath, sample, notes);
 
         return new RuleTryResult
         {
@@ -80,14 +86,17 @@ internal sealed class SampleCodeTrial
             Reason = result.Reason,
             Line = result.Line,
             Column = result.Column,
-            File = shownName
+            File = shownName,
+            Notes = notes
         };
     }
 
-    private RuleTryResult OnReadableFile(RuleDefinition rule, string settingsPath, string full, string shownName)
+    private RuleTryResult OnReadableFile(RuleDefinition rule, string settingsPath, SampleFile sample, List<string> notes)
     {
         var language = LanguageOf(rule);
         var analysis = AnalysisOf(language);
+        var full = sample.FullPath;
+        var shownName = sample.ShownName;
 
         if(language.OwnsFile(full) && !analysis.JudgesFile(full))
             return Outside(rule, shownName, OnProjectFile(rule, language, full, shownName));
@@ -99,9 +108,12 @@ internal sealed class SampleCodeTrial
 
         try
         {
-            var projectFolder = FindProjectFolder(language, settingsPath, full);
+            var project = FindProject(language, analysis, settingsPath, sample);
+            var noteFolder = sample.RepositoryFolder == null ? Path.GetDirectoryName(Path.GetFullPath(settingsPath)) : sample.RepositoryFolder;
 
-            return Outside(rule, shownName, Tried(analysis.JudgeFile(full, projectFolder, rule)));
+            notes.AddRange(ProjectNoteText.Of(project.Notes, noteFolder));
+
+            return Outside(rule, shownName, Tried(analysis.JudgeFile(full, project, rule)));
         }
         catch(CodeReadException exception)
         {
@@ -149,15 +161,22 @@ internal sealed class SampleCodeTrial
         }
     }
 
-    // the folder of the settings file is the repository's folder: the project of the file is looked for no higher than there
-    private string FindProjectFolder(ILanguage language, string settingsPath, string full)
+    // the project of the file is read from the working folder as a review of the file reads it, no higher than the
+    // repository's folder; a file in no repository has its project looked for no higher than the folder of the settings
+    // file, and nothing above the project's folder is read
+    private ProjectContext FindProject(ILanguage language, ICodeAnalysis analysis, string settingsPath, SampleFile sample)
     {
-        var repositoryFolder = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
+        var folders = new ProjectFolders(new WorkFolderFileStore(_fileSystem), language.Toolchain);
+        var projects = new ProjectContexts(folders, analysis);
+        var full = sample.FullPath;
 
-        if(repositoryFolder == null)
-            return null;
+        if(sample.RepositoryFolder != null)
+            return projects.ForFile(sample.RepositoryFolder, full);
 
-        return new ProjectFolders(_fileSystem, language.Toolchain).Find(repositoryFolder, full);
+        var settingsFolder = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
+        var projectFolder = settingsFolder == null ? null : folders.Find(settingsFolder, full);
+
+        return projects.ForFile(projectFolder == null ? Path.GetDirectoryName(full) : projectFolder, full);
     }
 
     private RuleTryResult OnProjectFile(RuleDefinition rule, ILanguage language, string full, string shownName)

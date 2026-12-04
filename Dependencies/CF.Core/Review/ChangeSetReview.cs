@@ -183,7 +183,8 @@ public sealed class ChangeSetReview
 
     /// <summary>
     /// The files of the change set. They are read where they are, in the working folder, except the ones the working folder
-    /// holds in another version than the tree under review: those are judged from the text git holds.
+    /// holds in another version than the tree under review: those are judged from the text git holds. The project of every
+    /// file is read from the tree under review.
     /// </summary>
     private void ReviewEachFile(ChangeSetFiles files, ReviewRun run)
     {
@@ -192,7 +193,16 @@ public sealed class ChangeSetReview
 
         var differing = FindFilesDifferingInWorkFolder(files);
 
-        ReviewFiles(files, differing, run);
+        // the projects of the files are read as the reviewed tree holds them, whichever copy of a file is judged
+        run.ProjectStore = new GitTreeFileStore(_git, files.Tree.Repository, files.Tree.ChangeSet.Tree);
+        try
+        {
+            ReviewFiles(files, differing, run);
+        }
+        finally
+        {
+            run.ProjectStore = null;
+        }
     }
 
     /// <summary>

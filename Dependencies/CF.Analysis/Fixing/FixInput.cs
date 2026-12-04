@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CF.Core.Rules;
 
@@ -16,6 +17,9 @@ internal sealed class FixInput
 
     /// <summary>The full path of the folder of the project the file belongs to; nothing when it is not known.</summary>
     public string ProjectFolder { get; init; }
+
+    /// <summary>The global usings the build of the file's project adds, each one line of C#; none for a fragment or code with no project.</summary>
+    public IReadOnlyList<string> GlobalUsings { get; init; } = Array.Empty<string>();
 
     /// <summary>True when the text is a fragment of code: statements or one member on their own may stand for a file.</summary>
     public bool IsFragment { get; init; }

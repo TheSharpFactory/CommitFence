@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace CF.Core.Fixes;
 
 /// <summary>The fix, or the reason it could not be prepared. An empty answer means nothing is known about a fix.</summary>
@@ -20,6 +23,12 @@ public sealed record FixAnswer
 
     /// <summary>Whether the settings could not be read.</summary>
     public bool SettingsProblem { get; init; }
+
+    /// <summary>
+    /// What the reading of the file's project could not tell, each once and as a review says it: the file, a colon and the
+    /// sentence; empty when there is nothing to say.
+    /// </summary>
+    public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
 
     /// <summary>The message to show when there is no fix.</summary>
     public string NoFixText

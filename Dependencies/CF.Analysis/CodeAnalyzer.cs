@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using CF.Analysis.Build;
 using CF.Analysis.Fixing;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -54,8 +55,8 @@ public static class CodeAnalyzer
     /// Fixes the places of one C# file that break one rule, on the text given: a rule and a text in, the fixed and proven text out.
     /// </summary>
     /// <remarks>
-    /// The file is not opened: the text is read as the file at the path, which is only a name, with the project folder used as
-    /// <see cref="JudgeFile(string, string, RuleDefinition)" /> uses one. Nothing is written, no process is started, the
+    /// The file is not opened: the text is read as the file at the path, which is only a name, with the folder of the project used as
+    /// <see cref="JudgeFile(string, ProjectContext, RuleDefinition)" /> uses one. Nothing is written, no process is started, the
     /// compiler is asked for no error list and no .editorconfig is read. The text is walked exactly as a review walks it; each
     /// place that breaks the rule is changed by the writer of its word, the changes that do not touch one another are made, and
     /// the new text is walked again, up to five passes. A text with code switched by a symbol (any #if), or that does not parse,
@@ -87,7 +88,8 @@ public static class CodeAnalyzer
         {
             Text = code.Text,
             FilePath = Path.GetFullPath(code.Path),
-            ProjectFolder = ProjectFolderOf(code.ProjectFolder),
+            ProjectFolder = ProjectFolderOf(FolderOf(code.Project)),
+            GlobalUsings = GlobalUsingsOf(code.Project),
             IsFragment = false,
             Rule = rule,
             LinesToLeaveAlone = code.LinesToLeaveAlone == null ? Array.Empty<int>() : code.LinesToLeaveAlone,
@@ -135,6 +137,41 @@ public static class CodeAnalyzer
     }
 
     /// <summary>
+    /// Reads what the build of a C# project adds to every file of its code, from the texts of its build files: nothing is
+    /// opened and nothing is built.
+    /// </summary>
+    /// <remarks>
+    /// The global usings are the ones the SDK would write: the SDK's own list, read from the installed .NET, when the project
+    /// sets ImplicitUsings, and the project's Using items, in the order MSBuild imports Directory.Build.props, the project
+    /// file and Directory.Build.targets. Conditions are read for the properties the files set and the target framework; what
+    /// cannot be told without building goes the way of fewer usings, and a note says so. Each project file in the folder, and
+    /// each of its target frameworks, is read on its own, and the code gets the usings every one of them gets. An
+    /// <c>Import</c> of a file is not followed: a project that has one gets no global using, and a note says so.
+    /// </remarks>
+    /// <param name="folder">The full path of the folder that holds the project file; null when the code has no project, and then nothing is added.</param>
+    /// <param name="files">The texts of the project files in the folder and of the nearest Directory.Build.props and Directory.Build.targets the caller read; any other file is not taken.</param>
+    /// <returns>The project, with its global usings and what could not be told; never null.</returns>
+    /// <exception cref="ArgumentNullException">The files are null.</exception>
+    public static ProjectContext ReadProject(string folder, IReadOnlyList<ProjectFileText> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+
+        return BuildUsings.Read(folder, files);
+    }
+
+    /// <summary>
+    /// Whether the build of every C# project at or below a file's folder reads the file, the nearest one of its name.
+    /// </summary>
+    /// <param name="path">The path of the file.</param>
+    /// <returns>True for Directory.Build.props and Directory.Build.targets, whatever their case.</returns>
+    public static bool IsSharedBuildFile(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        return BuildFileNames.IsShared(path);
+    }
+
+    /// <summary>
     /// Finds what the code of every C# file under a folder breaks of the rules, as one unit and with no build: the files are
     /// read from disk, in parallel, and what the code means is told by the compiler's workspace.
     /// </summary>
@@ -147,14 +184,17 @@ public static class CodeAnalyzer
     /// full, as <see cref="AnalyzeFile(string, IReadOnlyList{RuleDefinition})" /> writes it. A class's folder inside its project
     /// is told from the project files met by the same walk of the folder: a file whose name ends in .csproj, whatever its
     /// case, and the project of a file is the nearest folder at or above it, inside the folder given, that holds one. A
-    /// file with none has no such property, and nothing above the folder given is looked at.
+    /// file with none has no such property, and nothing above the folder given is looked at. The projects the walk meets are
+    /// read as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> reads them, with the Directory.Build.props and
+    /// Directory.Build.targets the same walk meets.
     /// </remarks>
     /// <param name="folder">The folder; a folder named bin or obj below it is left out.</param>
     /// <param name="rules">The rules to judge, all of them, whatever their enabled flag: the caller passes the ones it wants.</param>
     /// <returns>
     /// The findings: the files in the ordinal order of their full paths, in each the rules in the order given and in each
     /// rule the artifacts in the order of the code; the same rule, line, column and message once in a file. The file of a
-    /// finding is the full path. Beside them, the full path of each C# file read, in ordinal order.
+    /// finding is the full path. Beside them, the full path of each C# file read, in ordinal order, and the notes of the
+    /// projects read.
     /// </returns>
     /// <exception cref="ArgumentNullException">The folder or the rules are null.</exception>
     /// <exception cref="DirectoryNotFoundException">The folder does not exist.</exception>
@@ -162,44 +202,59 @@ public static class CodeAnalyzer
     /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
     public static FolderAnalysis AnalyzeFolder(string folder, IReadOnlyList<RuleDefinition> rules)
     {
-        return AnalyzeFolder(folder, null, rules);
+        return AnalyzeFolder(folder, null, null, rules);
     }
 
     /// <summary>
     /// Finds what the code of every C# file under a folder breaks of the rules, as
-    /// <see cref="AnalyzeFolder(string, IReadOnlyList{RuleDefinition})" /> does, with the folder of the folder's own project given
-    /// by the caller.
+    /// <see cref="AnalyzeFolder(string, IReadOnlyList{RuleDefinition})" /> does, with the folder's own project and the build
+    /// files above the folder given by the caller.
     /// </summary>
     /// <remarks>
-    /// The project folder is a path the caller gives: the library does not look at the disk for it, lists nothing because of
-    /// it and does not check it. A file with no project file at or above it inside the folder given belongs to that project
-    /// folder; a file under a project file met inside the folder belongs to that nearer one. With no project folder, such a
-    /// file has no folder inside a project, and a rule that asks about it is not judged.
+    /// The project and the build files are what the caller read: the library does not look at the disk for them and does not
+    /// check them. A file with no project file at or above it inside the folder given belongs to that project; a file under a
+    /// project file met inside the folder belongs to that nearer one, which is read with the nearest Directory.Build.props and
+    /// Directory.Build.targets the walk meets at or above it, or else with the ones the caller read at or above the folder.
+    /// One compilation cannot give two projects different global usings: when the projects of the folder add different ones,
+    /// a using whose namespace or type exists nowhere in what is read is left out first (asked of the same compilation the
+    /// files are then judged in, so the code is read once), and then only the largest group of files whose projects add the
+    /// same ones is read together (of two as large, the one with the ordinal first project folder). The other files are
+    /// walked so that what is needed as a constant is told from all of them, and are neither judged nor among the files read:
+    /// the caller judges each on its own with its own project. With no project folder, a file with no project file inside the
+    /// folder has no folder inside a project, and a rule that asks about it is not judged.
     /// </remarks>
     /// <param name="folder">The folder; a folder named bin or obj below it is left out.</param>
-    /// <param name="projectFolder">The folder that holds the project file of the folder itself, found by the caller at or above it; null when it is not known.</param>
+    /// <param name="project">The project of the folder itself, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it; null when nothing is known.</param>
+    /// <param name="above">The texts of the nearest Directory.Build.props and Directory.Build.targets at or above the folder, never above the repository's folder; null for none.</param>
     /// <param name="rules">The rules to judge, all of them, whatever their enabled flag: the caller passes the ones it wants.</param>
     /// <returns>
-    /// The findings: the files in the ordinal order of their full paths, in each the rules in the order given and in each
-    /// rule the artifacts in the order of the code; the same rule, line, column and message once in a file. The file of a
-    /// finding is the full path. Beside them, the full path of each C# file read, in ordinal order.
+    /// The findings of the files read: the files in the ordinal order of their full paths, in each the rules in the order given
+    /// and in each rule the artifacts in the order of the code; the same rule, line, column and message once in a file. The
+    /// file of a finding is the full path. Beside them, the full path of each C# file read, in ordinal order, and the notes of
+    /// the projects the walk met.
     /// </returns>
     /// <exception cref="ArgumentNullException">The folder or the rules are null.</exception>
     /// <exception cref="DirectoryNotFoundException">The folder does not exist.</exception>
     /// <exception cref="CodeReadException">A file has a syntax error; the message names the file.</exception>
     /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
-    public static FolderAnalysis AnalyzeFolder(string folder, string projectFolder, IReadOnlyList<RuleDefinition> rules)
+    public static FolderAnalysis AnalyzeFolder(string folder, ProjectContext project, IReadOnlyList<ProjectFileText> above, IReadOnlyList<RuleDefinition> rules)
     {
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(rules);
 
         var met = SourceFolder.Walk(folder);
         var paths = met.Code;
-        var projectFolders = new ProjectFolderMap(folder, met.Projects, projectFolder).Of(paths);
-        var source = SourceOf(ProjectName, paths, null);
+        var projectFolders = new ProjectFolderMap(folder, met.Projects, FolderOf(project)).Of(paths);
+        var projects = new FolderProjects(folder, met, project, above);
+        var source = SourceOf(paths, null, Array.Empty<string>());
 
         using(var analysis = new ProjectAnalysis(source))
         {
+            var reading = projects.Choose(paths, projectFolders, analysis);
+
+            analysis.AddGlobalUsings(reading.GlobalUsings);
+            analysis.MakeCompilation();
+
             var walked = new FolderArtifacts(analysis, paths, projectFolders);
 
             Parallel.For(0, paths.Count, walked.Walk);
@@ -207,14 +262,16 @@ public static class CodeAnalyzer
             ConstNeeds.Answer(walked.Files);
 
             var judge = new RuleJudge(rules);
+            var judged = new HashSet<string>(reading.Files, FilePaths.Comparer());
             var findings = new List<Finding>();
 
             foreach(var file in walked.Files)
             {
-                findings.AddRange(judge.Judge(file));
+                if(judged.Contains(file.Path))
+                    findings.AddRange(judge.Judge(file));
             }
 
-            return new FolderAnalysis(findings, paths);
+            return new FolderAnalysis(findings, reading.Files, projects.Notes);
         }
     }
 
@@ -238,10 +295,26 @@ public static class CodeAnalyzer
     /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
     public static IReadOnlyList<Finding> AnalyzeFragment(string code, IReadOnlyList<RuleDefinition> rules)
     {
+        return AnalyzeFragment(code, null, rules);
+    }
+
+    /// <summary>
+    /// Finds what one piece of C# code breaks of the rules, as <see cref="AnalyzeFragment(string, IReadOnlyList{RuleDefinition})" />
+    /// does, read with the global usings of the project it belongs to.
+    /// </summary>
+    /// <param name="code">The code.</param>
+    /// <param name="project">The project the code belongs to, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it; null when none is known. Its folder is not used: the code has no file.</param>
+    /// <param name="rules">The rules to judge, all of them, whatever their enabled flag.</param>
+    /// <returns>The same answer as <see cref="AnalyzeFragment(string, IReadOnlyList{RuleDefinition})" />.</returns>
+    /// <exception cref="ArgumentNullException">The code or the rules are null.</exception>
+    /// <exception cref="CodeReadException">The code cannot be parsed, as a file or as a script.</exception>
+    /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
+    public static IReadOnlyList<Finding> AnalyzeFragment(string code, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
+    {
         ArgumentNullException.ThrowIfNull(code);
         ArgumentNullException.ThrowIfNull(rules);
 
-        var source = FragmentSource(code);
+        var source = FragmentSource(code, project);
 
         using(var analysis = new ProjectAnalysis(source))
         {
@@ -279,17 +352,17 @@ public static class CodeAnalyzer
 
     /// <summary>
     /// Finds what the code of one C# file breaks of the rules, as <see cref="AnalyzeFile(string, IReadOnlyList{RuleDefinition})" />
-    /// does, with the folder of the file's project given by the caller.
+    /// does, with the file's project given by the caller.
     /// </summary>
     /// <remarks>
-    /// The project folder is a path the caller gives: the library does not look at the disk for it and does not check it. A
-    /// class's folder inside its project is the path from the project folder to the file's own directory, written with forward
-    /// slashes and starting with a slash, and a slash alone when the file is beside the project file. With no project folder,
-    /// or one that does not hold the file's directory, that property is not written, and a rule that asks about it is not
-    /// judged.
+    /// The project is what the caller read: the library does not look at the disk for it and does not check it. The file is
+    /// read with the project's global usings. A class's folder inside its project is the path from the project folder to the
+    /// file's own directory, written with forward slashes and starting with a slash, and a slash alone when the file is beside
+    /// the project file. With no project folder, or one that does not hold the file's directory, that property is not
+    /// written, and a rule that asks about it is not judged.
     /// </remarks>
     /// <param name="file">The path of the file.</param>
-    /// <param name="projectFolder">The folder that holds the file's project file; null when it is not known.</param>
+    /// <param name="project">The file's project, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it; null when none is known.</param>
     /// <param name="rules">The rules to judge, all of them, whatever their enabled flag.</param>
     /// <returns>
     /// The findings: the rules in the order given and in each rule the artifacts in the order of the code; the same rule,
@@ -299,21 +372,17 @@ public static class CodeAnalyzer
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="CodeReadException">The file has a syntax error; the message gives the place in the file and does not name it.</exception>
     /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
-    public static IReadOnlyList<Finding> AnalyzeFile(string file, string projectFolder, IReadOnlyList<RuleDefinition> rules)
+    public static IReadOnlyList<Finding> AnalyzeFile(string file, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(rules);
 
-        var path = Path.GetFullPath(file);
-
-        if(!File.Exists(path))
-            throw new FileNotFoundException("The file does not exist.", path);
-
-        var source = SourceOf(ProjectName, new string[] { path }, null);
+        var path = ExistingFile(file);
+        var source = SourceOf(new string[] { path }, null, GlobalUsingsOf(project));
 
         using(var analysis = new ProjectAnalysis(source))
         {
-            var walked = WalkFile(analysis, path, projectFolder);
+            var walked = WalkFile(analysis, path, FolderOf(project));
 
             return new RuleJudge(rules).Judge(walked);
         }
@@ -339,7 +408,7 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(code);
         ArgumentNullException.ThrowIfNull(rule);
 
-        var source = FragmentSource(code);
+        var source = FragmentSource(code, null);
 
         using(var analysis = new ProjectAnalysis(source))
         {
@@ -373,44 +442,50 @@ public static class CodeAnalyzer
 
     /// <summary>
     /// Tells what one rule says of each artifact of its type in one C# file, as <see cref="JudgeFile(string, RuleDefinition)" />
-    /// does, with the folder of the file's project given by the caller.
+    /// does, with the file's project given by the caller.
     /// </summary>
     /// <remarks>
-    /// The project folder is a path the caller gives, and the library does not check it against the disk; see
-    /// <see cref="AnalyzeFile(string, string, IReadOnlyList{RuleDefinition})" />. With no project folder, an artifact whose rule asks
-    /// for the folder inside the project is not covered, and says so.
+    /// The project is what the caller read, and the library does not check it against the disk; see
+    /// <see cref="AnalyzeFile(string, ProjectContext, IReadOnlyList{RuleDefinition})" />. With no project folder, an artifact whose
+    /// rule asks for the folder inside the project is not covered, and says so.
     /// </remarks>
     /// <param name="file">The path of the file.</param>
-    /// <param name="projectFolder">The folder that holds the file's project file; null when it is not known.</param>
+    /// <param name="project">The file's project, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it; null when none is known.</param>
     /// <param name="rule">The rule to try, whatever its enabled flag.</param>
     /// <returns>One verdict for each artifact of the rule's type, in the order the artifacts start in the code.</returns>
     /// <exception cref="ArgumentNullException">The file or the rule is null.</exception>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     /// <exception cref="CodeReadException">The file has a syntax error; the message gives the place in the file and does not name it.</exception>
     /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
-    public static IReadOnlyList<ArtifactVerdict> JudgeFile(string file, string projectFolder, RuleDefinition rule)
+    public static IReadOnlyList<ArtifactVerdict> JudgeFile(string file, ProjectContext project, RuleDefinition rule)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(rule);
 
-        var path = Path.GetFullPath(file);
-
-        if(!File.Exists(path))
-            throw new FileNotFoundException("The file does not exist.", path);
-
-        var source = SourceOf(ProjectName, new string[] { path }, null);
+        var path = ExistingFile(file);
+        var source = SourceOf(new string[] { path }, null, GlobalUsingsOf(project));
 
         using(var analysis = new ProjectAnalysis(source))
         {
-            var walked = WalkFile(analysis, path, projectFolder);
+            var walked = WalkFile(analysis, path, FolderOf(project));
 
             return TrialJudge.Judge(walked, rule);
         }
     }
 
-    private static ProjectSource FragmentSource(string code)
+    private static string ExistingFile(string file)
     {
-        var source = SourceOf(ProjectName, Array.Empty<string>(), code);
+        var path = Path.GetFullPath(file);
+
+        if(!File.Exists(path))
+            throw new FileNotFoundException("The file does not exist.", path);
+
+        return path;
+    }
+
+    private static ProjectSource FragmentSource(string code, ProjectContext project)
+    {
+        var source = SourceOf(Array.Empty<string>(), code, GlobalUsingsOf(project));
 
         source.FragmentKind = FragmentSyntax.KindOf(code);
 
@@ -443,15 +518,26 @@ public static class CodeAnalyzer
         return Path.GetFullPath(projectFolder);
     }
 
-    private static ProjectSource SourceOf(string name, IReadOnlyList<string> files, string fragment)
+    private static string FolderOf(ProjectContext project)
+    {
+        return project == null ? null : project.Folder;
+    }
+
+    private static IReadOnlyList<string> GlobalUsingsOf(ProjectContext project)
+    {
+        return project == null ? Array.Empty<string>() : project.Directives;
+    }
+
+    private static ProjectSource SourceOf(IReadOnlyList<string> files, string fragment, IReadOnlyList<string> globalUsings)
     {
         return new ProjectSource
         {
-            Name = name,
+            Name = ProjectName,
             Files = files,
             Fragment = fragment,
             References = ReferenceAssemblies.Installed(),
-            Symbols = Symbols
+            Symbols = Symbols,
+            GlobalUsings = globalUsings
         };
     }
 }

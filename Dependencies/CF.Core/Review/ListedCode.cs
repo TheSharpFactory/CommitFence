@@ -1,6 +1,7 @@
 using System.IO;
 using CF.Core.Changes;
 using CF.Core.Code;
+using CF.Core.Rules;
 
 namespace CF.Core.Review;
 
@@ -33,8 +34,8 @@ internal sealed class ListedCode
     /// <summary>The text of the file; nothing until it was read.</summary>
     public string Text { get; set; }
 
-    /// <summary>The full path of the folder of the file's project, when the file is judged on its own; nothing until it was looked for, and when there is none.</summary>
-    public string ProjectFolder { get; set; }
+    /// <summary>The file's project, when the file is judged on its own; nothing until it was looked for.</summary>
+    public ProjectContext Project { get; set; }
 
     /// <summary>
     /// The full path of a file as a key that tells the same file apart from the others: forward slashes, and no regard to

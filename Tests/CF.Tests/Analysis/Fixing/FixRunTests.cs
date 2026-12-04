@@ -373,6 +373,26 @@ public sealed class FixRunTests
     }
 
     /// <summary>
+    /// A fix reads the code with the global usings of the file's project: Int32 with no using of its own resolves through them
+    /// and is fixed; with no project it does not resolve, and nothing is fixed.
+    /// </summary>
+    [Fact]
+    public void AFixReadsTheCodeWithTheUsingsOfTheProject()
+    {
+        var text = Lines("class A", "{", "    Int32 a;", "}");
+        var project = new ProjectContext("/work", null, new string[] { "global using global::System;" }, null);
+        var code = new CodeToFix { Path = SamplePath, Text = text, Project = project };
+
+        var withUsings = CodeAnalyzer.FixFile(code, NameRules.ForbidNetNames("T-FIX"));
+        var without = CodeAnalyzer.FixFile(FileOf(text), NameRules.ForbidNetNames("T-FIX"));
+
+        Assert.Equal(Lines("class A", "{", "    int a;", "}"), withUsings.Text);
+        Assert.Equal(new int[] { 3 }, withUsings.Fixed);
+        Assert.Equal(text, without.Text);
+        Assert.Empty(without.Fixed);
+    }
+
+    /// <summary>
     /// A fix that turns one place of another active rule into two is not given back: the declaration of two private fields split
     /// in two leaves the rule against private fields with two places where it had one.
     /// </summary>

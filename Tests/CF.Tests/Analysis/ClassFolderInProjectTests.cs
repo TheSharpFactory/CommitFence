@@ -108,15 +108,15 @@ public sealed class ClassFolderInProjectTests
             var services = Path.Combine(project, "Services");
             var rules = Rules(RequiresServicesJsonContexts);
 
-            Assert.Equal(new string[] { "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, project, rules).Findings));
+            Assert.Equal(new string[] { "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, ProjectAt(project), null, rules).Findings));
             Assert.Empty(CodeAnalyzer.AnalyzeFolder(services, rules).Findings);
-            Assert.Empty(CodeAnalyzer.AnalyzeFolder(services, null, rules).Findings);
+            Assert.Empty(CodeAnalyzer.AnalyzeFolder(services, null, null, rules).Findings);
 
             Write(folder, "P/Services/Inner/Inner.csproj", ProjectFile);
             Write(folder, "P/Services/Inner/C.cs", ClassNamed("C"));
 
-            Assert.Equal(new string[] { "C.cs", "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, project, rules).Findings));
-            Assert.Equal(new string[] { "C.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, project, Rules(ForbidsProjectFolder)).Findings));
+            Assert.Equal(new string[] { "C.cs", "B.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, ProjectAt(project), null, rules).Findings));
+            Assert.Equal(new string[] { "C.cs" }, FileNames(CodeAnalyzer.AnalyzeFolder(services, ProjectAt(project), null, Rules(ForbidsProjectFolder)).Findings));
         }
     }
 
@@ -133,11 +133,16 @@ public sealed class ClassFolderInProjectTests
             var projectFolder = Path.Combine(folder.Path, "P");
             var rules = Rules(RequiresJsonContexts);
 
-            Assert.Empty(CodeAnalyzer.AnalyzeFile(inside, projectFolder, rules));
-            Assert.Equal(outside, Assert.Single(CodeAnalyzer.AnalyzeFile(outside, projectFolder, rules)).File);
+            Assert.Empty(CodeAnalyzer.AnalyzeFile(inside, ProjectAt(projectFolder), rules));
+            Assert.Equal(outside, Assert.Single(CodeAnalyzer.AnalyzeFile(outside, ProjectAt(projectFolder), rules)).File);
             Assert.Empty(CodeAnalyzer.AnalyzeFile(outside, null, rules));
             Assert.Empty(CodeAnalyzer.AnalyzeFile(outside, rules));
         }
+    }
+
+    private static ProjectContext ProjectAt(string folder)
+    {
+        return new ProjectContext(folder, null, null, null);
     }
 
     private static IReadOnlyList<RuleDefinition> Rules(string settings)

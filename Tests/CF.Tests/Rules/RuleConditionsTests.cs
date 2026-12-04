@@ -287,7 +287,7 @@ public sealed class RuleConditionsTests
             fixture.Write("src/Order.cs", source);
 
             var fromPaste = service.TryRuleOnCode(fixture.SettingsPath, "NAME", source);
-            var fromFile = service.TryRuleOnFile(fixture.SettingsPath, "NAME", Path.Combine(fixture.Folder, "src", "Order.cs"));
+            var fromFile = service.TryRuleOnFile(fixture.SettingsPath, "NAME", Path.Combine(fixture.Folder, "src", "Order.cs"), fixture.Folder);
 
             Assert.Equal(TryStatus.NeedsFileName, fromPaste.Status);
             Assert.Empty(fromPaste.Verdicts);

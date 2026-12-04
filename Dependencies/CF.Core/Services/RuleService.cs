@@ -382,11 +382,11 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public RuleTryResult TryRuleOnFile(string settingsPath, string ruleId, string filePath)
+    public RuleTryResult TryRuleOnFile(string settingsPath, string ruleId, string filePath, string repositoryFolder)
     {
         var rule = FindExistingRule(settingsPath, LoadSettings(settingsPath), ruleId);
 
-        return _sampleTrial.OnFile(rule, settingsPath, filePath);
+        return _sampleTrial.OnFile(rule, settingsPath, filePath, repositoryFolder);
     }
 
     private void CheckWouldSave(string settingsPath, string currentText, RuleSettings settings, IReadOnlyList<RuleEntry> entries)

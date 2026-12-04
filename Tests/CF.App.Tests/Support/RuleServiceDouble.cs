@@ -179,8 +179,8 @@ internal sealed class RuleServiceDouble : IRuleService
         return _inner.TryRuleOnCode(settingsPath, ruleId, code);
     }
 
-    public RuleTryResult TryRuleOnFile(string settingsPath, string ruleId, string filePath)
+    public RuleTryResult TryRuleOnFile(string settingsPath, string ruleId, string filePath, string repositoryFolder)
     {
-        return _inner.TryRuleOnFile(settingsPath, ruleId, filePath);
+        return _inner.TryRuleOnFile(settingsPath, ruleId, filePath, repositoryFolder);
     }
 }

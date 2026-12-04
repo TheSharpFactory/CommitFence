@@ -13,7 +13,7 @@ namespace CF.Analysis;
 /// </remarks>
 internal static class ReferenceAssemblies
 {
-    private static readonly Lazy<IReadOnlyList<string>> _installed = new Lazy<IReadOnlyList<string>>(Locate, LazyThreadSafetyMode.PublicationOnly);
+    private static readonly Lazy<InstalledDotnet> _installed = new Lazy<InstalledDotnet>(Locate, LazyThreadSafetyMode.PublicationOnly);
 
     private static string RootVariable { get; } = "DOTNET_ROOT";
 
@@ -40,7 +40,22 @@ internal static class ReferenceAssemblies
     /// <exception cref="SdkNotFoundException">No .NET was found.</exception>
     public static IReadOnlyList<string> Installed()
     {
-        return _installed.Value;
+        var installed = _installed.Value;
+
+        if(installed.Root == null)
+            throw new SdkNotFoundException();
+
+        return installed.Assemblies;
+    }
+
+    /// <summary>
+    /// The installation folder of the .NET whose reference assemblies the analysed code is read against, found once, with
+    /// those assemblies.
+    /// </summary>
+    /// <returns>The folder; null when no .NET was found.</returns>
+    public static string InstalledRoot()
+    {
+        return _installed.Value.Root;
     }
 
     /// <summary>
@@ -70,7 +85,7 @@ internal static class ReferenceAssemblies
         return assemblies;
     }
 
-    private static IReadOnlyList<string> Locate()
+    private static InstalledDotnet Locate()
     {
         var variable = Environment.GetEnvironmentVariable(RootVariable);
 
@@ -79,7 +94,7 @@ internal static class ReferenceAssemblies
             var fromVariable = In(variable);
 
             if(fromVariable.Count > 0)
-                return fromVariable;
+                return new InstalledDotnet(variable, fromVariable);
         }
 
         var onPath = FolderOfDotnetOn(Environment.GetEnvironmentVariable(PathVariable));
@@ -89,10 +104,10 @@ internal static class ReferenceAssemblies
             var fromPath = In(onPath);
 
             if(fromPath.Count > 0)
-                return fromPath;
+                return new InstalledDotnet(onPath, fromPath);
         }
 
-        throw new SdkNotFoundException();
+        return new InstalledDotnet(null, Array.Empty<string>());
     }
 
     /// <summary>
@@ -136,8 +151,13 @@ internal static class ReferenceAssemblies
         return Path.GetDirectoryName(target.FullName);
     }
 
-    // The folder under the parent whose name is the prefix and a version number, the newest by number; null when none.
-    private static string NewestFolder(string parent, string prefix)
+    /// <summary>
+    /// The folder under the parent whose name is the prefix and a version number, the newest by number.
+    /// </summary>
+    /// <param name="parent">The folder whose folders are looked at.</param>
+    /// <param name="prefix">What the name of the folder starts with before the version, such as net; empty for none.</param>
+    /// <returns>The full path of the folder; null when the parent does not exist or holds none.</returns>
+    public static string NewestFolder(string parent, string prefix)
     {
         if(!Directory.Exists(parent))
             return null;

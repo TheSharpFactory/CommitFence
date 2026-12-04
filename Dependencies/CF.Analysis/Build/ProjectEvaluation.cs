@@ -1,0 +1,600 @@
+using System;
+using System.Collections.Generic;
+using System.Xml.Linq;
+using CF.Core.Rules;
+
+namespace CF.Analysis.Build;
+
+/// <summary>
+/// One evaluation of the usings of one project, as MSBuild evaluates it, with no build: first the properties of every file in
+/// import order (Directory.Build.props, the project, Directory.Build.targets), then the Using items in import order, with the
+/// SDK's own group after Directory.Build.props. Whatever cannot be told without building goes the way of fewer usings: an item
+/// to add is not taken, an item to remove is applied, a project that imports a file the evaluation does not follow gets no
+/// using at all, and a note says so.
+/// </summary>
+internal sealed class ProjectEvaluation
+{
+    private static string SdkUsings { get; } = "the usings the .NET SDK adds with ImplicitUsings";
+
+    private static string NotAdded { get; } = "is not added";
+
+    private static string Applied { get; } = "is applied";
+
+    private static string RemovesAll { get; } = "removes every using before it";
+
+    private static string RemovesChanged { get; } = "removes the using it changes";
+
+    private static string EnableWord { get; } = "enable";
+
+    private readonly IReadOnlyList<BuildFile> _files;
+    private readonly Func<SdkUsingList> _sdk;
+    private readonly List<UsingItem> _items = new List<UsingItem>();
+    private readonly List<BuildOrigin> _imports = new List<BuildOrigin>();
+    private readonly BuildNotes _notes = new BuildNotes();
+    private string _cause;
+
+    /// <summary>
+    /// Starts an evaluation.
+    /// </summary>
+    /// <param name="files">The files of the project's build, in import order.</param>
+    /// <param name="sdk">Gives the SDK's own list, asked only when a file sets ImplicitUsings.</param>
+    /// <param name="targetFramework">The one framework of this evaluation, which no file can change; null to take it from the files.</param>
+    public ProjectEvaluation(IReadOnlyList<BuildFile> files, Func<SdkUsingList> sdk, string targetFramework)
+    {
+        _files = files;
+        _sdk = sdk;
+
+        if(targetFramework != null)
+            Properties.SetGlobal(BuildProperties.TargetFramework, targetFramework);
+    }
+
+    /// <summary>The properties once the evaluation has run.</summary>
+    public BuildProperties Properties { get; } = new BuildProperties();
+
+    /// <summary>What could not be told, once the evaluation has run.</summary>
+    public IReadOnlyList<ProjectNote> Notes
+    {
+        get { return _notes.All; }
+    }
+
+    /// <summary>
+    /// Runs the evaluation.
+    /// </summary>
+    /// <returns>The lines of the global usings, each once, in the order of their items.</returns>
+    public List<string> Run()
+    {
+        foreach(var file in _files)
+        {
+            PropertiesIn(file, file.Root.Elements(), ConditionAnswer.True);
+        }
+
+        InferFramework();
+        ItemsOf(BuildFileRole.Props);
+        SdkItems();
+        ItemsOf(BuildFileRole.Project);
+        ItemsOf(BuildFileRole.Targets);
+
+        var lines = Lines();
+
+        // a file the analysis does not follow may add or remove any using, so the project is read with none
+        if(lines.Count > 0 && _imports.Count > 0)
+        {
+            NoteImports();
+            return new List<string>();
+        }
+
+        return lines;
+    }
+
+    private void PropertiesIn(BuildFile file, IEnumerable<XElement> elements, ConditionAnswer outer)
+    {
+        foreach(var element in elements)
+        {
+            var name = element.Name.LocalName;
+
+            if(Is(name, BuildNames.PropertyGroup))
+            {
+                var answer = ConditionAnswers.Both(outer, Decide(element));
+
+                if(answer == ConditionAnswer.False)
+                    continue;
+
+                foreach(var property in element.Elements())
+                {
+                    Assign(file, property, ConditionAnswers.Both(answer, Decide(property)));
+                }
+            }
+            else if(Is(name, BuildNames.Choose))
+            {
+                Choose(file, element, outer, false);
+            }
+            else if(Is(name, BuildNames.Import))
+            {
+                RememberImport(file, element, outer);
+            }
+            else if(Is(name, BuildNames.ImportGroup))
+            {
+                ImportsIn(file, element, outer);
+            }
+        }
+    }
+
+    private void Assign(BuildFile file, XElement property, ConditionAnswer answer)
+    {
+        if(answer == ConditionAnswer.False)
+            return;
+
+        var name = property.Name.LocalName;
+        var value = Properties.Expand(property.Value.AsSpan().Trim());
+        var tag = "<" + name + ">";
+
+        if(answer == ConditionAnswer.True && value.Known)
+        {
+            Properties.Set(name, value.Text);
+            return;
+        }
+
+        if(answer == ConditionAnswer.True)
+        {
+            Properties.MakeUnknown(name, new BuildOrigin(file.Path, "the value of " + tag));
+            return;
+        }
+
+        var current = Properties.Get(name);
+
+        // an assignment that may or may not happen leaves a known value as it is only when it writes that same value
+        if(value.Known && current.Known && string.Equals(value.Text, current.Text, StringComparison.Ordinal))
+            return;
+
+        Properties.MakeUnknown(name, new BuildOrigin(file.Path, "the condition of " + tag));
+    }
+
+    // a When applies when no earlier When applied and its own condition holds; Otherwise when none applied
+    private void Choose(BuildFile file, XElement choose, ConditionAnswer outer, bool items)
+    {
+        var enclosing = _cause;
+        var taken = ConditionAnswer.False;
+        var takenCause = enclosing;
+
+        foreach(var branch in choose.Elements())
+        {
+            var name = branch.Name.LocalName;
+            var applies = ConditionAnswer.False;
+
+            // a branch undecided only because an earlier one is names the cause of that earlier one
+            _cause = takenCause;
+
+            if(Is(name, BuildNames.When))
+            {
+                var condition = Decide(branch);
+
+                applies = ConditionAnswers.Both(ConditionAnswers.Not(taken), condition);
+                taken = ConditionAnswers.Either(taken, condition);
+
+                if(condition == ConditionAnswer.Undecided)
+                    takenCause = _cause;
+            }
+            else if(Is(name, BuildNames.Otherwise))
+            {
+                applies = ConditionAnswers.Not(taken);
+            }
+
+            var answer = ConditionAnswers.Both(outer, applies);
+
+            if(answer == ConditionAnswer.False)
+                continue;
+
+            if(items)
+            {
+                ItemsIn(file, branch.Elements(), answer);
+            }
+            else
+            {
+                PropertiesIn(file, branch.Elements(), answer);
+            }
+        }
+    }
+
+    private void ImportsIn(BuildFile file, XElement group, ConditionAnswer outer)
+    {
+        var answer = ConditionAnswers.Both(outer, Decide(group));
+
+        if(answer == ConditionAnswer.False)
+            return;
+
+        foreach(var import in group.Elements())
+        {
+            if(Is(import.Name.LocalName, BuildNames.Import))
+                RememberImport(file, import, answer);
+        }
+    }
+
+    // an import whose condition may hold is one the analysis does not follow
+    private void RememberImport(BuildFile file, XElement import, ConditionAnswer outer)
+    {
+        // an import of an SDK is the SDK itself, which the analysis reads as the SDK
+        if(import.Attribute(BuildNames.Sdk) != null)
+            return;
+
+        if(ConditionAnswers.Both(outer, Decide(import)) == ConditionAnswer.False)
+            return;
+
+        var project = import.Attribute(BuildNames.Project);
+
+        _imports.Add(new BuildOrigin(file.Path, "<Import Project=\"" + (project == null ? string.Empty : project.Value) + "\">"));
+    }
+
+    // the SDK infers the kind and the version of the framework from the target framework, unless a file sets both
+    private void InferFramework()
+    {
+        var identifier = Properties.Get(BuildProperties.TargetFrameworkIdentifier);
+        var version = Properties.Get(BuildProperties.TargetFrameworkVersion);
+
+        if(IsSet(identifier) && IsSet(version))
+            return;
+
+        var framework = Properties.Get(BuildProperties.TargetFramework);
+        var origin = Properties.OriginOf(BuildProperties.TargetFramework);
+
+        if(!framework.Known || framework.Text.Length == 0)
+        {
+            MakeFrameworkUnknown(origin == null ? new BuildOrigin(ProjectPath(), "the target framework") : origin);
+            return;
+        }
+
+        var name = TargetFrameworkName.Of(framework.Text);
+
+        if(name == null)
+        {
+            MakeFrameworkUnknown(new BuildOrigin(ProjectPath(), "the framework of " + framework.Text));
+            return;
+        }
+
+        Properties.Set(BuildProperties.TargetFrameworkIdentifier, name.Identifier);
+        Properties.Set(BuildProperties.TargetFrameworkVersion, "v" + name.Version.ToString());
+    }
+
+    private static bool IsSet(BuildValue value)
+    {
+        return value.Known && value.Text.Length > 0;
+    }
+
+    private void MakeFrameworkUnknown(BuildOrigin origin)
+    {
+        Properties.MakeUnknown(BuildProperties.TargetFrameworkIdentifier, origin);
+        Properties.MakeUnknown(BuildProperties.TargetFrameworkVersion, origin);
+    }
+
+    private string ProjectPath()
+    {
+        foreach(var file in _files)
+        {
+            if(file.Role == BuildFileRole.Project)
+                return file.Path;
+        }
+
+        return _files.Count > 0 ? _files[0].Path : string.Empty;
+    }
+
+    private void ItemsOf(BuildFileRole role)
+    {
+        foreach(var file in _files)
+        {
+            if(file.Role != role)
+                continue;
+
+            _cause = null;
+            ItemsIn(file, file.Root.Elements(), ConditionAnswer.True);
+        }
+    }
+
+    // the SDK's list is read only for a project that sets ImplicitUsings, and is added only when its own condition holds
+    private void SdkItems()
+    {
+        var implicitUsings = Properties.Get(BuildProperties.ImplicitUsings);
+
+        if(implicitUsings.Known && implicitUsings.Text.Length == 0)
+            return;
+
+        var sdk = _sdk();
+
+        if(sdk.Group == null)
+        {
+            if(!implicitUsings.Known || BuildBooleans.IsTrue(implicitUsings.Text) || string.Equals(implicitUsings.Text, EnableWord, StringComparison.OrdinalIgnoreCase))
+                _notes.Add(sdk.File, "the usings the .NET SDK adds to a project with ImplicitUsings could not be read from this file of the installed .NET, so the names they bring are not resolved.");
+
+            return;
+        }
+
+        var sdkFile = new BuildFile(sdk.File, BuildFileRole.None, sdk.Group);
+
+        _cause = null;
+
+        var answer = Decide(sdk.Group);
+
+        if(answer == ConditionAnswer.Undecided)
+        {
+            _notes.AddUndecided(Properties, _cause, new BuildOrigin(sdk.File, SdkUsings), "are not added");
+            return;
+        }
+
+        if(answer == ConditionAnswer.True)
+            ItemsInGroup(sdkFile, sdk.Group, ConditionAnswer.True);
+    }
+
+    // each element starts from the cause of the groups around it, so a note names the property of its own condition
+    private void ItemsIn(BuildFile file, IEnumerable<XElement> elements, ConditionAnswer outer)
+    {
+        var enclosing = _cause;
+
+        foreach(var element in elements)
+        {
+            var name = element.Name.LocalName;
+
+            _cause = enclosing;
+
+            if(Is(name, BuildNames.ItemGroup))
+            {
+                var answer = ConditionAnswers.Both(outer, Decide(element));
+
+                if(answer != ConditionAnswer.False)
+                    ItemsInGroup(file, element, answer);
+            }
+            else if(Is(name, BuildNames.Choose))
+            {
+                Choose(file, element, outer, true);
+            }
+        }
+    }
+
+    // MSBuild names item types without regard to case
+    private void ItemsInGroup(BuildFile file, XElement group, ConditionAnswer answer)
+    {
+        var enclosing = _cause;
+
+        foreach(var item in group.Elements())
+        {
+            if(!string.Equals(item.Name.LocalName, BuildNames.Using, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            _cause = enclosing;
+
+            var effective = ConditionAnswers.Both(answer, Decide(item));
+
+            if(effective != ConditionAnswer.False)
+                Operate(file, item, effective);
+        }
+    }
+
+    private void Operate(BuildFile file, XElement item, ConditionAnswer answer)
+    {
+        var include = item.Attribute(BuildNames.Include);
+        var remove = item.Attribute(BuildNames.Remove);
+        var update = item.Attribute(BuildNames.Update);
+
+        if(include != null)
+        {
+            Include(file, item, include, answer);
+        }
+        else if(remove != null)
+        {
+            Remove(file, remove, answer);
+        }
+        else if(update != null)
+        {
+            Update(file, item, update, answer);
+        }
+    }
+
+    private void Include(BuildFile file, XElement item, XAttribute include, ConditionAnswer answer)
+    {
+        var subject = Subject(file, include);
+
+        if(answer == ConditionAnswer.Undecided)
+        {
+            _notes.AddUndecided(Properties, _cause, subject, NotAdded);
+            return;
+        }
+
+        var names = Properties.Expand(include.Value);
+        var exclude = ExpandAttribute(item, BuildNames.Exclude);
+        var alias = Metadata(item, BuildNames.Alias);
+        var isStatic = Metadata(item, BuildNames.Static);
+
+        var unknown = FirstUnknown(names, exclude, alias, isStatic);
+
+        if(unknown != null)
+        {
+            _notes.AddUndecided(Properties, unknown.UnknownProperty, subject, NotAdded);
+            return;
+        }
+
+        var excluded = new HashSet<string>(BuildText.Parts(exclude.Text), StringComparer.OrdinalIgnoreCase);
+
+        foreach(var name in BuildText.Parts(names.Text))
+        {
+            if(!excluded.Contains(name))
+                _items.Add(new UsingItem(name, alias.Text, BuildBooleans.IsTrue(isStatic.Text)));
+        }
+    }
+
+    private void Remove(BuildFile file, XAttribute remove, ConditionAnswer answer)
+    {
+        var subject = Subject(file, remove);
+        var names = Properties.Expand(remove.Value);
+
+        if(!names.Known)
+        {
+            _items.Clear();
+            _notes.AddUndecided(Properties, names.UnknownProperty, subject, RemovesAll);
+            return;
+        }
+
+        RemoveNamed(names.Text);
+
+        if(answer == ConditionAnswer.Undecided)
+            _notes.AddUndecided(Properties, _cause, subject, Applied);
+    }
+
+    // a change to the metadata of an item is made when it is known; otherwise the item it changes is removed
+    private void Update(BuildFile file, XElement item, XAttribute update, ConditionAnswer answer)
+    {
+        var subject = Subject(file, update);
+        var names = Properties.Expand(update.Value);
+        var alias = Metadata(item, BuildNames.Alias);
+        var isStatic = Metadata(item, BuildNames.Static);
+        var unknown = FirstUnknown(names, BuildValue.Of(string.Empty), alias, isStatic);
+
+        if(!names.Known)
+        {
+            _items.Clear();
+            _notes.AddUndecided(Properties, names.UnknownProperty, subject, RemovesAll);
+            return;
+        }
+
+        if(answer == ConditionAnswer.Undecided || unknown != null)
+        {
+            RemoveNamed(names.Text);
+            _notes.AddUndecided(Properties, unknown == null ? _cause : unknown.UnknownProperty, subject, RemovesChanged);
+            return;
+        }
+
+        var named = new HashSet<string>(BuildText.Parts(names.Text), StringComparer.OrdinalIgnoreCase);
+
+        foreach(var existing in _items)
+        {
+            if(!named.Contains(existing.Include))
+                continue;
+
+            if(HasMetadata(item, BuildNames.Alias))
+                existing.Alias = alias.Text;
+
+            if(HasMetadata(item, BuildNames.Static))
+                existing.IsStatic = BuildBooleans.IsTrue(isStatic.Text);
+        }
+    }
+
+    // MSBuild matches the item to remove without regard to case
+    private void RemoveNamed(string text)
+    {
+        var named = new HashSet<string>(BuildText.Parts(text), StringComparer.OrdinalIgnoreCase);
+
+        for(var i = _items.Count - 1; i >= 0; i--)
+        {
+            if(named.Contains(_items[i].Include))
+                _items.RemoveAt(i);
+        }
+    }
+
+    private static BuildValue FirstUnknown(BuildValue names, BuildValue exclude, BuildValue alias, BuildValue isStatic)
+    {
+        if(!names.Known)
+            return names;
+
+        if(!exclude.Known)
+            return exclude;
+
+        if(!alias.Known)
+            return alias;
+
+        if(!isStatic.Known)
+            return isStatic;
+
+        return null;
+    }
+
+    private BuildValue ExpandAttribute(XElement item, string name)
+    {
+        var attribute = item.Attribute(name);
+
+        return attribute == null ? BuildValue.Of(string.Empty) : Properties.Expand(attribute.Value);
+    }
+
+    // metadata is written as an attribute or as a child element; a child element with a condition cannot be told
+    private BuildValue Metadata(XElement item, string name)
+    {
+        var attribute = item.Attribute(name);
+
+        if(attribute != null)
+            return Properties.Expand(attribute.Value);
+
+        foreach(var child in item.Elements())
+        {
+            if(!Is(child.Name.LocalName, name))
+                continue;
+
+            if(child.Attribute(BuildNames.Condition) != null)
+                return BuildValue.Unknown(null);
+
+            return Properties.Expand(child.Value.AsSpan().Trim());
+        }
+
+        return BuildValue.Of(string.Empty);
+    }
+
+    private static bool HasMetadata(XElement item, string name)
+    {
+        if(item.Attribute(name) != null)
+            return true;
+
+        foreach(var child in item.Elements())
+        {
+            if(Is(child.Name.LocalName, name))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static BuildOrigin Subject(BuildFile file, XAttribute attribute)
+    {
+        var owner = file.Role == BuildFileRole.None ? " of the .NET SDK" : string.Empty;
+
+        return new BuildOrigin(file.Path, "<Using " + attribute.Name.LocalName + "=\"" + attribute.Value + "\">" + owner);
+    }
+
+    private List<string> Lines()
+    {
+        var lines = new List<string>(_items.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var item in _items)
+        {
+            var line = item.Line();
+
+            if(seen.Add(line))
+                lines.Add(line);
+        }
+
+        return lines;
+    }
+
+    private void NoteImports()
+    {
+        foreach(var import in _imports)
+        {
+            _notes.Add(import.File, import.What + " is not followed, so the usings of the project are not read.");
+        }
+    }
+
+    private ConditionAnswer Decide(XElement element)
+    {
+        var condition = element.Attribute(BuildNames.Condition);
+
+        if(condition == null)
+            return ConditionAnswer.True;
+
+        var reader = new BuildCondition(condition.Value, Properties);
+        var answer = reader.Answer();
+
+        if(answer == ConditionAnswer.Undecided)
+            _cause = reader.UnknownProperty;
+
+        return answer;
+    }
+
+    private static bool Is(string name, string expected)
+    {
+        return string.Equals(name, expected, StringComparison.Ordinal);
+    }
+}

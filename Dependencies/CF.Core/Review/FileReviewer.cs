@@ -56,8 +56,8 @@ public sealed class FileReviewer
     /// </summary>
     /// <remarks>
     /// A file of code is judged by the analysis of its language; any other file that a rule is about is read as it is
-    /// written. The change of the file is null for a file named on the command line. The project folder of a file of code is
-    /// looked for between the file and the repository's folder, never above it.
+    /// written. The change of the file is null for a file named on the command line. The project of a file of code is looked
+    /// for between the file and the repository's folder, never above it, in the store of the change under review.
     /// </remarks>
     /// <param name="file">The file to review.</param>
     /// <param name="rules">The active rules.</param>
@@ -96,9 +96,9 @@ public sealed class FileReviewer
         {
             var applicable = ApplicableRules(rules, language, path);
 
-            var projectFolder = ProjectFolderOf(file, language, repositoryFolder, run);
+            var project = ProjectOf(file, run.ProjectsOf(language, analysis, _fileSystem), repositoryFolder, run);
 
-            JudgeWithAnalysis(new CodeAnalysisRequest { File = file, Code = codeFile, Analysis = analysis, Rules = applicable, ProjectFolder = projectFolder }, run);
+            JudgeWithAnalysis(new CodeAnalysisRequest { File = file, Code = codeFile, Analysis = analysis, Rules = applicable, Project = project }, run);
 
             return;
         }
@@ -115,15 +115,19 @@ public sealed class FileReviewer
     }
 
     /// <summary>
-    /// The folder of the project of a file read from the working folder; a file judged from the text git holds has none, as
-    /// it is judged as code with no file.
+    /// The project of a file, read from the store of the change under review whether the file's text comes from git or from
+    /// the working folder; its notes go to the run.
     /// </summary>
-    private string ProjectFolderOf(FileToReview file, ILanguage language, string repositoryFolder, ReviewRun run)
+    private static ProjectContext ProjectOf(FileToReview file, ProjectContexts projects, string repositoryFolder, ReviewRun run)
     {
-        if(file.TextFromGit != null || repositoryFolder == null)
+        if(repositoryFolder == null)
             return null;
 
-        return run.ProjectFoldersOf(language, _fileSystem).Find(repositoryFolder, file.ReadPath);
+        var project = projects.ForFile(repositoryFolder, file.ReadPath);
+
+        run.AddProjectNotes(project.Notes, repositoryFolder);
+
+        return project;
     }
 
     /// <summary>
@@ -177,9 +181,9 @@ public sealed class FileReviewer
         {
             // the text git holds is judged as code with no file: the working folder holds another version of it
             if(request.File.TextFromGit != null)
-                return request.Analysis.AnalyzeFragment(request.Code.Content, request.Rules);
+                return request.Analysis.AnalyzeFragment(request.Code.Content, request.Project, request.Rules);
 
-            return request.Analysis.AnalyzeFile(request.File.ReadPath, request.ProjectFolder, request.Rules);
+            return request.Analysis.AnalyzeFile(request.File.ReadPath, request.Project, request.Rules);
         }
         catch(CodeReadException exception)
         {

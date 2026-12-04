@@ -19,7 +19,8 @@ namespace CF.Core.Review;
 /// <remarks>
 /// Only the files git lists are reviewed. A file on disk that git does not list takes part in what the analysis reads, so
 /// that names resolve, and gets no finding and no coverage. The analysis of the folder says which files it read; a listed file
-/// that is not among them is judged on its own and the run says so. When the folder cannot be judged as a whole, each listed
+/// that is not among them, such as a file of a project whose build adds other directives, is judged on its own with its own
+/// project and the run says so. When the folder cannot be judged as a whole, each listed
 /// file is judged on its own and the run says why.
 /// </remarks>
 internal sealed class FolderReviewer
@@ -95,16 +96,20 @@ internal sealed class FolderReviewer
 
         var folder = Path.GetFullPath(Path.Combine(request.TreeFolder, request.WholeFolder));
         var rules = RulesForFolder(readable[0], request.Rules);
-        var projectFolders = request.Run.ProjectFoldersOf(readable[0].Language, _fileSystem);
-        var projectFolder = projectFolders.FindForFolder(request.TreeFolder, folder);
+        var projects = request.Run.ProjectsOf(readable[0].Language, analysis, _fileSystem);
+        var project = projects.ForFolder(request.TreeFolder, folder);
+        var above = projects.SharedFilesFor(request.TreeFolder, folder);
         var read = (HashSet<string>)null;
+
+        request.Run.AddProjectNotes(project.Notes, request.TreeFolder);
 
         try
         {
-            var answer = analysis.AnalyzeFolder(folder, projectFolder, rules);
+            var answer = analysis.AnalyzeFolder(folder, project, above, rules);
             var whole = new List<ListedCode>();
             var leftOut = new List<ListedCode>();
 
+            request.Run.AddProjectNotes(answer.Notes, request.TreeFolder);
             read = KeysOf(answer.FilesRead);
             SplitByWhatTheWholeRead(readable, read, whole, leftOut);
             ReportFolderFindings(answer.Findings, whole, request);
@@ -301,9 +306,10 @@ internal sealed class FolderReviewer
         foreach(var file in files)
         {
             var rules = FileReviewer.ApplicableRules(request.Rules, file.Language, file.ReportedPath);
-            var projectFolders = request.Run.ProjectFoldersOf(file.Language, _fileSystem);
+            var projects = request.Run.ProjectsOf(file.Language, analysis, _fileSystem);
 
-            file.ProjectFolder = projectFolders.Find(request.TreeFolder, file.FullPath);
+            file.Project = projects.ForFile(request.TreeFolder, file.FullPath);
+            request.Run.AddProjectNotes(file.Project.Notes, request.TreeFolder);
 
             JudgeAlone(analysis, file, rules, request.Run);
         }
@@ -317,7 +323,7 @@ internal sealed class FolderReviewer
         {
             var reported = new List<Finding>();
 
-            foreach(var finding in analysis.AnalyzeFile(file.FullPath, file.ProjectFolder, rules))
+            foreach(var finding in analysis.AnalyzeFile(file.FullPath, file.Project, rules))
             {
                 reported.Add(finding.InFile(path));
             }

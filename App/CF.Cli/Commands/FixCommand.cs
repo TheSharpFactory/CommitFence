@@ -44,9 +44,28 @@ internal sealed class FixCommand
         var answer = _fixes.SuggestFix(request);
 
         if(answer.Fix != null)
-            return Show(answer.Fix, arguments.Apply);
+        {
+            var shown = Show(answer.Fix, arguments.Apply);
 
-        return NoFix(answer.NoFixText, answer.SettingsProblem ? ExitCode.BadSettingsOrUsage : ExitCode.Blocked);
+            WriteNotes(answer, _environment.Output);
+
+            return shown;
+        }
+
+        var refused = NoFix(answer.NoFixText, answer.SettingsProblem ? ExitCode.BadSettingsOrUsage : ExitCode.Blocked);
+
+        WriteNotes(answer, _environment.Error);
+
+        return refused;
+    }
+
+    // what the reading of the file's project could not tell, printed after the answer as a review prints it
+    private static void WriteNotes(FixAnswer answer, TextWriter writer)
+    {
+        foreach(var note in answer.Notes)
+        {
+            writer.WriteLine(note);
+        }
     }
 
     private ExitCode Show(Fix fix, bool apply)

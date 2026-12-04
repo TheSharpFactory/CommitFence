@@ -16,10 +16,11 @@ internal sealed class RulesRunner
 {
     private readonly IRuleService _ruleService;
     private readonly CommandEnvironment _environment;
-    private readonly Func<OpenedFolder> _openFolder;
+    private readonly Func<string, OpenedFolder> _openFolder;
 
-    // the current folder is opened only when no settings file is named; nothing comes back when no folder can be opened
-    public RulesRunner(IRuleService ruleService, CommandEnvironment environment, Func<OpenedFolder> openFolder)
+    // the current folder is opened only when no settings file is named, and the folder of a file a rule is tried on to know
+    // its repository; nothing comes back when no folder can be opened
+    public RulesRunner(IRuleService ruleService, CommandEnvironment environment, Func<string, OpenedFolder> openFolder)
     {
         _ruleService = ruleService;
         _environment = environment;
@@ -33,7 +34,7 @@ internal sealed class RulesRunner
         if(arguments.Error != null)
             return Fail(arguments.Error + Environment.NewLine + UsageText.Text);
 
-        var opened = arguments.SettingsPath == null ? _openFolder() : null;
+        var opened = arguments.SettingsPath == null ? _openFolder(_environment.CurrentFolder) : null;
         var settingsPath = arguments.SettingsPath == null ? DefaultSettingsPath(opened) : Path.GetFullPath(arguments.SettingsPath, _environment.CurrentFolder);
 
         try
@@ -97,7 +98,7 @@ internal sealed class RulesRunner
             return new RulesRemoveCommand(_ruleService, output, settingsPath, arguments.RuleId).Run();
 
         if(subcommand == "try")
-            return new RulesTryCommand(_ruleService, _environment, settingsPath, arguments) { Repository = repository }.Run();
+            return new RulesTryCommand(_ruleService, _environment, settingsPath, arguments) { Repository = repository, OpenFolder = _openFolder }.Run();
 
         if(subcommand == "show")
             return new RulesShowCommand(_ruleService, _environment, settingsPath, arguments).Run();

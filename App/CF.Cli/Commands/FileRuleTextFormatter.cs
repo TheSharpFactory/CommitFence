@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using CF.Core.Code;
 using CF.Core.Findings;
@@ -135,12 +136,7 @@ internal static class FileRuleTextFormatter
     private static string FormatStatus(FileRule rule)
     {
         if(rule.Exceptions.Count > 0)
-        {
-            var effect = rule.Main == null ? "not set" : rule.Main.Effect.ToLowerInvariant();
-            var state = StateWithExceptions(rule);
-
-            return $"{effect} for all {rule.Language} files, {rule.ExceptionCount}, {state}";
-        }
+            return $"{FormatMainForAllFiles(rule)} for all {rule.Language} files; {FormatOtherLines(rule)} for some files";
 
         switch(rule.State)
         {
@@ -155,15 +151,31 @@ internal static class FileRuleTextFormatter
         }
     }
 
-    private static string StateWithExceptions(FileRule rule)
+    private static string FormatMainForAllFiles(FileRule rule)
     {
         if(rule.Main == null)
-            return "set for some files";
+            return "not set";
 
-        if(rule.Main.IsOffByStrictness)
-            return "off under the current strictness";
+        switch(rule.State)
+        {
+            case FileRuleState.On:
+                return FormatEffect(rule);
+            case FileRuleState.Off:
+                return rule.Main.IsOffByStrictness ? "off under the current strictness" : "off";
+            case FileRuleState.OwnDefault:
+                return "the rule's own default";
+            default:
+                return NotUnderstood;
+        }
+    }
 
-        return rule.State == FileRuleState.Off ? "off" : "on";
+    private static string FormatOtherLines(FileRule rule)
+    {
+        var count = rule.Exceptions.Count.ToString(CultureInfo.InvariantCulture);
+        var other = rule.Main == null ? string.Empty : "other ";
+        var verb = rule.Exceptions.Count == 1 ? "line sets" : "lines set";
+
+        return $"{count} {other}{verb} it";
     }
 
     private static void AppendLine(StringBuilder builder, string label, string text)

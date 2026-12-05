@@ -3,6 +3,26 @@
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 
+## 1.0.0.18 — 2026-12-05
+
+### `rules show` for a rule some lines set for some files
+
+- **The status of a rule of `.editorconfig` that other lines set for some paths names the main setting, then how many
+  other lines set it:** `blocks for all C# files; 2 other lines set it for some files`. The `lines:` under it list
+  those lines. A rule whose main setting is `default` or a word the product does not understand says so, and a rule
+  with no setting for all files reads `not set for all C# files; 2 lines set it for some files`.
+
+### Downloads
+
+| Download | What |
+|---|---|
+| `CommitFence-win-x64.zip`, `CommitFence-win-arm64.zip` | The app for Windows, with the command line beside it |
+| `CommitFence-osx-arm64.zip`, `CommitFence-osx-x64.zip` | The app for macOS (Apple silicon, Intel) |
+| `CommitFence-linux-x64.tar.gz` | The app for Linux |
+| `commitfence-cli-*` | The command line, `commitfence`, for the same systems |
+
+---
+
 ## 1.0.0.17 — 2026-12-04
 
 ### A whole review reads each project's files with its own usings

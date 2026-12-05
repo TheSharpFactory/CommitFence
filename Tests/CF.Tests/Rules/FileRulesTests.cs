@@ -204,7 +204,7 @@ public sealed class FileRulesTests
                 Assert.Equal(new List<string>
                 {
                     "ZZ1000  Test analyzer", "  setting:  'error'", "  severity: block",
-                    "  status:   blocks for all C# files, 2 exceptions, on",
+                    "  status:   blocks for all C# files; 2 other lines set it for some files",
                     "  file:     .editorconfig, line 2",
                     "  source:   set in .editorconfig; the product does not change that file",
                     "  lines:    3 lines set this rule; a later line overrides an earlier one",
@@ -212,6 +212,33 @@ public sealed class FileRulesTests
                     "            warns for tests/*.cs, line 4 ('warning')",
                     "            off for *.g.cs, line 6 ('none')"
                 }, TextLines.NonEmpty(detail.Output));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The status of <c>rules show</c> names the main setting for all files of the language, then how many other lines set
+    /// the rule for some files, whatever the main setting is or when there is none.
+    /// </summary>
+    /// <param name="strictness">The strictness the settings file sets.</param>
+    /// <param name="settings">Comma-separated <c>pattern:severity</c> entries.</param>
+    /// <param name="status">The expected status line.</param>
+    [Theory]
+    [InlineData("quiet", "*.cs:suggestion,tests/*.cs:error,*.g.cs:warning", "off under the current strictness for all C# files; 2 other lines set it for some files")]
+    [InlineData("standard", "*.cs:default,tests/*.cs:error", "the rule's own default for all C# files; 1 other line sets it for some files")]
+    [InlineData("standard", "tests/*.cs:error,*.g.cs:warning", "not set for all C# files; 2 lines set it for some files")]
+    public void ShowStatesTheMainSettingAndCountsTheOtherLines(string strictness, string settings, string status)
+    {
+        using(var sdk = new FakeSdk())
+        {
+            using(var fixture = new RulesFixture($"{{\"strictness\":\"{strictness}\",\"rules\":[]}}", sdk.Runner(true)))
+            {
+                ScopedRule(fixture, settings);
+
+                var detail = fixture.Commands.Run("rules", "show", "ZZ1000");
+
+                Assert.Equal(ExitCode.Passed, detail.ExitCode);
+                Assert.Contains("  status:   " + status + Environment.NewLine, detail.Output, StringComparison.Ordinal);
             }
         }
     }

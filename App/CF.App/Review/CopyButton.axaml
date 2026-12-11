@@ -4,11 +4,12 @@
              xmlns:parts="using:CF.App.Parts"
              x:Class="CF.App.Review.CopyButton"
              x:ClassModifier="internal"
-             x:DataType="review:CopyButtonViewModel">
+             x:DataType="review:CopyButtonViewModel"
+             ClipToBounds="False">
 
   <!-- A button that puts text on the clipboard. After a click the icon is a tick and the label reads "Copied"
        until the view model says it is time to return. Both labels stand in one place and the one at rest keeps the room, so the
-       button never changes its width. -->
+       button never changes its width. The control does not clip: the button's focus ring is drawn outside its edge. -->
   <UserControl.Styles>
     <Style Selector="Button.cf TextBlock">
       <Setter Property="Theme" Value="{StaticResource type-body-strong}"/>

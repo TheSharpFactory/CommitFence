@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0.20 - 2026-12-11
+- Show complete rule conditions and keyboard focus on desktop copy buttons
+  Let the condition value use the available width and expand its token vertically.
+  This keeps every method in long rules such as CR15-2 visible when a finding is
+  opened at narrow or wide window sizes.
+  Allow the shared copy control to draw the keyboard focus outline outside its
+  bounds. Cover wrapping, individual oversized names and the visible focus ring
+  after tabbing from Run in the real Avalonia layout.
+
 ## 1.0.0.19 - 2026-12-10
 - Keep the unstaged review action and inspected files accessible at both widths
   Keep keyboard focus on the toolbar Run button and identify the previous result

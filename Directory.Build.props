@@ -1,7 +1,7 @@
 <Project>
   <!-- every project carries the version in VERSION (assembly, file and product version), as Sharp Factory does -->
   <PropertyGroup>
-    <Version>1.0.0.19</Version>
+    <Version>1.0.0.20</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 

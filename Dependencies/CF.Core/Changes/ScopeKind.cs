@@ -23,5 +23,11 @@ public enum ScopeKind
     /// <summary>
     /// The whole of a folder, as the last commit holds it.
     /// </summary>
-    WholeFolder
+    WholeFolder,
+
+    /// <summary>
+    /// What the working folder changed and is not staged: each changed file judged as it lies on disk, against the active
+    /// index. No commit or tree of git holds what is reviewed.
+    /// </summary>
+    Unstaged
 }

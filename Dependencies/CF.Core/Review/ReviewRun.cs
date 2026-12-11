@@ -14,6 +14,9 @@ namespace CF.Core.Review;
 /// </summary>
 internal sealed class ReviewRun
 {
+    /// <summary>What the summary of an unstaged review says when it had nothing to review.</summary>
+    public static string NothingUnstagedNote { get; } = "No unstaged change to review.";
+
     private readonly List<Finding> _findings = new List<Finding>();
     private readonly Dictionary<JudgedKey, List<string>> _findingTrees = new Dictionary<JudgedKey, List<string>>();
     private readonly List<Finding> _pending = new List<Finding>();
@@ -37,6 +40,12 @@ internal sealed class ReviewRun
 
     /// <summary>Whether this is the review of a whole folder on command, which judges the files of the working folder.</summary>
     public bool ReviewsFolder { get; }
+
+    /// <summary>
+    /// What the review was asked to look at, carried into its result; null for a review of named files. For
+    /// <see cref="ScopeKind.Unstaged" /> the result names no tree and no commit, whatever change it was given.
+    /// </summary>
+    public ScopeKind? Scope { get; init; }
 
     public string Tree { get; set; }
 
@@ -368,10 +377,15 @@ internal sealed class ReviewRun
     public ReviewResult ToResult(TimeSpan duration, ReviewedRepository reviewed)
     {
         var repository = reviewed.Repository;
-        var onlyChange = reviewed.OnlyChange;
+        var workingCopy = Scope.HasValue && Scope.Value == ScopeKind.Unstaged;
+        var onlyChange = workingCopy ? null : reviewed.OnlyChange;
         var remoteAddress = reviewed.RemoteAddress;
 
         ApplyPolicies(Strictness.Standard);
+
+        if(workingCopy && HasNothingReviewed())
+            AddNote(NothingUnstagedNote);
+
         var outcome = DecideOutcome();
         var sources = new Dictionary<SourceKey, string>();
 
@@ -390,6 +404,7 @@ internal sealed class ReviewRun
         {
             Outcome = outcome,
             Findings = _findings,
+            Scope = Scope,
             Coverage = _coverage,
             Skipped = _skipped,
             Summary = Summarize(true),
@@ -408,6 +423,11 @@ internal sealed class ReviewRun
             RemoteAddress = remoteAddress,
             FindingTrees = CollectFindingTrees()
         };
+    }
+
+    private bool HasNothingReviewed()
+    {
+        return _coverage.Count == 0 && _findings.Count == 0 && _exempted.Count == 0;
     }
 
     private Dictionary<Finding, IReadOnlyList<string>> CollectFindingTrees()

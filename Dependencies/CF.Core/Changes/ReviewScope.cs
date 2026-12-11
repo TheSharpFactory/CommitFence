@@ -3,8 +3,8 @@ using CF.Core.Ports;
 namespace CF.Core.Changes;
 
 /// <summary>
-/// What a review is asked to look at: the refs of a push, what is staged, a range of two revisions, or the whole of a
-/// folder.
+/// What a review is asked to look at: the refs of a push, what is staged, a range of two revisions, the whole of a
+/// folder, or what the working folder changed and is not staged.
 /// </summary>
 public sealed class ReviewScope
 {
@@ -128,5 +128,15 @@ public sealed class ReviewScope
     public static ReviewScope ForWholeFolder(string targetPath)
     {
         return new ReviewScope(ScopeKind.WholeFolder) { TargetPath = targetPath };
+    }
+
+    /// <summary>
+    /// What the working folder changed and is not staged, against the active index: each changed file as it lies on disk.
+    /// It is never quick and never contributes to the review history.
+    /// </summary>
+    /// <returns>The scope of the unstaged changes.</returns>
+    public static ReviewScope ForUnstaged()
+    {
+        return new ReviewScope(ScopeKind.Unstaged) { RecordsHistory = false };
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CF.Core.Changes;
 using CF.Core.Collections;
 using CF.Core.Findings;
 using CF.Core.Ports;
@@ -20,6 +21,21 @@ public sealed class ReviewResult
     /// What was found.
     /// </summary>
     public IReadOnlyList<Finding> Findings { get; init; }
+
+    /// <summary>
+    /// What the review was asked to look at, so that a report can say it; null for a review of named files, and for a result
+    /// whose maker did not say.
+    /// </summary>
+    public ScopeKind? Scope { get; init; }
+
+    /// <summary>
+    /// Whether the review judged what the working folder changed and is not staged: then no commit or tree of git holds what
+    /// it read, and <see cref="TreeReviewed" />, <see cref="BaseTreeReviewed" /> and <see cref="CommitReviewed" /> are empty.
+    /// </summary>
+    public bool ReviewedWorkingCopy
+    {
+        get { return Scope.HasValue && Scope.Value == ScopeKind.Unstaged; }
+    }
 
     /// <summary>
     /// The tree the review read, when it reviewed exactly one change; empty otherwise. With <see cref="BaseTreeReviewed" /> it

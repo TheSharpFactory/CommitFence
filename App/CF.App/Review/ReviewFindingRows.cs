@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -21,6 +22,8 @@ internal sealed class ReviewFindingRows
 
     private static int ShortCommitLength { get; } = 7;
 
+    private static string TimeFormat { get; } = "HH:mm";
+
     private static int StartOpenUpTo { get; } = 20;
 
     private readonly ReviewViewModel _model;
@@ -31,6 +34,7 @@ internal sealed class ReviewFindingRows
     private string _pushCommit = string.Empty;
     private string _stagedCommit = string.Empty;
     private string _folderCommit = string.Empty;
+    private string _unstagedTime = string.Empty;
 
     public ReviewFindingRows(ReviewViewModel model, OpenedFolder folder, IFixService fixes, Action<string> showRule)
     {
@@ -77,6 +81,25 @@ internal sealed class ReviewFindingRows
             default:
                 return string.Empty;
         }
+    }
+
+    /// <summary>
+    /// Keeps the local time at which a review of the unstaged changes read the working copy, which the code of its findings names.
+    /// Call it before the rows of that result are built; the other kinds of review name a commit instead and keep no time.
+    /// </summary>
+    public void RememberReviewTime(ReviewKind kind, DateTimeOffset reviewedAt)
+    {
+        if(kind == ReviewKind.Unstaged)
+            _unstagedTime = reviewedAt.ToLocalTime().ToString(TimeFormat, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// The time, as hours and minutes, at which a kind of review read the working copy; empty when it is not known or the kind reads
+    /// none.
+    /// </summary>
+    public string ReviewTimeOf(ReviewKind kind)
+    {
+        return kind == ReviewKind.Unstaged ? _unstagedTime : string.Empty;
     }
 
     public static bool HasOpenGroup(IReadOnlyList<FileGroupViewModel> groups)
@@ -241,13 +264,15 @@ internal sealed class ReviewFindingRows
             StartsOpen = false,
             OpenRule = _showRule,
             IsFolderReview = request.Kind != ReviewKind.Push,
+            Scope = result.Scope,
             Clipboard = CurrentClipboard,
             OpenLine = OpenConfigLine,
             Fixes = _fixes,
             Prepare = prepare
         })
         {
-            IsStagedReview = request.Kind == ReviewKind.Staged
+            IsStagedReview = request.Kind == ReviewKind.Staged,
+            IsUnstagedReview = request.Kind == ReviewKind.Unstaged
         };
 
         session.Models.Add(finding, model);
@@ -289,7 +314,8 @@ internal sealed class ReviewFindingRows
     }
 
     /// <summary>
-    /// Where the lines a finding shows come from: the commit of a push, the index, or the working folder for a folder.
+    /// Where the lines a finding shows come from: the commit of a push, the index, the working folder for a folder, or the working
+    /// copy the review of the unstaged changes read, with the time it read it.
     /// </summary>
     private CodeOrigin OriginOf(ReviewResult result, ReviewKind kind)
     {
@@ -300,7 +326,10 @@ internal sealed class ReviewFindingRows
             RepositoryRoot = RepositoryRootOf(result),
             EditorName = CurrentEditorName,
             OpenSource = _model.OpenLine
-        });
+        })
+        {
+            ReviewedAt = ReviewTimeOf(kind)
+        };
     }
 
     private string RepositoryRootOf(ReviewResult result)

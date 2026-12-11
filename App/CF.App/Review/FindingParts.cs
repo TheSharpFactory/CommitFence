@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Fixes;
 
@@ -8,7 +9,8 @@ namespace CF.App.Review;
 
 /// <summary>
 /// What one finding of the Review screen is made of: the finding and the others of its file, its rule, the reviewed text of its
-/// file, whether it starts open, how a rule and a line are opened, the kind of review, the clipboard, and its fix.
+/// file, whether it starts open, how a rule and a line are opened, the kind of review, what the review was asked to look at, the
+/// clipboard, and its fix.
 /// </summary>
 internal sealed class FindingParts
 {
@@ -27,6 +29,11 @@ internal sealed class FindingParts
     public Action<string> OpenRule { get; init; }
 
     public bool IsFolderReview { get; init; }
+
+    /// <summary>
+    /// What the result says the review was asked to look at, which words its prompt; nothing when the result does not say.
+    /// </summary>
+    public ScopeKind? Scope { get; init; }
 
     public Func<ITextClipboard> Clipboard { get; init; }
 

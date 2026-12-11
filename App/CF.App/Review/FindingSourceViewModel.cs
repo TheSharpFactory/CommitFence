@@ -50,6 +50,14 @@ internal sealed partial class FindingSourceViewModel : ObservableObject
         get { return Origin != null && Origin.Kind == ReviewKind.Staged; }
     }
 
+    /// <summary>
+    /// The lines are the working copy a review of the unstaged changes read from disk: no commit or staged copy holds them.
+    /// </summary>
+    private bool IsWorkingOrigin
+    {
+        get { return Origin != null && Origin.Kind == ReviewKind.Unstaged; }
+    }
+
     private string EditorName
     {
         get
@@ -268,6 +276,8 @@ internal sealed partial class FindingSourceViewModel : ObservableObject
                     return "Staged";
                 case ReviewKind.Folder:
                     return "Committed";
+                case ReviewKind.Unstaged:
+                    return "Reviewed";
                 default:
                     return "Pushed";
             }
@@ -288,6 +298,8 @@ internal sealed partial class FindingSourceViewModel : ObservableObject
                 return hasCommit ? $"The staged copy, on top of commit `{commit}`." : "The staged copy, for the first commit.";
             case ReviewKind.Folder:
                 return "The copy in the working folder when the review ran.";
+            case ReviewKind.Unstaged:
+                return Origin.ReviewedAt.Length > 0 ? $"Your working copy, as reviewed at {Origin.ReviewedAt}." : "Your working copy, as this review read it.";
             case ReviewKind.Push:
                 return hasCommit ? $"Commit `{commit}` in this push." : "The copy in this push.";
             default:
@@ -297,7 +309,7 @@ internal sealed partial class FindingSourceViewModel : ObservableObject
 
     private string OnDisk()
     {
-        var changed = IsStagedOrigin ? "has changed since you staged it" : "has changed since";
+        var changed = ChangedWords();
 
         switch(CopyState)
         {
@@ -316,6 +328,14 @@ internal sealed partial class FindingSourceViewModel : ObservableObject
         }
     }
 
+    private string ChangedWords()
+    {
+        if(IsStagedOrigin)
+            return "has changed since you staged it";
+
+        return IsWorkingOrigin ? "has changed since the review" : "has changed since";
+    }
+
     private string NotComparedReason()
     {
         if(_copy == null || _copy.Reason == null)
@@ -329,6 +349,9 @@ internal sealed partial class FindingSourceViewModel : ObservableObject
     private string WhenGone()
     {
         var name = FileName();
+
+        if(IsWorkingOrigin)
+            return $"`{name}` is not on disk now. If you renamed it, review again to find this code under its new name.";
 
         return IsStagedOrigin
             ? $"`{name}` is not on disk now, but its staged copy is what the next commit would record. Stage the deletion or restore the file, then review again."

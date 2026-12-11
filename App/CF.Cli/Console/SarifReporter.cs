@@ -10,12 +10,14 @@ namespace CF.Cli.Console;
 /// <summary>
 /// Writes a review result as a SARIF 2.1.0 log, the standard that build servers and code hosts read to show findings on
 /// the lines they are about. One run holds the findings as results, the findings set aside by allow comments as accepted
-/// suppressions, and, in namespaced properties, the verdict and what was covered.
+/// suppressions, and, in namespaced properties, the verdict and what was covered. A review of the unstaged changes is
+/// marked as such and names no commit, tree or revision: what it read is the working folder on disk.
 /// </summary>
 internal sealed class SarifReporter
 {
     private static string Schema { get; } = "https://json.schemastore.org/sarif-2.1.0.json";
     private static string SourceRoot { get; } = "%SRCROOT%";
+    private static string UnstagedScope { get; } = "unstaged";
 
     private readonly TextWriter _output;
     private readonly string _version;
@@ -194,8 +196,12 @@ internal sealed class SarifReporter
         return new SarifNotification(level, new SarifText(_paths.Clean($"{entry.What}: {entry.Reason}")));
     }
 
+    // the working folder on disk is no revision of the repository, so an upload of it is placed on none
     private SarifVersionControl[] CreateProvenance(ReviewResult result)
     {
+        if(result.ReviewedWorkingCopy)
+            return null;
+
         if(!_namesRevision || result.CommitReviewed.Length == 0 || result.RemoteAddress.Length == 0)
             return null;
 
@@ -223,9 +229,10 @@ internal sealed class SarifReporter
             Outcome = result.Outcome.ToString().ToLowerInvariant(),
             ExitCode = (int)result.ExitCode,
             Quick = result.IsQuick,
-            Commit = NullWhenEmpty(result.CommitReviewed),
-            TreeReviewed = NullWhenEmpty(result.TreeReviewed),
-            BaseTreeReviewed = NullWhenEmpty(result.BaseTreeReviewed),
+            Scope = result.ReviewedWorkingCopy ? UnstagedScope : null,
+            Commit = RevisionOf(result, result.CommitReviewed),
+            TreeReviewed = RevisionOf(result, result.TreeReviewed),
+            BaseTreeReviewed = RevisionOf(result, result.BaseTreeReviewed),
             Summary = _paths.Clean(result.Summary),
             NotRun = CleanAll(result.Skipped),
             Coverage = coverage
@@ -237,9 +244,13 @@ internal sealed class SarifReporter
         return new SarifCoverageEntry(_paths.Clean(entry.What), entry.Kind.ToString().ToLowerInvariant(), entry.Status.ToString().ToLowerInvariant(), _paths.Clean(entry.Reason));
     }
 
-    private static string NullWhenEmpty(string value)
+    // a commit or a tree is named only when git held what was reviewed: never for the working folder on disk
+    private static string RevisionOf(ReviewResult result, string value)
     {
-        return value.Length == 0 ? null : value;
+        if(result.ReviewedWorkingCopy || value.Length == 0)
+            return null;
+
+        return value;
     }
 
     private List<SarifRule> DescribeRules(ReviewResult result, List<SarifEntry> all, List<string> rules)

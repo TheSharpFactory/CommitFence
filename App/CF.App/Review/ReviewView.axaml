@@ -377,7 +377,8 @@
                  so it is no way to review unstaged changes). The index
                  cannot be read: Open Doctor, then Try again filled. When the row is too narrow for the slot it takes its own row under the title. -->
             <Grid Name="StagedHead" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" MinHeight="44">
-              <Border Classes="badge" Classes.idle="{Binding !Verdict.IsUnreadable}" Classes.refused="{Binding Verdict.IsUnreadable}" VerticalAlignment="Top" Margin="0,0,14,0">
+              <Border Classes="badge" Classes.idle="{Binding Verdict.ShowsIdleTile}" Classes.refused="{Binding Verdict.IsUnreadable}" Classes.running="{Binding Verdict.IsRunning}"
+                      VerticalAlignment="Top" Margin="0,0,14,0">
                 <Panel>
                   <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource ink-2}"
                               IsVisible="{Binding Verdict.ShowsIdleStagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -385,6 +386,7 @@
                               IsVisible="{Binding Verdict.ShowsIdleUnstagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                   <parts:Icon Data="{StaticResource i-alert}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-block}"
                               IsVisible="{Binding Verdict.IsUnreadable}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  <parts:TurningRing Width="24" Height="24" IsVisible="{Binding Verdict.IsRunning}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Panel>
               </Border>
               <TextBlock Name="StagedTitle" Grid.Column="1" Theme="{StaticResource type-verdict}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Verdict.Heading}"/>
@@ -405,7 +407,7 @@
                     <TextBlock Theme="{StaticResource type-body-strong}" Text="Check again"/>
                   </StackPanel>
                 </parts:BusyButton>
-                <parts:BusyButton Name="StagedRunButton" Classes="cf main" IsVisible="{Binding Verdict.HasButton}"
+                <parts:BusyButton Name="StagedRunButton" Classes="cf main" IsVisible="{Binding Run.ShowsInHead}"
                                   IsBusy="{Binding IsBusy}" Command="{Binding Run.PressCommand}" AutomationProperties.Name="{Binding Run.Name}">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <parts:Icon IsVisible="{Binding !IsBusy}" Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
@@ -439,6 +441,15 @@
               <Border Name="StatusRow" Grid.Row="1" Grid.ColumnSpan="3" IsVisible="False" Margin="58,6,0,0"/>
             </Grid>
 
+            <!-- While a review that was started from this head runs: its one plain piece, "Reading unstaged changes, then checking them." -->
+            <ItemsControl Name="ResultEmptyCounts" ItemsSource="{Binding Verdict.Counts}" IsVisible="{Binding Verdict.HasCounts}" Margin="0,10,0,0">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="review:CountPieceViewModel" x:DataType="review:CountPieceViewModel">
+                  <TextBlock Theme="{StaticResource type-lead}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" Text="{Binding Text}"/>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
             <StackPanel Orientation="Horizontal" Spacing="20" Margin="0,14,0,0">
               <ItemsControl ItemsSource="{Binding Verdict.Facts}" IsVisible="{Binding Verdict.HasFacts}">
                 <ItemsControl.ItemsPanel>
@@ -465,7 +476,11 @@
               </ItemsControl>
               <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding Run.ShowsReadyRules}">
                 <parts:Icon Data="{StaticResource i-rules}" Width="15" Height="15" Stroke="{DynamicResource ink-3}"/>
-                <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center" Text="{Binding RulesLine.ReadyText}"/>
+                <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center"
+                           IsVisible="{Binding !Verdict.IsUnstagedBlank}" Text="{Binding RulesLine.ReadyText}"/>
+                <!-- The unstaged changes are no push: the same count, said neutrally. -->
+                <TextBlock Name="NeutralRules" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center"
+                           IsVisible="{Binding Verdict.IsUnstagedBlank}" Text="{Binding RulesLine.NeutralText}"/>
               </StackPanel>
             </StackPanel>
 
@@ -475,7 +490,7 @@
             </TextBlock>
 
             <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="0,10,0,0"
-                       AutomationProperties.Name="{Binding Verdict.Lead}">
+                       IsVisible="{Binding Verdict.HasLead}" AutomationProperties.Name="{Binding Verdict.Lead}">
               <Run Text="{Binding Verdict.LeadBefore}"/><Run FontFamily="{StaticResource code-font}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}"
                        Text="{Binding Verdict.LeadCode}"/><Run Text="{Binding Verdict.LeadAfter}"/>
             </TextBlock>
@@ -794,6 +809,8 @@
                           <parts:Icon Data="{StaticResource i-check}" Width="14" Height="14" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
                           <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" Text="{Binding FixedText}"/>
                         </StackPanel>
+                        <!-- A file new to git, in a review of the unstaged changes: the note after its counts. -->
+                        <TextBlock Classes="newnote" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" IsVisible="{Binding IsNew}" Text="new"/>
                       </StackPanel>
                     </Grid>
                   </Button>

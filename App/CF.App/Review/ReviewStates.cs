@@ -123,7 +123,9 @@ internal sealed class ReviewStates
             ResultTarget = string.Empty,
             ResultLabel = string.Empty,
             Reasons = ReviewReasonsViewModel.None(),
-            CleanPushLine = string.Empty
+            CleanPushLine = string.Empty,
+            BannerText = null,
+            BannerOffersSettingsFile = false
         };
     }
 

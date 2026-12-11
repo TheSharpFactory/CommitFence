@@ -496,7 +496,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         BannerText = null;
         Picker.IsOpen = false;
-        Verdict = VerdictViewModel.Running();
+        Verdict = kind == ReviewKind.Unstaged ? ReviewVerdicts.UnstagedRunning() : VerdictViewModel.Running();
         try
         {
             var ran = await _execution.ExecuteAsync(kind, target);
@@ -505,9 +505,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         }
         catch(Exception exception)
         {
-            ShowOutcome(kind, null, before, target);
-            BannerText = _errors.Record(exception, "The review failed unexpectedly.");
-            BannerOffersSettingsFile = false;
+            ShowFailure(kind, before, _errors.Record(exception, "The review failed unexpectedly."));
         }
         finally
         {
@@ -596,13 +594,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
             ResultTarget = _resultTarget,
             ResultLabel = _resultLabel,
             Reasons = Reasons,
-            CleanPushLine = CleanPushLine
+            CleanPushLine = CleanPushLine,
+            BannerText = BannerText,
+            BannerOffersSettingsFile = BannerOffersSettingsFile
         };
     }
 
     private void Restore(ReviewState state, ReviewKind kind)
     {
-        BannerText = null;
         if(state == null)
         {
             Blank(kind);
@@ -637,6 +636,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _resultLabel = state.ResultLabel;
         Reasons = state.Reasons;
         CleanPushLine = state.CleanPushLine;
+        BannerOffersSettingsFile = state.BannerOffersSettingsFile;
+        BannerText = state.BannerText;
         OnPropertyChanged(nameof(CanCopyAll));
     }
 
@@ -676,21 +677,42 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     /// <summary>
     /// Shows what a run came back with, for the kind it was started for. When that kind is still chosen the page shows it; when
-    /// another kind is chosen by now, the outcome goes to the kept state of its own kind and the page stays as it is. A run that
-    /// failed (no outcome) leaves its kind as it was before the run.
+    /// another kind is chosen by now, the outcome, its banner included, goes to the kept state of its own kind and the page stays as it
+    /// is. A run that failed (no outcome) leaves its kind as it was before the run.
     /// </summary>
     private void ShowOutcome(ReviewKind kind, ReviewRunOutcome ran, VerdictViewModel before, string target)
     {
+        var shown = EnterPageOf(kind);
+
+        ShowOnPage(ran, before, target);
+        LeavePageOf(kind, shown);
+    }
+
+    /// <summary>
+    /// A run that failed in a way nobody expected: its kind keeps the state it had before the run, with the banner that says so. The
+    /// banner shows now only when that kind is still chosen; otherwise it waits in that kind's kept state.
+    /// </summary>
+    private void ShowFailure(ReviewKind kind, VerdictViewModel before, string report)
+    {
+        var shown = EnterPageOf(kind);
+
+        Verdict = before;
+        BannerText = report;
+        BannerOffersSettingsFile = false;
+        LeavePageOf(kind, shown);
+    }
+
+    /// <summary>
+    /// Puts the kept state of a kind on the page, so that a run's outcome can be shown on it, when that kind is not the one chosen.
+    /// Returns what the page showed, to put back; null when the kind is the one chosen and nothing was moved.
+    /// </summary>
+    private ReviewState EnterPageOf(ReviewKind kind)
+    {
         if(kind == ChosenKind)
-        {
-            ShowOnPage(ran, before, target);
-            return;
-        }
+            return null;
 
         var shown = Capture();
         var kept = _states.Of(kind);
-        var banner = BannerText;
-        var offersFile = BannerOffersSettingsFile;
 
         if(kept == null)
         {
@@ -701,14 +723,19 @@ internal sealed partial class ReviewViewModel : ObservableObject
             ShowState(kept);
         }
 
-        ShowOnPage(ran, before, target);
+        return shown;
+    }
+
+    /// <summary>
+    /// Keeps the page as the state of a kind that is not chosen, and puts back what the page showed before.
+    /// </summary>
+    private void LeavePageOf(ReviewKind kind, ReviewState shown)
+    {
+        if(shown == null)
+            return;
+
         _states.Save(kind, Capture());
         ShowState(shown);
-        if(ran == null || ran.Problem == null)
-        {
-            BannerText = banner;
-            BannerOffersSettingsFile = offersFile;
-        }
     }
 
     private void ShowOnPage(ReviewRunOutcome ran, VerdictViewModel before, string target)

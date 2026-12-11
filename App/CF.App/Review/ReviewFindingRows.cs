@@ -128,12 +128,20 @@ internal sealed class ReviewFindingRows
             var models = FindingModels(request, fileFindings);
 
             if(models.Count > 0)
-                groups.Add(new FileGroupViewModel(file, models, StartsOpen(request.Result)));
+                groups.Add(new FileGroupViewModel(file, models, StartsOpen(request.Result)) { IsNew = IsNewFile(request, file) });
         }
 
         StableSort.Sort(groups, CompareGroups);
 
         return groups;
+    }
+
+    /// <summary>
+    /// Whether a file's line says "new": only in a review of the unstaged changes, for a file its discovery confirmed as added.
+    /// </summary>
+    private static bool IsNewFile(FileGroupsRequest request, string file)
+    {
+        return request.Kind == ReviewKind.Unstaged && request.Result.IsAddedFile(file);
     }
 
     /// <summary>

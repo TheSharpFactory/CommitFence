@@ -23,6 +23,7 @@ internal sealed class ReviewVerdicts
     private static string UnstagedNothingBlocks { get; } = "No blocking findings in the unstaged changes";
     private static string NothingUnstagedHeading { get; } = "No unstaged changes to review";
     private static string NothingUnstagedLead { get; } = "Git found no unstaged source changes eligible for review. Deleted files and mode-only changes have no code to check; ignored files and files Git is told to skip (assume-unchanged, skip-worktree) are not looked at.";
+    private static string UnstagedWorking { get; } = "Reading unstaged changes, then checking them.";
     private static string CouldNotFinish { get; } = "The review could not finish. Fix what is listed below, then review again.";
 
     private readonly IClock _clock;
@@ -40,6 +41,22 @@ internal sealed class ReviewVerdicts
     public static VerdictViewModel NoFolderYet()
     {
         return VerdictViewModel.Blank(VerdictKind.NoReview, NoFolderHeading, NoFolderLead);
+    }
+
+    /// <summary>
+    /// A review of the unstaged changes while it runs: the turning tile, "Reviewing", and one plain piece that says what it does.
+    /// No fact: nothing is known yet.
+    /// </summary>
+    public static VerdictViewModel UnstagedRunning()
+    {
+        return new VerdictViewModel(new VerdictParts
+        {
+            Kind = VerdictKind.Running,
+            Heading = "Reviewing",
+            Lead = string.Empty,
+            Counts = new List<CountPieceViewModel> { new CountPieceViewModel(UnstagedWorking, CountPieceKind.Plain) },
+            Facts = new List<FactViewModel>()
+        });
     }
 
     /// <summary>

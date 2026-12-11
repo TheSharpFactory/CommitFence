@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CF.Core.Changes;
 using CF.Core.Collections;
 using CF.Core.Findings;
 using CF.Core.Review;
@@ -57,7 +58,7 @@ internal static class ReviewFileRows
                 Show = showFile,
                 NotReviewedReason = failures.GetValueOrDefault(path),
                 HasOtherRulesFindings = group == null && withFindings.Contains(path),
-                IsNew = result.IsAddedFile(path)
+                IsNew = result.Scope == ScopeKind.Unstaged && result.IsAddedFile(path)
             }));
         }
 

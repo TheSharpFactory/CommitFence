@@ -32,6 +32,12 @@ internal sealed partial class FileGroupViewModel : ReviewListItemViewModel
 
     public IReadOnlyList<FindingViewModel> Findings { get; }
 
+    /// <summary>
+    /// A file new to git (untracked or intent-to-add) as a review of the unstaged changes confirmed it: its line carries "new".
+    /// Always false for every other kind of review.
+    /// </summary>
+    public bool IsNew { get; init; }
+
     public void RefreshFixedCount()
     {
         FixedCount = CountFindings(IsFixed);
@@ -139,7 +145,9 @@ internal sealed partial class FileGroupViewModel : ReviewListItemViewModel
     {
         get
         {
-            return $"{Path}, {SpokenCounts}, {(IsOpen ? "expanded" : "folded")}";
+            var path = IsNew ? Path + ", new" : Path;
+
+            return $"{path}, {SpokenCounts}, {(IsOpen ? "expanded" : "folded")}";
         }
     }
 

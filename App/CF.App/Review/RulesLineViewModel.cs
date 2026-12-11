@@ -41,6 +41,29 @@ internal sealed class RulesLineViewModel
         }
     }
 
+    /// <summary>
+    /// The same count said neutrally, for a review that is not of a push: "7 rules on: 4 block, 3 only warn".
+    /// </summary>
+    public string NeutralText
+    {
+        get
+        {
+            if(_counts == null || (_counts.Blocks == 0 && _counts.Warns == 0))
+                return "No rule is on";
+
+            var total = _counts.Blocks + _counts.Warns;
+            var parts = new List<string>();
+
+            if(_counts.Blocks > 0)
+                parts.Add(_counts.Blocks == 1 ? "1 blocks" : $"{_counts.Blocks} block");
+
+            if(_counts.Warns > 0)
+                parts.Add(_counts.Warns == 1 ? "1 only warns" : $"{_counts.Warns} only warn");
+
+            return $"{total} {(total == 1 ? "rule" : "rules")} on: {string.Join(", ", parts)}";
+        }
+    }
+
     public bool HasBlock
     {
         get

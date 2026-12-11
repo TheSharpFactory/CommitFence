@@ -24,6 +24,7 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
         nameof(ShowsEmptyBlock),
         nameof(ShowsInBar),
         nameof(ShowsInBlock),
+        nameof(ShowsInHead),
         nameof(ShowsRulesLine),
         nameof(ShowsReadyRules),
         nameof(ShowsResultEmpty),
@@ -35,6 +36,7 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
 
     private readonly ReviewViewModel _model;
     private bool _busyInEmptyBlock;
+    private bool _busyInResultHead;
     private bool _busyIsMain;
 
     public ReviewRunViewModel(ReviewViewModel model)
@@ -150,6 +152,18 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Whether the head of a result before a review shows its run button: in the states that hold it, and while the review started
+    /// from it runs, so that the pressed button stays where it was, busy.
+    /// </summary>
+    public bool ShowsInHead
+    {
+        get
+        {
+            return _model.Verdict.HasButton || IsBusyInResultHead();
+        }
+    }
+
+    /// <summary>
     /// The rules line stands in the block before a review, once the rules are read.
     /// </summary>
     public bool ShowsRulesLine
@@ -176,12 +190,16 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
 
     /// <summary>
     /// A state before a review of the staged changes, and the unstaged review before its first run or after a run that found nothing,
-    /// take the head of a result in the main column; the others take the block in the middle.
+    /// take the head of a result in the main column; the others take the block in the middle. A review of the unstaged changes started
+    /// from that head keeps it while it runs.
     /// </summary>
     public bool ShowsResultEmpty
     {
         get
         {
+            if(IsBusyInEmptyBlock())
+                return IsBusyInResultHead();
+
             return ShowsEmptyBlock && _model.Verdict.ShowsResultHead;
         }
     }
@@ -190,7 +208,7 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     {
         get
         {
-            return ShowsEmptyBlock && !_model.Verdict.ShowsResultHead;
+            return ShowsEmptyBlock && !ShowsResultEmpty;
         }
     }
 
@@ -206,11 +224,13 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Keeps where the button stands and how it looks as a review starts, so that it does not move while the review runs.
+    /// Keeps where the button stands and how it looks as a review starts, so that it does not move while the review runs. A review of
+    /// the unstaged changes pressed in the head of a result stays in that head.
     /// </summary>
     public void Start()
     {
         _busyInEmptyBlock = ShowsEmptyBlock && _model.Verdict.HasButton;
+        _busyInResultHead = _busyInEmptyBlock && ShowsResultEmpty && _model.IsUnstagedChosen;
         _busyIsMain = _busyInEmptyBlock || HasMainLook();
     }
 
@@ -251,6 +271,11 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     private bool IsBusyInEmptyBlock()
     {
         return _model.IsBusy && _busyInEmptyBlock;
+    }
+
+    private bool IsBusyInResultHead()
+    {
+        return IsBusyInEmptyBlock() && _busyInResultHead && _model.IsUnstagedChosen;
     }
 
     /// <summary>

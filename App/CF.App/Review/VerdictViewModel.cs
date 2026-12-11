@@ -447,6 +447,18 @@ internal sealed class VerdictViewModel
         }
     }
 
+    /// <summary>
+    /// The head of a result before a review shows the idle tile (the well with its ring); not when the index cannot be read, and not
+    /// while the review started from that head runs, when the tile turns.
+    /// </summary>
+    public bool ShowsIdleTile
+    {
+        get
+        {
+            return !IsUnreadable && !IsRunning;
+        }
+    }
+
     public static VerdictViewModel Blank(VerdictKind kind, string heading, string lead)
     {
         return new VerdictViewModel(new VerdictParts

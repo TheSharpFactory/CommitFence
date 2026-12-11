@@ -132,6 +132,11 @@ public sealed class UnstagedReviewPageTests
             Assert.StartsWith("src/New.cs, new, ", added.SpokenName, StringComparison.Ordinal);
             Assert.False(changed.IsNew);
 
+            var group = Assert.Single(model.FileGroups);
+
+            Assert.True(group.IsNew);
+            Assert.StartsWith("src/New.cs, new, ", group.SpokenName, StringComparison.Ordinal);
+
             var shown = model.Verdict;
 
             model.SelectedChoice = model.Choices[1];
@@ -359,8 +364,272 @@ public sealed class UnstagedReviewPageTests
     }
 
     /// <summary>
-    /// Not a test of behaviour: the unstaged page before a run, after a blocking run and after an empty run, and the bar with the
-    /// folder chosen, at both widths, saved
+    /// Before the first run the rules line is neutral: the unstaged changes are no push, so it says "4 block", not "4 block a push".
+    /// </summary>
+    [AvaloniaFact]
+    public void ThePreRunRulesLineIsNeutral()
+    {
+        using(var host = new ReviewHost())
+        {
+            var model = host.Model;
+            var view = new ReviewView { DataContext = model };
+
+            using(var window = new ViewHost(view, WideWindow, 900))
+            {
+                model.ShowRulesLine(new RulesOn(4, 3));
+                model.SelectedChoice = model.Choices[3];
+                window.Pump();
+
+                Assert.NotNull(window.Find<TextBlock>(new VisibleText("7 rules on: 4 block, 3 only warn").Matches));
+                Assert.Empty(window.FindAll<TextBlock>(new VisibleTextContaining("a push").Matches));
+            }
+        }
+    }
+
+    /// <summary>
+    /// A run whose review is held back: pressed in the head before the first run, and pressed in the bar after a result, at both
+    /// widths. While it runs the pressed button stays where it was, as wide, busy, focused and named "Reviewing, busy"; the head says
+    /// "Reviewing" and "Reading unstaged changes, then checking them."; more presses start nothing.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TheBusyStateKeepsThePressedButtonInPlace()
+    {
+        foreach(var width in new double[] { WideWindow, NarrowWindow })
+        {
+            using(var host = new ReviewHost())
+            {
+                var model = host.Model;
+                var view = new ReviewView { DataContext = model };
+                var coverage = new List<Coverage> { Samples.Reviewed("src/Invoice.cs") };
+
+                host.Review.Result = new FixedReviewResult(UnstagedResult(ReviewOutcome.Blocked, Blocking("src/Invoice.cs", 8), coverage)).Answer;
+
+                using(var window = new ViewHost(view, width, 900))
+                {
+                    model.ShowRulesLine(new RulesOn(4, 3));
+                    model.SelectedChoice = model.Choices[3];
+                    window.Pump();
+
+                    var head = view.FindControl<BusyButton>("StagedRunButton");
+
+                    await AssertBusyInPlaceAsync(new BusyRun(host, window, view, head), PhysicalKey.Enter, 1);
+                    Assert.Equal(VerdictKind.UnstagedFindings, model.Verdict.Kind);
+
+                    var bar = view.FindControl<BusyButton>("RunButton");
+
+                    await AssertBusyInPlaceAsync(new BusyRun(host, window, view, bar), PhysicalKey.Space, 2);
+                    Assert.Equal(VerdictKind.UnstagedFindings, model.Verdict.Kind);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// "new" marks a file the unstaged review confirmed as added, on its line in the main list and in the panel, and is spoken with
+    /// its name; a changed file has none. A staged review whose result names the same path as added marks nothing.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TheNewNoteMarksOnlyAnAddedFileOfTheUnstagedReview()
+    {
+        using(var host = new ReviewHost())
+        {
+            var model = host.Model;
+            var view = new ReviewView { DataContext = model };
+            var coverage = new List<Coverage> { Samples.Reviewed("src/New.cs"), Samples.Reviewed("src/Ledger.cs") };
+            var findings = Blocking("src/New.cs", 3);
+
+            findings.AddRange(Blocking("src/Ledger.cs", 5));
+            host.Review.Result = new FixedReviewResult(UnstagedResult(ReviewOutcome.Blocked, findings, coverage)).Answer;
+
+            using(var window = new ViewHost(view, WideWindow, 900))
+            {
+                model.SelectedChoice = model.Choices[3];
+                await host.RunAsync();
+                window.Pump();
+
+                Assert.Equal(2, model.FileGroups.Count);
+                Assert.True(Group(model.FileGroups, "src/New.cs").IsNew);
+                Assert.False(Group(model.FileGroups, "src/Ledger.cs").IsNew);
+                Assert.StartsWith("src/Ledger.cs, 1 blocking", Group(model.FileGroups, "src/Ledger.cs").SpokenName, StringComparison.Ordinal);
+                Assert.Equal(2, window.FindAll<TextBlock>(IsVisibleNewNote).Count);
+
+                host.Review.Result = new FixedReviewResult(WithScope(UnstagedResult(ReviewOutcome.Blocked, findings, coverage), ScopeKind.Staged)).Answer;
+                model.SelectedChoice = model.Choices[1];
+                await model.RefreshAsync();
+                await host.RunAsync();
+                window.Pump();
+
+                Assert.Equal(ScopeKind.Staged, host.Review.Scopes[1].Kind);
+                Assert.Equal(2, model.FileGroups.Count);
+                Assert.False(Group(model.FileGroups, "src/New.cs").IsNew);
+                Assert.False(PanelFile(model.Panel.Files, "src/New.cs").IsNew);
+                Assert.Empty(window.FindAll<TextBlock>(IsVisibleNewNote));
+            }
+        }
+    }
+
+    /// <summary>
+    /// A run that ends after the choice moved away puts its banner, of the settings file or of a failure nobody expected, on its own
+    /// kind: the page shown has none. Back on the unstaged changes the banner shows, with the state before the run.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task ALateBannerWaitsForItsOwnKind()
+    {
+        using(var host = new ReviewHost())
+        {
+            var model = host.Model;
+
+            host.Review.Failure = new SettingsException("The value of severity must be block or warn.", 4, 17);
+            model.SelectedChoice = model.Choices[3];
+            await RunWhileTheChoiceMovesAsync(host, model.Choices[0]);
+
+            Assert.Equal(ReviewKind.Push, model.ChosenKind);
+            Assert.False(model.HasBanner);
+
+            model.SelectedChoice = model.Choices[3];
+
+            Assert.Equal("commitfence.json (in the working folder)(4,17): The value of severity must be block or warn.", model.BannerText);
+            Assert.True(model.BannerOffersSettingsFile);
+            Assert.Equal(VerdictKind.UnstagedReady, model.Verdict.Kind);
+            Assert.Equal("Review now", model.Run.Text);
+
+            host.Review.Failure = new InvalidOperationException("The disk went away.");
+            await RunWhileTheChoiceMovesAsync(host, model.Choices[1]);
+
+            Assert.Equal(ReviewKind.Staged, model.ChosenKind);
+            Assert.False(model.HasBanner);
+
+            model.SelectedChoice = model.Choices[3];
+
+            Assert.StartsWith("The review failed unexpectedly.", model.BannerText, StringComparison.Ordinal);
+            Assert.False(model.BannerOffersSettingsFile);
+            Assert.Equal(VerdictKind.UnstagedReady, model.Verdict.Kind);
+            Assert.Equal(2, host.Review.Scopes.Count);
+        }
+    }
+
+    /// <summary>
+    /// Starts a run of the kind chosen, holds the review back, moves the choice, then lets the review end.
+    /// </summary>
+    private static async Task RunWhileTheChoiceMovesAsync(ReviewHost host, ReviewChoiceViewModel moveTo)
+    {
+        using(var gate = new ManualResetEventSlim())
+        {
+            host.Review.Entered.Reset();
+            host.Review.Gate = gate;
+            var run = host.Model.RunCommand.ExecuteAsync(null);
+
+            Assert.True(host.Review.Entered.Wait(TimeSpan.FromSeconds(60)));
+            host.Model.SelectedChoice = moveTo;
+            gate.Set();
+            await run;
+            host.Review.Gate = null;
+        }
+    }
+
+    /// <summary>
+    /// Presses the run button with a key while the review is held back, checks the busy state, presses again, then lets the review end.
+    /// </summary>
+    private static async Task AssertBusyInPlaceAsync(BusyRun busy, PhysicalKey key, int runs)
+    {
+        var model = busy.Host.Model;
+        var place = PlaceOf(busy.Button, busy.View);
+        var width = busy.Button.Bounds.Width;
+
+        using(var gate = new ManualResetEventSlim())
+        {
+            busy.Host.Review.Entered.Reset();
+            busy.Host.Review.Gate = gate;
+            busy.View.FocusRunButton();
+            Assert.True(busy.Window.HasFocusWithin(busy.Button));
+
+            busy.Window.Press(key);
+            Assert.True(busy.Host.Review.Entered.Wait(TimeSpan.FromSeconds(60)));
+            busy.Window.Pump();
+
+            Assert.True(model.IsBusy);
+            Assert.True(busy.Button.IsEffectivelyVisible);
+            Assert.True(busy.Button.IsBusy);
+            Assert.Equal(place.X, PlaceOf(busy.Button, busy.View).X, 0.5);
+            Assert.Equal(place.Y, PlaceOf(busy.Button, busy.View).Y, 0.5);
+            Assert.Equal(width, busy.Button.Bounds.Width, 1);
+            Assert.True(busy.Window.HasFocusWithin(busy.Button));
+            Assert.Equal("Reviewing, busy", AutomationProperties.GetName(busy.Button));
+            Assert.Equal("Reviewing", model.Verdict.Heading);
+            Assert.Empty(model.Verdict.Facts);
+            Assert.NotNull(busy.Window.Find<TextBlock>(new VisibleText("Reading unstaged changes, then checking them.").Matches));
+            Assert.Null(busy.Window.Find<TextBlock>(new VisibleText("7 rules on: 4 block, 3 only warn").Matches));
+            Assert.False(busy.View.FindControl<Panel>("EmptyBlock").IsEffectivelyVisible);
+            foreach(var name in new string[] { "RunButton", "StagedRunButton", "BlockRunButton" })
+            {
+                var button = busy.View.FindControl<BusyButton>(name);
+
+                Assert.Equal(ReferenceEquals(button, busy.Button), button.IsEffectivelyVisible);
+            }
+
+            busy.Window.Press(key);
+            busy.Window.Press(PhysicalKey.Enter);
+            model.Run.PressCommand.Execute(null);
+            model.RunCommand.Execute(null);
+            gate.Set();
+            await Signals.Until(model, new RunsSettled(busy.Host.Review, model, runs).Holds);
+            busy.Window.Pump();
+            busy.Host.Review.Gate = null;
+        }
+
+        Assert.Equal(runs, busy.Host.Review.Scopes.Count);
+        Assert.False(model.IsBusy);
+    }
+
+    /// <summary>
+    /// The "new" note of a file's line, as the page shows it.
+    /// </summary>
+    private static bool IsVisibleNewNote(TextBlock block)
+    {
+        return block.IsEffectivelyVisible && block.Classes.Contains("newnote");
+    }
+
+    private static Point PlaceOf(Control control, Control within)
+    {
+        var at = control.TranslatePoint(new Point(0, 0), within);
+
+        Assert.True(at.HasValue);
+
+        return at.Value;
+    }
+
+    private static FileGroupViewModel Group(IReadOnlyList<FileGroupViewModel> groups, string path)
+    {
+        foreach(var group in groups)
+        {
+            if(string.CompareOrdinal(group.Path, path) == 0)
+                return group;
+        }
+
+        throw new InvalidOperationException(path + " is not in the main list.");
+    }
+
+    /// <summary>
+    /// The same result, said to be of another scope; the paths it records as added stay.
+    /// </summary>
+    private static ReviewResult WithScope(ReviewResult result, ScopeKind scope)
+    {
+        return new ReviewResult
+        {
+            Outcome = result.Outcome,
+            Findings = result.Findings,
+            Coverage = result.Coverage,
+            Skipped = result.Skipped,
+            Summary = result.Summary,
+            Duration = result.Duration,
+            Scope = scope,
+            AddedPaths = result.AddedPaths
+        };
+    }
+
+    /// <summary>
+    /// Not a test of behaviour: the unstaged page before a run, busy from its head, after a blocking run, busy from the bar, after an
+    /// empty run, and the bar with the folder chosen, at both widths, saved
     /// as pictures when the environment variable CF_SCREENSHOTS names a folder; skipped when it does not.
     /// </summary>
     [AvaloniaFact]
@@ -385,7 +654,10 @@ public sealed class UnstagedReviewPageTests
             Samples.Reviewed("src/Billing/Refund.cs"),
             Samples.NotReviewed("src/Billing/Ledger.cs", "The file changed while it was read.")
         };
-        var blocked = UnstagedResult(ReviewOutcome.Blocked, Blocking("src/Billing/Refund.cs", 88), coverage);
+        var findings = Blocking("src/Billing/Refund.cs", 88);
+
+        findings.AddRange(Blocking("src/Billing/Invoice.cs", 12));
+        var blocked = UnstagedResult(ReviewOutcome.Blocked, findings, coverage);
 
         using(var host = new ReviewHost())
         {
@@ -400,8 +672,10 @@ public sealed class UnstagedReviewPageTests
                 window.Save(folder, $"pre-run-{size}.png");
 
                 host.Review.Result = new FixedReviewResult(blocked).Answer;
-                await host.RunAsync();
+                await SaveBusyAsync(new BusyRun(host, window, view, null), folder, $"busy-head-{size}.png");
                 window.Save(folder, $"blocked-{size}.png");
+
+                await SaveBusyAsync(new BusyRun(host, window, view, null), folder, $"busy-bar-{size}.png");
 
                 host.Review.Result = new FixedReviewResult(UnstagedResult(ReviewOutcome.Clean, new List<Finding>(), new List<Coverage>())).Answer;
                 await host.RunAsync();
@@ -410,6 +684,25 @@ public sealed class UnstagedReviewPageTests
                 model.SelectedChoice = model.Choices[2];
                 window.Save(folder, $"folder-chosen-{size}.png");
             }
+        }
+    }
+
+    /// <summary>
+    /// Starts a run while the review is held back, saves the busy page, then lets the review end.
+    /// </summary>
+    private static async Task SaveBusyAsync(BusyRun busy, string folder, string name)
+    {
+        using(var gate = new ManualResetEventSlim())
+        {
+            busy.Host.Review.Entered.Reset();
+            busy.Host.Review.Gate = gate;
+            var run = busy.Host.Model.RunCommand.ExecuteAsync(null);
+
+            Assert.True(busy.Host.Review.Entered.Wait(TimeSpan.FromSeconds(60)));
+            busy.Window.Save(folder, name);
+            gate.Set();
+            await run;
+            busy.Host.Review.Gate = null;
         }
     }
 
@@ -574,6 +867,64 @@ public sealed class UnstagedReviewPageTests
             _release.Wait();
 
             return Samples.PushToOrigin();
+        }
+    }
+
+    /// <summary>
+    /// What a busy run is checked or pictured on: the host with its held-back review, the window, the view, and the button pressed.
+    /// </summary>
+    private sealed class BusyRun
+    {
+        public BusyRun(ReviewHost host, ViewHost window, ReviewView view, BusyButton button)
+        {
+            Host = host;
+            Window = window;
+            View = view;
+            Button = button;
+        }
+
+        public ReviewHost Host { get; }
+
+        public ViewHost Window { get; }
+
+        public ReviewView View { get; }
+
+        public BusyButton Button { get; }
+    }
+
+    /// <summary>
+    /// A text the page shows, word for word.
+    /// </summary>
+    private sealed class VisibleText
+    {
+        private readonly string _text;
+
+        public VisibleText(string text)
+        {
+            _text = text;
+        }
+
+        public bool Matches(TextBlock block)
+        {
+            return block.IsEffectivelyVisible && string.Equals(block.Text, _text, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// A text the page shows that contains these words.
+    /// </summary>
+    private sealed class VisibleTextContaining
+    {
+        private readonly string _part;
+
+        public VisibleTextContaining(string part)
+        {
+            _part = part;
+        }
+
+        public bool Matches(TextBlock block)
+        {
+            return block.IsEffectivelyVisible && block.Text != null && block.Text.Contains(_part, StringComparison.Ordinal);
         }
     }
 

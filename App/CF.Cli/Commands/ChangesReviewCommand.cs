@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using CF.Cli.Console;
 using CF.Core.Changes;
@@ -7,7 +8,8 @@ using CF.Core.Services;
 namespace CF.Cli.Commands;
 
 /// <summary>
-/// Reviews what a push, the staged content or a range changes, or the whole of a folder, and prints the result. The
+/// Reviews what a push, the staged content, the unstaged changes of the working folder or a range changes, or the whole of a
+/// folder, and prints the result. Each mode is routed to its own scope by name, so a mode added later never falls into another. The
 /// first line says which version ran and from which folder.
 /// </summary>
 internal sealed class ChangesReviewCommand
@@ -74,10 +76,14 @@ internal sealed class ChangesReviewCommand
                 return FindPushScope();
             case ReviewMode.Staged:
                 return ReviewScope.ForStaged(_arguments.Quick);
+            case ReviewMode.Unstaged:
+                return ReviewScope.ForUnstaged();
             case ReviewMode.All:
                 return ReviewScope.ForWholeFolder(_arguments.Target.Length == 0 ? string.Empty : Path.GetFullPath(_arguments.Target, _currentFolder));
-            default:
+            case ReviewMode.Range:
                 return ReviewScope.ForRange(_arguments.BaseRevision, _arguments.HeadRevision);
+            default:
+                throw new InvalidOperationException($"A review of {_arguments.Mode} is not a review of changes.");
         }
     }
 

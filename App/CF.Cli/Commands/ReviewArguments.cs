@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace CF.Cli.Commands;
 
 /// <summary>
-/// The arguments after the word review, made for one form: --files with one or more paths, --staged, --hook pre-push
+/// The arguments after the word review, made for one form: --files with one or more paths, --staged, --unstaged, --hook pre-push
 /// with the remote's name and address, --base with an optional --head, or --all with an optional folder or project
 /// file; and an optional --settings path, --format and --output.
 /// </summary>
@@ -73,6 +73,11 @@ internal sealed class ReviewArguments
     public static ReviewArguments ForStaged(string settingsPath)
     {
         return new ReviewArguments(ReviewMode.Staged, settingsPath);
+    }
+
+    public static ReviewArguments ForUnstaged(string settingsPath)
+    {
+        return new ReviewArguments(ReviewMode.Unstaged, settingsPath);
     }
 
     public static ReviewArguments ForRange(string baseRevision, string headRevision, string settingsPath)

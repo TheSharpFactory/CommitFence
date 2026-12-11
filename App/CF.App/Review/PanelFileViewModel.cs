@@ -20,6 +20,7 @@ internal sealed partial class PanelFileViewModel : ObservableObject
         _show = parts.Show;
         NotReviewedReason = parts.NotReviewedReason;
         HasOtherRulesFindings = parts.HasOtherRulesFindings;
+        IsNew = parts.IsNew;
         if(parts.Group != null)
             parts.Group.PropertyChanged += OnGroupChanged;
     }
@@ -37,6 +38,12 @@ internal sealed partial class PanelFileViewModel : ObservableObject
     /// Whether the file has findings that the rule chosen in a folder review leaves out of the list.
     /// </summary>
     public bool HasOtherRulesFindings { get; }
+
+    /// <summary>
+    /// A file new to git in a review of the unstaged changes: the row carries the note "new" after its counts. The result of the
+    /// review says so; nothing here looks at git.
+    /// </summary>
+    public bool IsNew { get; }
 
     public bool HasFindings
     {
@@ -88,17 +95,22 @@ internal sealed partial class PanelFileViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The name a screen reader says: the path, "new" for a file new to git, then what the row says of it.
+    /// </summary>
     public string SpokenName
     {
         get
         {
+            var path = IsNew ? Path + ", new" : Path;
+
             if(Group != null)
-                return $"{Path}, {Group.SpokenCounts}. Show this file";
+                return $"{path}, {Group.SpokenCounts}. Show this file";
 
             if(IsOtherRules)
-                return $"{Path}, findings of other rules";
+                return $"{path}, findings of other rules";
 
-            return IsClean ? $"{Path}, no findings" : $"{Path}, not reviewed: {NotReviewedReason}";
+            return IsClean ? $"{path}, no findings" : $"{path}, not reviewed: {NotReviewedReason}";
         }
     }
 

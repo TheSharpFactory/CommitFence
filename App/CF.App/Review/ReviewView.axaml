@@ -11,7 +11,8 @@
   <!-- The Review screen for the changes a push would send: the title
        strip, the review bar that does not scroll, and the sheet. From 1304 wide the sheet is two columns 32 apart, the main
        column and the panel of the push's files, which stays in view; under 1304 it is one column of at most 760 with the panel
-       as one line. A folder is not reviewed yet: its segment is drawn and disabled. -->
+       as one line. The choice has four segments, 180 wide each from 1304 wide; under it, the choice takes the second line of the
+       bar, as wide as the bar, in four equal segments with no icons. -->
   <UserControl.Styles>
     <Style Selector="Run.scope.pattern">
       <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"/>
@@ -266,6 +267,20 @@
       <Setter Property="Stroke" Value="{DynamicResource ink}"/>
     </Style>
 
+    <!-- The four segments of the choice: 180 each beside the word, so that "Unstaged changes" fits at 600 with its icon. In one pane
+         the choice is the bar's second line: the segments share its width, with padding 8 and no icons (they are decorative; the
+         spoken names stay). -->
+    <Style Selector="review|ReviewView ListBox.choice ListBoxItem">
+      <Setter Property="Width" Value="180"/>
+    </Style>
+    <Style Selector="review|ReviewView.onepane ListBox.choice ListBoxItem">
+      <Setter Property="Width" Value="NaN"/>
+      <Setter Property="Padding" Value="8,0"/>
+    </Style>
+    <Style Selector="review|ReviewView.onepane ListBox.choice Panel.segicons">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
+
   </UserControl.Styles>
 
   <Grid RowDefinitions="36,Auto,*" Background="{DynamicResource page}">
@@ -276,22 +291,24 @@
       <Border Name="Bar" MaxWidth="1292" HorizontalAlignment="Stretch">
         <Grid Name="BarGrid" ColumnDefinitions="Auto,12,Auto,12,Auto,*,Auto" RowDefinitions="Auto,Auto">
           <TextBlock Theme="{StaticResource type-body}" FontWeight="Medium" VerticalAlignment="Center" Text="Review"/>
-          <parts:SegmentedList Grid.Column="2" Classes="segmented" ItemsSource="{Binding Choices}"
+          <parts:SegmentedList Name="Choice" Grid.Column="2" Classes="segmented choice" ItemsSource="{Binding Choices}"
                                SelectedItem="{Binding SelectedChoice, Mode=TwoWay}" IsEnabled="{Binding !IsBusy}"
                                AutomationProperties.Name="What to review">
             <parts:SegmentedList.ItemTemplate>
               <DataTemplate DataType="review:ReviewChoiceViewModel" x:DataType="review:ReviewChoiceViewModel">
                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" AutomationProperties.Name="{Binding SpokenName}">
-                  <parts:Icon Classes="segicon" Data="{StaticResource i-branch}" Width="14" Height="14" IsVisible="{Binding IsChanges}"/>
-                  <parts:Icon Classes="segicon" Data="{StaticResource i-staged}" Width="14" Height="14" IsVisible="{Binding IsStaged}"/>
-                  <parts:Icon Classes="segicon" Data="{StaticResource i-folder}" Width="14" Height="14" IsVisible="{Binding IsFolder}"/>
+                  <Panel Classes="segicons" VerticalAlignment="Center">
+                    <parts:Icon Classes="segicon" Data="{StaticResource i-branch}" Width="14" Height="14" IsVisible="{Binding IsChanges}"/>
+                    <parts:Icon Classes="segicon" Data="{StaticResource i-staged}" Width="14" Height="14" IsVisible="{Binding IsStaged}"/>
+                    <parts:Icon Classes="segicon" Data="{StaticResource i-folder}" Width="14" Height="14" IsVisible="{Binding IsFolder}"/>
+                    <parts:Icon Classes="segicon" Data="{StaticResource i-unstaged}" Width="14" Height="14" IsVisible="{Binding IsUnstaged}"/>
+                  </Panel>
                   <TextBlock Classes="segment" Theme="{StaticResource type-body}" Text="{Binding Label}"/>
                 </StackPanel>
               </DataTemplate>
             </parts:SegmentedList.ItemTemplate>
             <parts:SegmentedList.Styles>
               <Style Selector="ListBoxItem" x:DataType="review:ReviewChoiceViewModel">
-                <Setter Property="Width" Value="164"/>
                 <Setter Property="IsEnabled" Value="{Binding IsAvailable}"/>
               </Style>
             </parts:SegmentedList.Styles>
@@ -363,12 +380,14 @@
               <Border Classes="badge" Classes.idle="{Binding !Verdict.IsUnreadable}" Classes.refused="{Binding Verdict.IsUnreadable}" VerticalAlignment="Top" Margin="0,0,14,0">
                 <Panel>
                   <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource ink-2}"
-                              IsVisible="{Binding !Verdict.IsUnreadable}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                              IsVisible="{Binding Verdict.ShowsIdleStagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  <parts:Icon Data="{StaticResource i-unstaged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource ink-2}"
+                              IsVisible="{Binding Verdict.ShowsIdleUnstagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                   <parts:Icon Data="{StaticResource i-alert}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-block}"
                               IsVisible="{Binding Verdict.IsUnreadable}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Panel>
               </Border>
-              <TextBlock Name="StagedTitle" Grid.Column="1" Theme="{StaticResource type-verdict}" VerticalAlignment="Center" Text="{Binding Verdict.Heading}"/>
+              <TextBlock Name="StagedTitle" Grid.Column="1" Theme="{StaticResource type-verdict}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Verdict.Heading}"/>
               <StackPanel Name="StagedActions" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="14,0,0,0">
                 <Border Name="StatusSlot" Width="200" IsVisible="{Binding Verdict.ShowsCheckAgain}" VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" IsVisible="{Binding Check.HasNote}"
@@ -394,6 +413,13 @@
                     <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding Run.Text}"/>
                   </StackPanel>
                 </parts:BusyButton>
+                <Button Name="StagedInsteadButton" Classes="cf second" IsVisible="{Binding Verdict.ShowsStagedInstead}" IsEnabled="{Binding !IsBusy}"
+                        Command="{Binding ReviewStagedInsteadCommand}" AutomationProperties.Name="Review staged changes instead">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <parts:Icon Data="{StaticResource i-staged}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+                    <TextBlock Theme="{StaticResource type-body-strong}" Text="Review staged changes instead"/>
+                  </StackPanel>
+                </Button>
                 <Button Name="OpenDoctorButton" Classes="cf second" IsVisible="{Binding Verdict.ShowsTryAgain}" Command="{Binding OpenDoctorFromReviewCommand}"
                         AutomationProperties.Name="Open Doctor">
                   <StackPanel Orientation="Horizontal" Spacing="8">
@@ -414,7 +440,7 @@
             </Grid>
 
             <StackPanel Orientation="Horizontal" Spacing="20" Margin="0,14,0,0">
-              <ItemsControl ItemsSource="{Binding Verdict.Facts}">
+              <ItemsControl ItemsSource="{Binding Verdict.Facts}" IsVisible="{Binding Verdict.HasFacts}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <StackPanel Orientation="Horizontal" Spacing="20"/>
@@ -426,7 +452,9 @@
                       <parts:Icon Data="{StaticResource i-branch}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommits}"/>
                       <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsFiles}"/>
                       <parts:Icon Data="{StaticResource i-staged}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsStaged}"/>
+                      <parts:Icon Data="{StaticResource i-unstaged}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsUnstaged}"/>
                       <parts:Icon Data="{StaticResource i-commit}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommit}"/>
+                      <parts:Icon Data="{StaticResource i-time}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsTime}"/>
                       <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center"
                                  AutomationProperties.Name="{Binding Spoken}">
                         <Run Text="{Binding Text}"/><Run FontFamily="{StaticResource code-font}" FontSize="13" Foreground="{DynamicResource ink}" Text="{Binding Code}"/>
@@ -554,9 +582,15 @@
                           <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-block}"
                                       IsVisible="{Binding ShowsBlockStagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-warn}"
-                                      IsVisible="{Binding ShowsWarnTile}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                      IsVisible="{Binding ShowsWarnStagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource page}"
                                       IsVisible="{Binding IsStagedClean}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          <parts:Icon Data="{StaticResource i-unstaged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-block}"
+                                      IsVisible="{Binding ShowsBlockUnstagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          <parts:Icon Data="{StaticResource i-unstaged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-warn}"
+                                      IsVisible="{Binding ShowsWarnUnstagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          <parts:Icon Data="{StaticResource i-unstaged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource page}"
+                                      IsVisible="{Binding IsUnstagedClean}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <parts:Icon Data="M8 4v5M8 11.9v.1" Width="24" Height="24" StrokeThickness="2.4" Stroke="{DynamicResource on-solid}"
                                       IsVisible="{Binding IsIncomplete}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <parts:TurningRing Width="24" Height="24" IsVisible="{Binding IsRunning}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -631,7 +665,8 @@
                             <parts:Icon Data="{StaticResource i-branch}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommits}"/>
                             <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsFiles}"/>
                             <parts:Icon Data="{StaticResource i-staged}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsStaged}"/>
-                      <parts:Icon Data="{StaticResource i-commit}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommit}"/>
+                            <parts:Icon Data="{StaticResource i-unstaged}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsUnstaged}"/>
+                            <parts:Icon Data="{StaticResource i-commit}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommit}"/>
                             <parts:Icon Data="{StaticResource i-time}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsTime}"/>
                             <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum"
                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.Name="{Binding Spoken}">

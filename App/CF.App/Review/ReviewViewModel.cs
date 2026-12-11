@@ -15,10 +15,11 @@ using CommunityToolkit.Mvvm.Input;
 namespace CF.App.Review;
 
 /// <summary>
-/// The Review screen: the bar with its choice and run button, the verdict, the panel (the files of a push, or the count by rule
-/// of a folder) and the files with their findings. It holds no logic of the product: the body finds the scope of the push or of
-/// the folder and reviews it, this shows the answer. The review runs off the window's thread; the window stays usable and a second
-/// press starts nothing. Each kind of review keeps its last result while the program runs; moving the choice starts nothing.
+/// The Review screen: the bar with its choice and run button, the verdict, the panel (the files of a push, of the staged or the
+/// unstaged changes, or the count by rule of a folder) and the files with their findings. It holds no logic of the product: the
+/// body finds the scope and reviews it, this shows the answer. The review runs off the window's thread; the window stays usable and
+/// a second press starts nothing. Each kind of review keeps its last result while the program runs; moving the choice starts
+/// nothing, and a run's outcome belongs to the kind that was chosen when it started.
 /// </summary>
 internal sealed partial class ReviewViewModel : ObservableObject
 {
@@ -139,7 +140,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
         {
             new ReviewChoiceViewModel("The push", "branch", true),
             new ReviewChoiceViewModel("Staged changes", "staged", true),
-            new ReviewChoiceViewModel("A folder", "folder", true)
+            new ReviewChoiceViewModel("A folder", "folder", true),
+            new ReviewChoiceViewModel("Unstaged changes", "unstaged", true)
         };
         SelectedChoice = Choices[0];
         Verdict = folder.InsideRepository ? ReviewVerdicts.Starting() : VerdictViewModel.Blank(VerdictKind.NoRepository, "No repository open", "Open a folder inside a git repository to review what a push would send.");
@@ -246,6 +248,17 @@ internal sealed partial class ReviewViewModel : ObservableObject
         get
         {
             return ReferenceEquals(SelectedChoice, Choices[1]);
+        }
+    }
+
+    /// <summary>
+    /// The unstaged changes are chosen: nothing is looked up for them before Run.
+    /// </summary>
+    public bool IsUnstagedChosen
+    {
+        get
+        {
+            return ReferenceEquals(SelectedChoice, Choices[3]);
         }
     }
 
@@ -423,6 +436,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             return;
 
         _states.Save(KindOf(oldValue), Capture());
+        _lookup.Supersede();
         Picker.IsOpen = false;
         Check.Note = string.Empty;
         var kind = KindOf(newValue);
@@ -431,8 +445,27 @@ internal sealed partial class ReviewViewModel : ObservableObject
         NotifyRunButton();
         RuleCount.RefreshShown();
         Pane.RefreshName();
-        if(kind != ReviewKind.Folder)
+        if(LooksUpWhenChosen(kind))
             _ = RefreshAsync();
+    }
+
+    /// <summary>
+    /// The push and the staged changes are looked up when they are chosen; a folder and the unstaged changes are read only by Run.
+    /// </summary>
+    private static bool LooksUpWhenChosen(ReviewKind kind)
+    {
+        return kind == ReviewKind.Push || kind == ReviewKind.Staged;
+    }
+
+    /// <summary>
+    /// "Review staged changes instead", in the head of an unstaged review that found nothing: moves the choice to the staged changes
+    /// and starts no review.
+    /// </summary>
+    [RelayCommand]
+    private void ReviewStagedInstead()
+    {
+        if(!IsBusy)
+            SelectedChoice = Choices[1];
     }
 
     partial void OnHasResultChanged(bool value)
@@ -468,13 +501,13 @@ internal sealed partial class ReviewViewModel : ObservableObject
         {
             var ran = await _execution.ExecuteAsync(kind, target);
 
-            Show(ran, before, target);
+            ShowOutcome(kind, ran, before, target);
         }
         catch(Exception exception)
         {
+            ShowOutcome(kind, null, before, target);
             BannerText = _errors.Record(exception, "The review failed unexpectedly.");
             BannerOffersSettingsFile = false;
-            Verdict = before;
         }
         finally
         {
@@ -582,6 +615,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private void Blank(ReviewKind kind)
     {
         ShowState(ReviewStates.Blank(kind));
+        if(kind == ReviewKind.Unstaged)
+            Verdict = ReviewVerdicts.UnstagedBefore();
     }
 
     private void ShowState(ReviewState state)
@@ -615,18 +650,76 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     private ReviewChoiceViewModel ChoiceOf(ReviewKind kind)
     {
-        if(kind == ReviewKind.Folder)
-            return Choices[2];
-
-        return kind == ReviewKind.Staged ? Choices[1] : Choices[0];
+        switch(kind)
+        {
+            case ReviewKind.Staged:
+                return Choices[1];
+            case ReviewKind.Folder:
+                return Choices[2];
+            case ReviewKind.Unstaged:
+                return Choices[3];
+            default:
+                return Choices[0];
+        }
     }
 
     private ReviewKind KindOf(ReviewChoiceViewModel choice)
     {
+        if(ReferenceEquals(choice, Choices[3]))
+            return ReviewKind.Unstaged;
+
         if(ReferenceEquals(choice, Choices[2]))
             return ReviewKind.Folder;
 
         return ReferenceEquals(choice, Choices[1]) ? ReviewKind.Staged : ReviewKind.Push;
+    }
+
+    /// <summary>
+    /// Shows what a run came back with, for the kind it was started for. When that kind is still chosen the page shows it; when
+    /// another kind is chosen by now, the outcome goes to the kept state of its own kind and the page stays as it is. A run that
+    /// failed (no outcome) leaves its kind as it was before the run.
+    /// </summary>
+    private void ShowOutcome(ReviewKind kind, ReviewRunOutcome ran, VerdictViewModel before, string target)
+    {
+        if(kind == ChosenKind)
+        {
+            ShowOnPage(ran, before, target);
+            return;
+        }
+
+        var shown = Capture();
+        var kept = _states.Of(kind);
+        var banner = BannerText;
+        var offersFile = BannerOffersSettingsFile;
+
+        if(kept == null)
+        {
+            Blank(kind);
+        }
+        else
+        {
+            ShowState(kept);
+        }
+
+        ShowOnPage(ran, before, target);
+        _states.Save(kind, Capture());
+        ShowState(shown);
+        if(ran == null || ran.Problem == null)
+        {
+            BannerText = banner;
+            BannerOffersSettingsFile = offersFile;
+        }
+    }
+
+    private void ShowOnPage(ReviewRunOutcome ran, VerdictViewModel before, string target)
+    {
+        if(ran == null)
+        {
+            Verdict = before;
+            return;
+        }
+
+        Show(ran, before, target);
     }
 
     private void Show(ReviewRunOutcome ran, VerdictViewModel before, string target)
@@ -654,17 +747,20 @@ internal sealed partial class ReviewViewModel : ObservableObject
             return;
         }
 
-        if(KindOf(SelectedChoice) == ReviewKind.Staged)
+        switch(ran.Kind)
         {
-            ShowStagedResult(ran.Result, ran.Rules, ran.Staged);
-        }
-        else if(ran.Scope == null)
-        {
-            ShowFolderResult(ran.Result, ran.Rules, target);
-        }
-        else
-        {
-            ShowResult(ran.Result, ran.Rules, ran.Scope);
+            case ReviewKind.Staged:
+                ShowStagedResult(ran.Result, ran.Rules, ran.Staged);
+                break;
+            case ReviewKind.Folder:
+                ShowFolderResult(ran.Result, ran.Rules, target);
+                break;
+            case ReviewKind.Unstaged:
+                ShowUnstagedResult(ran.Result, ran.Rules);
+                break;
+            default:
+                ShowResult(ran.Result, ran.Rules, ran.Scope);
+                break;
         }
     }
 
@@ -706,6 +802,52 @@ internal sealed partial class ReviewViewModel : ObservableObject
         HasResult = true;
         UpdateOpenAllText();
         NotifyRunButton();
+    }
+
+    /// <summary>
+    /// The result of a review of the unstaged changes. The time it is shown is taken once: the code of its findings and its time fact
+    /// name the same minute. The rail's count stays the push's.
+    /// </summary>
+    private void ShowUnstagedResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules)
+    {
+        _result = result;
+        _ruleInfos = rules;
+        var reviewedAt = _verdicts.ReviewedNow();
+
+        _rows.RememberReviewTime(ReviewKind.Unstaged, reviewedAt);
+        var groups = _rows.BuildGroups(new FileGroupsRequest { Result = result, Rules = rules, Kind = ReviewKind.Unstaged });
+
+        SetFiles(groups);
+        BuildFileLists(result, groups, ReviewKind.Unstaged);
+        Reasons = UnstagedReasons(result);
+        FilesLine = ReviewFileRows.FilesWithFindingsLine(groups);
+        Verdict = ReviewVerdicts.DescribeUnstaged(result, reviewedAt);
+        HasResult = true;
+        UpdateOpenAllText();
+        NotifyRunButton();
+    }
+
+    /// <summary>
+    /// What the unstaged review could not check. A blocking finding keeps the blocking verdict even when files could not be checked,
+    /// and the list still names those files; otherwise the list is the one every review shows.
+    /// </summary>
+    private ReviewReasonsViewModel UnstagedReasons(ReviewResult result)
+    {
+        if(result.Outcome != ReviewOutcome.Blocked)
+            return ReviewReasonsViewModel.Of(result, OpenDoctorFromReview);
+
+        var reasons = new List<ReasonViewModel>();
+
+        foreach(var entry in result.Coverage)
+        {
+            if(entry.Status != CoverageStatus.Reviewed)
+                reasons.Add(ReasonViewModel.Parse(entry.What, entry.Reason, reasons.Count == 0, OpenDoctorFromReview));
+        }
+
+        if(reasons.Count == 0)
+            return ReviewReasonsViewModel.None();
+
+        return new ReviewReasonsViewModel(reasons, reasons.Count == 1 ? "1 reason" : $"{reasons.Count} reasons");
     }
 
     private void ShowFolderResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules, string target)

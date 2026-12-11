@@ -1,7 +1,7 @@
 namespace CF.App.Review;
 
 /// <summary>
-/// One fact of the verdict: which icon it has (file, time or branch) and its words.
+/// One fact of the verdict: which icon it has (file, time, branch, commit, the staged or the unstaged changes) and its words.
 /// </summary>
 internal sealed class FactViewModel
 {
@@ -27,6 +27,17 @@ internal sealed class FactViewModel
         get
         {
             return IconKey == "staged";
+        }
+    }
+
+    /// <summary>
+    /// The fact of an unstaged review that says what it read: the files on disk, against the staged copy.
+    /// </summary>
+    public bool IsUnstaged
+    {
+        get
+        {
+            return IconKey == "unstaged";
         }
     }
 

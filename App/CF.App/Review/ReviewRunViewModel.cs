@@ -161,19 +161,22 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The rules line of the head of a staged result before a review, neutral: how many rules are on and how they act on a push.
+    /// The rules line of the head of a staged or an unstaged result before a review, neutral: how many rules are on and how they act.
+    /// It comes from the rules, not from git.
     /// </summary>
     public bool ShowsReadyRules
     {
         get
         {
-            return _model.Verdict.Kind == VerdictKind.StagedReady && _model.RulesLine.IsKnown;
+            var kind = _model.Verdict.Kind;
+
+            return (kind == VerdictKind.StagedReady || kind == VerdictKind.UnstagedReady) && _model.RulesLine.IsKnown;
         }
     }
 
     /// <summary>
-    /// A state before a review of the staged changes takes the head of a result in the main column; the others take the block in
-    /// the middle.
+    /// A state before a review of the staged changes, and the unstaged review before its first run or after a run that found nothing,
+    /// take the head of a result in the main column; the others take the block in the middle.
     /// </summary>
     public bool ShowsResultEmpty
     {
@@ -278,12 +281,18 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
             case VerdictKind.StagedReady:
             case VerdictKind.StagedUnreadable:
             case VerdictKind.NothingStaged:
+            case VerdictKind.UnstagedReady:
+            case VerdictKind.NothingUnstaged:
                 return true;
             default:
                 return false;
         }
     }
 
+    /// <summary>
+    /// The states whose head holds the run button, so the bar draws none. After an unstaged run that found nothing the head holds
+    /// "Review staged changes instead", and "Review again" stays in the bar.
+    /// </summary>
     private static bool HoldsRunButton(VerdictKind kind)
     {
         switch(kind)
@@ -291,6 +300,7 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
             case VerdictKind.NoReview:
             case VerdictKind.StagedReady:
             case VerdictKind.NothingStaged:
+            case VerdictKind.UnstagedReady:
                 return true;
             default:
                 return false;

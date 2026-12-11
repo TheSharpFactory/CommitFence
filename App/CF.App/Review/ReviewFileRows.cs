@@ -56,7 +56,8 @@ internal static class ReviewFileRows
                 Group = group,
                 Show = showFile,
                 NotReviewedReason = failures.GetValueOrDefault(path),
-                HasOtherRulesFindings = group == null && withFindings.Contains(path)
+                HasOtherRulesFindings = group == null && withFindings.Contains(path),
+                IsNew = result.IsAddedFile(path)
             }));
         }
 

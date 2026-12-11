@@ -44,8 +44,8 @@ internal sealed class ReviewVerdicts
     }
 
     /// <summary>
-    /// A review of the unstaged changes while it runs: the turning tile, "Reviewing", and one plain piece that says what it does.
-    /// No fact: nothing is known yet.
+    /// A review of the unstaged changes while it runs: the turning tile, "Reviewing", one plain piece that says what it does, and in
+    /// place of the facts the bar of a running review, whose size is not known. No fact: nothing is known yet.
     /// </summary>
     public static VerdictViewModel UnstagedRunning()
     {
@@ -56,7 +56,10 @@ internal sealed class ReviewVerdicts
             Lead = string.Empty,
             Counts = new List<CountPieceViewModel> { new CountPieceViewModel(UnstagedWorking, CountPieceKind.Plain) },
             Facts = new List<FactViewModel>()
-        });
+        })
+        {
+            ShowsWorkingBar = true
+        };
     }
 
     /// <summary>

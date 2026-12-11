@@ -50,6 +50,12 @@ internal sealed class VerdictViewModel
     public string LeavesOutText { get; init; } = string.Empty;
 
     /// <summary>
+    /// Whether the bar of a running review, 320 by 4, stands in place of the facts. Its size is not known, so a piece moves along it:
+    /// it says no fraction and no percentage.
+    /// </summary>
+    public bool ShowsWorkingBar { get; init; }
+
+    /// <summary>
     /// A line of content under the lead of a block before a review: a fact, with the icon of a file.
     /// </summary>
     public string ContentLine { get; init; } = string.Empty;

@@ -509,6 +509,53 @@ public sealed class UnstagedReviewPageTests
     }
 
     /// <summary>
+    /// A banner of the push, the staged changes or a folder still clears when the choice moves away and back, as it did before the
+    /// unstaged review; only the unstaged review keeps its own. A run of another kind that ends while the unstaged page shows its
+    /// banner leaves that banner as it is.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task OnlyTheUnstagedReviewKeepsItsBanner()
+    {
+        using(var host = new ReviewHost())
+        {
+            var model = host.Model;
+
+            host.Review.Failure = new SettingsException("The value of severity must be block or warn.", 4, 17);
+            foreach(var index in new int[] { 0, 1, 2 })
+            {
+                model.SelectedChoice = model.Choices[index];
+                await host.RunAsync();
+                Assert.True(model.HasBanner);
+
+                model.SelectedChoice = model.Choices[3];
+                Assert.False(model.HasBanner);
+
+                model.SelectedChoice = model.Choices[index];
+                Assert.False(model.HasBanner);
+                Assert.False(model.BannerOffersSettingsFile);
+            }
+
+            model.SelectedChoice = model.Choices[3];
+            await host.RunAsync();
+            var unstagedBanner = model.BannerText;
+
+            model.SelectedChoice = model.Choices[2];
+            host.Review.Failure = new InvalidOperationException("The disk went away.");
+            await RunWhileTheChoiceMovesAsync(host, model.Choices[3]);
+
+            Assert.Equal(ReviewKind.Unstaged, model.ChosenKind);
+            Assert.Equal(unstagedBanner, model.BannerText);
+            Assert.True(model.BannerOffersSettingsFile);
+
+            model.SelectedChoice = model.Choices[2];
+            Assert.False(model.HasBanner);
+
+            model.SelectedChoice = model.Choices[3];
+            Assert.Equal(unstagedBanner, model.BannerText);
+        }
+    }
+
+    /// <summary>
     /// Starts a run of the kind chosen, holds the review back, moves the choice, then lets the review end.
     /// </summary>
     private static async Task RunWhileTheChoiceMovesAsync(ReviewHost host, ReviewChoiceViewModel moveTo)
@@ -557,6 +604,7 @@ public sealed class UnstagedReviewPageTests
             Assert.Equal("Reviewing, busy", AutomationProperties.GetName(busy.Button));
             Assert.Equal("Reviewing", model.Verdict.Heading);
             Assert.Empty(model.Verdict.Facts);
+            AssertWorkingBar(busy.Window);
             Assert.NotNull(busy.Window.Find<TextBlock>(new VisibleText("Reading unstaged changes, then checking them.").Matches));
             Assert.Null(busy.Window.Find<TextBlock>(new VisibleText("7 rules on: 4 block, 3 only warn").Matches));
             Assert.False(busy.View.FindControl<Panel>("EmptyBlock").IsEffectivelyVisible);
@@ -579,6 +627,24 @@ public sealed class UnstagedReviewPageTests
 
         Assert.Equal(runs, busy.Host.Review.Scopes.Count);
         Assert.False(model.IsBusy);
+        Assert.Empty(busy.Window.FindAll<ProgressTrack>(IsVisibleTrack));
+    }
+
+    /// <summary>
+    /// The bar of a running review stands once on the page, 320 by 4, and says no fraction: its size is not known.
+    /// </summary>
+    private static void AssertWorkingBar(ViewHost window)
+    {
+        var bar = Assert.Single(window.FindAll<ProgressTrack>(IsVisibleTrack));
+
+        Assert.Equal(320, bar.Bounds.Width, 0.5);
+        Assert.Equal(4, bar.Bounds.Height, 0.5);
+        Assert.True(bar.Fraction < 0);
+    }
+
+    private static bool IsVisibleTrack(ProgressTrack track)
+    {
+        return track.IsEffectivelyVisible;
     }
 
     /// <summary>

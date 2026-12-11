@@ -43,7 +43,8 @@ internal sealed class ReviewState
 
     /// <summary>
     /// The banner of this kind's last run: a settings file that cannot be used, or a failure nobody expected; null when there is none.
-    /// It stays with its kind, so that a run that ends after the choice moved shows it only when its kind is chosen again.
+    /// Only the unstaged review keeps it when the choice moves (see ReviewStates.Save), so that a run of it that ends after the choice
+    /// moved shows its banner when it is chosen again; the other kinds drop theirs.
     /// </summary>
     public string BannerText { get; init; }
 

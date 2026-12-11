@@ -27,19 +27,23 @@ internal sealed class ReviewStates
     /// <summary>The words of that line drawn in the code face.</summary>
     public static string UnstagedBlankCode { get; } = "git add";
 
-    /// <summary>Keeps what the page shows for a kind of review that is no longer chosen.</summary>
+    /// <summary>
+    /// Keeps what the page shows for a kind of review that is no longer chosen. Only the unstaged review keeps its banner, so that an
+    /// error of a run that ended after the choice moved waits for it; the push, the staged changes and a folder drop theirs, as a
+    /// banner of theirs always cleared when the choice moved.
+    /// </summary>
     public void Save(ReviewKind kind, ReviewState state)
     {
         switch(kind)
         {
             case ReviewKind.Push:
-                _push = state;
+                _push = WithoutBanner(state);
                 break;
             case ReviewKind.Staged:
-                _staged = state;
+                _staged = WithoutBanner(state);
                 break;
             case ReviewKind.Folder:
-                _folder = state;
+                _folder = WithoutBanner(state);
                 break;
             case ReviewKind.Unstaged:
                 _unstaged = state;
@@ -124,6 +128,37 @@ internal sealed class ReviewStates
             ResultLabel = string.Empty,
             Reasons = ReviewReasonsViewModel.None(),
             CleanPushLine = string.Empty,
+            BannerText = null,
+            BannerOffersSettingsFile = false
+        };
+    }
+
+    /// <summary>
+    /// The same state with no banner.
+    /// </summary>
+    private static ReviewState WithoutBanner(ReviewState state)
+    {
+        if(state.BannerText == null)
+            return state;
+
+        return new ReviewState
+        {
+            Verdict = state.Verdict,
+            HasResult = state.HasResult,
+            FileGroups = state.FileGroups,
+            Panel = state.Panel,
+            FilesLine = state.FilesLine,
+            OpenAllText = state.OpenAllText,
+            RuleRows = state.RuleRows,
+            RulesHead = state.RulesHead,
+            ChosenRule = state.ChosenRule,
+            ShowAllText = state.ShowAllText,
+            Result = state.Result,
+            RuleInfos = state.RuleInfos,
+            ResultTarget = state.ResultTarget,
+            ResultLabel = state.ResultLabel,
+            Reasons = state.Reasons,
+            CleanPushLine = state.CleanPushLine,
             BannerText = null,
             BannerOffersSettingsFile = false
         };

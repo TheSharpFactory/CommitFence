@@ -24,6 +24,15 @@
     <Style Selector="review|ReviewView.onepane Border.pagerow">
       <Setter Property="Padding" Value="24,0,12,0"/>
     </Style>
+    <!-- The page of the states before a review that take the head of a result: 32 at the sides at every width. The unstaged choice in one
+         pane stands at the bar's own inset, 24, so its tile, the bar's "Review" and the head of its result line up, and its last action
+         ends where the run button ends. -->
+    <Style Selector="review|ReviewView Border.resultpage">
+      <Setter Property="Padding" Value="32,24,32,32"/>
+    </Style>
+    <Style Selector="review|ReviewView.onepane Border.resultpage.unstaged">
+      <Setter Property="Padding" Value="24,24,24,32"/>
+    </Style>
     <Style Selector="review|ReviewView Border.pageframe">
       <Setter Property="MaxWidth" Value="1292"/>
     </Style>
@@ -252,6 +261,11 @@
     <Style Selector="review|ReviewView ListBox.segmented ListBoxItem:disabled TextBlock.segment">
       <Setter Property="Foreground" Value="{DynamicResource ink-disabled}"/>
     </Style>
+    <!-- While a review runs the choice is disabled, and the chosen segment keeps its words and icon in ink on line-strong (6.37:1); the
+         segments not chosen are the ones that dim. -->
+    <Style Selector="review|ReviewView ListBox.segmented ListBoxItem:selected:disabled TextBlock.segment">
+      <Setter Property="Foreground" Value="{DynamicResource ink}"/>
+    </Style>
 
     <!-- The chosen segment of the review bar is the strongest grey on the bar: line-strong, no edge and no shadow, its words at 600 in ink
          and its icon in ink. -->
@@ -265,6 +279,20 @@
     </Style>
     <Style Selector="review|ReviewView ListBox.segmented ListBoxItem:selected parts|Icon.segicon">
       <Setter Property="Stroke" Value="{DynamicResource ink}"/>
+    </Style>
+    <Style Selector="review|ReviewView ListBox.segmented ListBoxItem:selected:disabled parts|Icon.segicon">
+      <Setter Property="Stroke" Value="{DynamicResource ink}"/>
+    </Style>
+
+    <!-- The cue of the result held during a rerun: in the bar's free room on its first line, from the folder button's column (hidden
+         for the unstaged choice) to the run button; in one pane the choice is on the second line, so the room starts after the word. -->
+    <Style Selector="review|ReviewView Grid#PreviousResultCue">
+      <Setter Property="Grid.Column" Value="4"/>
+      <Setter Property="Grid.ColumnSpan" Value="2"/>
+    </Style>
+    <Style Selector="review|ReviewView.onepane Grid#PreviousResultCue">
+      <Setter Property="Grid.Column" Value="2"/>
+      <Setter Property="Grid.ColumnSpan" Value="4"/>
     </Style>
 
     <!-- The four segments of the choice: 180 each beside the word, so that "Unstaged changes" fits at 600 with its icon. In one pane
@@ -356,6 +384,15 @@
               </StackPanel>
             </Border>
           </Popup>
+          <!-- A rerun of the unstaged changes with a result held: which review the page shows, in the bar that does not scroll, so it stays in
+               view when the strip in the head has scrolled away. It takes no tab stop and is not announced (the strip is). -->
+          <Grid Name="PreviousResultCue" ColumnDefinitions="Auto,*" ColumnSpacing="6" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"
+                IsVisible="{Binding ShowsPreviousUnstagedResult}" AutomationProperties.Name="{Binding PreviousUnstagedResultText}"
+                ToolTip.Tip="{Binding PreviousUnstagedResultText}">
+            <parts:Icon Data="{StaticResource i-time}" Width="14" Height="14" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center"
+                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding PreviousUnstagedResultCue}"/>
+          </Grid>
           <parts:BusyButton Name="RunButton" Grid.Column="6" Classes="cf" IsVisible="{Binding Run.ShowsInBar}" Classes.main="{Binding Run.IsMain}" Classes.outlined="{Binding Run.IsSecond}"
                             IsBusy="{Binding IsBusy}" Command="{Binding Run.PressCommand}" AutomationProperties.Name="{Binding Run.Name}">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -372,7 +409,7 @@
     <!-- The states before a review of the staged changes take the head of a result, in the main column: the 44 tile in idle (well with a ring and
          the staged glyph), the title, the one action at the right of that row, then the facts, a body line and the list of files. -->
     <ScrollViewer Name="ResultEmpty" Grid.Row="2" IsVisible="{Binding Run.ShowsResultEmpty}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-      <Border Classes="pagerow" Padding="32,24,32,32">
+      <Border Classes="pagerow resultpage" Classes.unstaged="{Binding IsUnstagedChosen}">
         <Border Classes="pageframe">
         <Panel>
         <Border Classes="pagecolumn">
@@ -741,8 +778,16 @@
                     </Border>
                   </StackPanel>
 
-                  <!-- In one pane the panel is one line under the verdict. -->
-                  <review:FilesPanel Classes="inline-other" Margin="0,20,0,0" IsVisible="{Binding Pane.IsOnePane}" DataContext="{Binding}"/>
+                  <!-- In one pane the panel is one line under the verdict. For the unstaged changes it is the result's own list of files, folded,
+                       right under the verdict (and its held-result strip), before the reasons: the tail then lists none. -->
+                  <Panel IsVisible="{Binding !IsUnstagedChosen}">
+                    <review:FilesPanel Classes="inline-other" Margin="0,20,0,0" IsVisible="{Binding Pane.IsOnePane}" DataContext="{Binding}"/>
+                  </Panel>
+                  <Panel IsVisible="{Binding IsUnstagedChosen}">
+                    <Panel IsVisible="{Binding Panel.HasAny}">
+                      <review:FilesPanel Classes="inline-result" Margin="0,20,0,0" IsVisible="{Binding Pane.IsOnePane}" DataContext="{Binding}"/>
+                    </Panel>
+                  </Panel>
 
                   <!-- An incomplete review: the reasons, in the form of findings; the tool's own message opens. -->
                   <StackPanel IsVisible="{Binding Reasons.HasAny}" Margin="0,20,0,0">
@@ -772,7 +817,12 @@
                                 </StackPanel>
                               </Grid>
                               <StackPanel Classes="reasonbody" IsVisible="{Binding IsOpen}">
-                                <Border Background="{DynamicResource page}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="12" Padding="12,10" ClipToBounds="True">
+                                <!-- A file the unstaged review could not check: what to do about it, as a sentence. Any other reason keeps the
+                                     tool's own message in the code box. -->
+                                <SelectableTextBlock Classes="reasonprose" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap"
+                                                     MaxWidth="640" HorizontalAlignment="Left" IsVisible="{Binding IsProse}" Text="{Binding Message}"/>
+                                <Border Background="{DynamicResource page}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="12" Padding="12,10" ClipToBounds="True"
+                                        IsVisible="{Binding !IsProse}">
                                   <ScrollViewer MaxHeight="200" HorizontalScrollBarVisibility="Disabled">
                                     <SelectableTextBlock Theme="{StaticResource code}" TextWrapping="Wrap" Text="{Binding Message}"/>
                                   </ScrollViewer>
@@ -999,8 +1049,10 @@
                 <StackPanel DataContext="{Binding Model}" x:DataType="review:ReviewViewModel">
                   <Border IsVisible="{Binding HasFiles}" BorderBrush="{DynamicResource line}" BorderThickness="0,1,0,0"/>
 
-                  <Panel IsVisible="{Binding Panel.HasAny}">
-                    <review:FilesPanel Classes="inline-result" Margin="0,32,0,0" IsVisible="{Binding Pane.IsOnePane}" DataContext="{Binding}"/>
+                  <Panel IsVisible="{Binding !IsUnstagedChosen}">
+                    <Panel IsVisible="{Binding Panel.HasAny}">
+                      <review:FilesPanel Classes="inline-result" Margin="0,32,0,0" IsVisible="{Binding Pane.IsOnePane}" DataContext="{Binding}"/>
+                    </Panel>
                   </Panel>
                 </StackPanel>
               </Border>

@@ -43,10 +43,10 @@ public sealed class UnstagedReviewStateTests
         Assert.Null(unstaged.Result);
         Assert.Empty(unstaged.FileGroups);
         Assert.Equal(VerdictKind.NoReview, unstaged.Verdict.Kind);
-        Assert.Equal("Not reviewed yet", unstaged.Verdict.Heading);
-        Assert.Equal("CommitFence checks unstaged edits and reviews new files in full. Review them before you git add.", unstaged.Verdict.Lead);
+        Assert.Equal("Unstaged changes", unstaged.Verdict.Heading);
+        Assert.Equal("Not reviewed yet. CommitFence checks unstaged edits and reviews new files in full before you git add.", unstaged.Verdict.Lead);
         Assert.Equal("git add", unstaged.Verdict.LeadCode);
-        Assert.Equal("CommitFence checks unstaged edits and reviews new files in full. Review them before you ", unstaged.Verdict.LeadBefore);
+        Assert.Equal("Not reviewed yet. CommitFence checks unstaged edits and reviews new files in full before you ", unstaged.Verdict.LeadBefore);
         Assert.Equal(".", unstaged.Verdict.LeadAfter);
         Assert.Empty(unstaged.Verdict.Counts);
         Assert.Empty(unstaged.Verdict.Facts);

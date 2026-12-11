@@ -36,7 +36,8 @@ public sealed class UnstagedReviewPageTests
 
     /// <summary>
     /// The new choice comes after the three there were, which keep their places. Choosing it reads nothing: no push, no index and no
-    /// review; the page shows the state before the first run, with Review now in its head and the rules line from the rules.
+    /// review; the page shows the state before the first run, titled with its scope, with Review now in the bar (none in the head),
+    /// the fact of what is read and the rules line from the rules.
     /// </summary>
     [AvaloniaFact]
     public async Task TheFourthChoiceIsAppendedAndChoosingItLooksNothingUp()
@@ -63,15 +64,19 @@ public sealed class UnstagedReviewPageTests
             Assert.Equal(ReviewKind.Unstaged, model.ChosenKind);
             Assert.True(model.IsUnstagedChosen);
             Assert.Equal(VerdictKind.UnstagedReady, model.Verdict.Kind);
-            Assert.Equal("Not reviewed yet", model.Verdict.Heading);
+            Assert.Equal("Unstaged changes", model.Verdict.Heading);
+            Assert.StartsWith("Not reviewed yet. ", model.Verdict.Lead, StringComparison.Ordinal);
             Assert.Equal("git add", model.Verdict.LeadCode);
             Assert.True(model.Verdict.ShowsIdleUnstagedGlyph);
             Assert.False(model.Verdict.ShowsIdleStagedGlyph);
             Assert.True(model.Run.ShowsResultEmpty);
-            Assert.False(model.Run.ShowsInBar);
+            Assert.True(model.Run.ShowsInBar);
+            Assert.False(model.Run.ShowsInHead);
             Assert.True(model.Run.ShowsReadyRules);
             Assert.Equal("Review now", model.Run.Text);
-            Assert.Empty(model.Verdict.Facts);
+            Assert.True(model.Run.IsMain);
+            Assert.True(Assert.Single(model.Verdict.Facts).IsUnstaged);
+            Assert.Equal("On disk, against the staged copy", model.Verdict.Facts[0].Text);
             Assert.Empty(host.Review.Scopes);
             Assert.Equal(pushLookups, host.Review.PushScopeAsked);
             Assert.Equal(0, staged.Count);
@@ -143,8 +148,9 @@ public sealed class UnstagedReviewPageTests
     }
 
     /// <summary>
-    /// With the keyboard alone: Enter on Review now runs, a run that finds nothing offers the staged changes and keeps Review again in
-    /// the bar, Space on Review again runs once more, and Enter on "Review staged changes instead" moves the choice and runs nothing.
+    /// With the keyboard alone: Enter on Review now in the bar runs, a run that finds nothing offers the staged changes and keeps
+    /// Review again in the bar, which keeps the keyboard; Space on it runs once more, and Enter on "Review staged changes instead"
+    /// moves the choice and runs nothing.
     /// </summary>
     [AvaloniaFact]
     public async Task AnEmptyRunCanRunAgainAndOffersTheStagedChanges()
@@ -161,7 +167,7 @@ public sealed class UnstagedReviewPageTests
                 model.SelectedChoice = model.Choices[3];
                 window.Pump();
                 view.FocusRunButton();
-                Assert.Equal("StagedRunButton", ((Control)FocusedElement.In(window)).Name);
+                Assert.Equal("RunButton", ((Control)FocusedElement.In(window)).Name);
 
                 window.Press(PhysicalKey.Enter);
                 await Signals.Until(model, new RunsSettled(host.Review, model, 1).Holds);
@@ -174,6 +180,7 @@ public sealed class UnstagedReviewPageTests
                 Assert.True(model.Run.IsSecond);
                 Assert.Equal("Review again", model.Run.Text);
                 Assert.True(window.Find<Button>(new ControlWithName("StagedInsteadButton").Matches).IsEffectivelyVisible);
+                Assert.Equal("RunButton", ((Control)FocusedElement.In(window)).Name);
 
                 view.FocusRunButton();
                 Assert.Equal("RunButton", ((Control)FocusedElement.In(window)).Name);
@@ -382,7 +389,7 @@ public sealed class UnstagedReviewPageTests
     }
 
     /// <summary>
-    /// A run whose review is held back: pressed in the head before the first run, and pressed in the bar after a result, at both
+    /// A run whose review is held back: pressed in the bar before the first run, and pressed there again after a result, at both
     /// widths. While it runs the pressed button stays where it was, as wide, busy, focused and named "Reviewing, busy"; the head says
     /// "Reviewing" and "Reading unstaged changes, then checking them."; more presses start nothing.
     /// </summary>
@@ -405,12 +412,10 @@ public sealed class UnstagedReviewPageTests
                     model.SelectedChoice = model.Choices[3];
                     window.Pump();
 
-                    var head = view.FindControl<BusyButton>("StagedRunButton");
-
-                    await AssertBusyInPlaceAsync(new BusyRun(host, window, view, head), PhysicalKey.Enter, 1);
-                    Assert.Equal(VerdictKind.UnstagedFindings, model.Verdict.Kind);
-
                     var bar = view.FindControl<BusyButton>("RunButton");
+
+                    await AssertBusyInPlaceAsync(new BusyRun(host, window, view, bar), PhysicalKey.Enter, 1);
+                    Assert.Equal(VerdictKind.UnstagedFindings, model.Verdict.Kind);
 
                     await AssertBusyInPlaceAsync(new BusyRun(host, window, view, bar), PhysicalKey.Space, 2);
                     Assert.Equal(VerdictKind.UnstagedFindings, model.Verdict.Kind);

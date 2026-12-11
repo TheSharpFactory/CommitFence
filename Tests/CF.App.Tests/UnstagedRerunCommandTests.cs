@@ -58,6 +58,7 @@ public sealed class UnstagedRerunCommandTests
 
                     Assert.True(review.ShowsPreviousUnstagedResult);
                     Assert.Equal($"Showing the review from {reviewedAt} until this one finishes. Copying and fixes are paused.", review.PreviousUnstagedResultText);
+                    Assert.Equal($"Showing the review from {reviewedAt}", review.PreviousUnstagedResultCue);
                     Assert.DoesNotContain(TimeOf(shell.Clock.Now), review.PreviousUnstagedResultText, StringComparison.Ordinal);
                     Assert.Same(held, review.FileGroups);
                     Assert.True(review.CanCopyAll);
@@ -83,6 +84,7 @@ public sealed class UnstagedRerunCommandTests
 
                 Assert.False(review.ShowsPreviousUnstagedResult);
                 Assert.Equal(string.Empty, review.PreviousUnstagedResultText);
+                Assert.Equal(string.Empty, review.PreviousUnstagedResultCue);
                 Assert.NotSame(held, review.FileGroups);
                 Assert.True(review.CopyAll.CopyCommand.CanExecute(null));
                 Assert.False(fixable.IsPausedForRerun);

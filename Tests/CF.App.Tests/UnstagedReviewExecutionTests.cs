@@ -153,26 +153,29 @@ public sealed class UnstagedReviewExecutionTests
     }
 
     /// <summary>
-    /// Before the first run the head says it was not reviewed yet, holds Review now and the glyph of the unstaged changes, and
-    /// names no file and no count, since nothing was read from git.
+    /// Before the first run the head names its scope and says it was not reviewed yet, has the glyph of the unstaged changes and the
+    /// fact of what a run reads, holds no button (Review now is the bar's), and names no file and no count, since nothing was read
+    /// from git.
     /// </summary>
     [Fact]
-    public void BeforeTheFirstRunTheHeadOffersReviewNowAndNamesNothing()
+    public void BeforeTheFirstRunTheHeadNamesItsScopeAndNoFile()
     {
         var verdict = ReviewVerdicts.UnstagedBefore();
 
         Assert.Equal(VerdictKind.UnstagedReady, verdict.Kind);
         Assert.Equal(ReviewStates.Blank(ReviewKind.Unstaged).Verdict.Heading, verdict.Heading);
-        Assert.Equal("CommitFence checks unstaged edits and reviews new files in full. Review them before you git add.", verdict.Lead);
+        Assert.Equal("Unstaged changes", verdict.Heading);
+        Assert.Equal("Not reviewed yet. CommitFence checks unstaged edits and reviews new files in full before you git add.", verdict.Lead);
         Assert.Equal("git add", verdict.LeadCode);
         Assert.True(verdict.ShowsResultHead);
-        Assert.True(verdict.HasButton);
+        Assert.False(verdict.HasButton);
         Assert.True(verdict.ShowsIdleUnstagedGlyph);
         Assert.False(verdict.ShowsIdleStagedGlyph);
         Assert.False(verdict.ShowsStagedInstead);
         Assert.False(verdict.HasBadge);
         Assert.Empty(verdict.Counts);
-        Assert.Empty(verdict.Facts);
+        Assert.Equal("On disk, against the staged copy", Assert.Single(verdict.Facts).Text);
+        Assert.True(verdict.Facts[0].IsUnstaged);
         Assert.Empty(verdict.FileRows);
     }
 

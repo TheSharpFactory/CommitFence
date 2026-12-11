@@ -63,7 +63,7 @@
         <parts:PathLine Grid.Column="1" VerticalAlignment="Center" Path="{Binding Path}" FontFamily="{StaticResource code-font}" FontSize="13"
                         FolderBrush="{DynamicResource ink-2}" NameBrush="{DynamicResource ink}"/>
         <!-- The counts, then the status column: 40 (12 apart from the counts, 28 for the note) on every row of a list that has a new
-             file, else nothing, so the counts of every row stand at one place. A row without findings says so across both, at the right. -->
+             file, else nothing, so the counts of every row stand at one place. A row without findings says so at the right. -->
         <Grid Grid.Column="2" ColumnDefinitions="Auto,Auto" VerticalAlignment="Center">
           <StackPanel Classes="rowcounts" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="{Binding HasFindings}">
             <!-- Each slot is at least 27, a mark, 4 and one digit, so an empty slot holds the place of a filled one. -->
@@ -84,15 +84,23 @@
           </StackPanel>
           <TextBlock Grid.ColumnSpan="{Binding NoteSpan}" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" HorizontalAlignment="Right"
                      VerticalAlignment="Center" IsVisible="{Binding IsOtherRules}" Text="Other rules"/>
-          <TextBlock Classes="notreviewed" Grid.ColumnSpan="{Binding NoteSpan}" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}"
-                     HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding IsNotReviewed}" Text="Not reviewed"
-                     ToolTip.Tip="{Binding NotReviewedReason}"/>
+          <!-- A new file not checked: its note ends where the counts end, left of "new". -->
+          <Panel IsVisible="{Binding IsNew}">
+            <TextBlock Classes="notreviewed" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" HorizontalAlignment="Right"
+                       VerticalAlignment="Center" IsVisible="{Binding IsNotReviewed}" Text="{Binding NotReviewedLabel}" ToolTip.Tip="{Binding NotReviewedReason}"/>
+          </Panel>
           <!-- A file new to git, in a review of the unstaged changes: the note at the right end of the status column. -->
           <Panel Grid.Column="1" Width="{Binding StatusColumnWidth}">
             <TextBlock Classes="newnote" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" HorizontalAlignment="Right" VerticalAlignment="Center"
                        IsVisible="{Binding IsNew}" Text="new"/>
           </Panel>
         </Grid>
+        <!-- Any other file not checked: its note across the counts and the status column, ending at the row's right edge, as "new" does.
+             It stands beside the counts' grid rather than spanning its two columns, which would split its width in halves of a pixel. -->
+        <Panel Grid.Column="2" IsVisible="{Binding !IsNew}">
+          <TextBlock Classes="notreviewed" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" HorizontalAlignment="Right"
+                     VerticalAlignment="Center" IsVisible="{Binding IsNotReviewed}" Text="{Binding NotReviewedLabel}" ToolTip.Tip="{Binding NotReviewedReason}"/>
+        </Panel>
       </Grid>
     </DataTemplate>
   </UserControl.Resources>

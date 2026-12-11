@@ -48,6 +48,39 @@ public sealed class UnstagedGitDiffTests
         return Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)));
     }
 
+    /// <summary>
+    /// Every file of the repository's object store, by its path inside the store, one to a line in ordinal order.
+    /// </summary>
+    private static string ObjectsOf(SandboxRepository repository)
+    {
+        var store = Path.Combine(repository.Folder, ".git", "objects");
+        var paths = new List<string>();
+
+        foreach(var file in Directory.GetFiles(store, "*", SearchOption.AllDirectories))
+        {
+            paths.Add(Path.GetRelativePath(store, file));
+        }
+
+        paths.Sort(StringComparer.Ordinal);
+
+        return string.Join("\n", paths);
+    }
+
+    /// <summary>
+    /// A repository whose sources git sorts line by line before it stores or compares them, as the filter alphabet; the
+    /// working text of each is out of order, so the index holds another order than the working file.
+    /// </summary>
+    private static SandboxRepository SortedRepository(GitSandbox sandbox, string name)
+    {
+        var repository = sandbox.CreateRepository(name);
+
+        repository.Write(".gitattributes", Text("*.cs filter=alphabet"));
+        repository.Git("config", "filter.alphabet.clean", "sort");
+        repository.Git("config", "filter.alphabet.smudge", "cat");
+
+        return repository;
+    }
+
     private static ChangedFile FileOf(UnstagedChangeList list, string path)
     {
         foreach(var file in list.Files)
@@ -517,6 +550,116 @@ public sealed class UnstagedGitDiffTests
             Assert.True(list.IsEmpty, list.Failure);
             Assert.Equal(UnstagedGitDiff.IdentityOfIndex(IndexOf(repository)), list.IndexIdentity);
             Assert.NotEqual(string.Empty, list.IndexIdentity);
+        }
+    }
+
+    /// <summary>
+    /// A source git sorts before it compares: the edit is on the first line of the working file and git's patch names the
+    /// second, with as many lines on both sides. The reading fails with each such source and its filter, lists no file, and
+    /// leaves the index and the object store as they were.
+    /// </summary>
+    [Fact]
+    public void ASourceGitFiltersBeforeComparingFailsWithItsPathAndFilter()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = SortedRepository(sandbox, "sorted");
+
+            repository.Write("src/Sorted.cs", Text("beta", "alpha", "gamma"));
+            repository.Write("src/Other.cs", Text("beta", "alpha", "gamma"));
+            repository.Commit("initial");
+            repository.Write("src/Sorted.cs", Text("betb", "alpha", "gamma"));
+            repository.Write("src/Other.cs", Text("betc", "alpha", "gamma"));
+            var gitsLines = repository.Git("diff-files", "-p", "-U0", "--", "src/Sorted.cs");
+            var indexBefore = HashOf(IndexOf(repository));
+            var objectsBefore = ObjectsOf(repository);
+
+            var list = Read(sandbox, repository, IndexOf(repository));
+
+            Assert.Contains("@@ -2 +2 @@", gitsLines, StringComparison.Ordinal);
+            Assert.False(list.Succeeded);
+            Assert.Empty(list.Files);
+            Assert.Contains("src/Sorted.cs through the filter alphabet", list.Failure, StringComparison.Ordinal);
+            Assert.Contains("src/Other.cs through the filter alphabet", list.Failure, StringComparison.Ordinal);
+            Assert.Equal(indexBefore, HashOf(IndexOf(repository)));
+            Assert.Equal(objectsBefore, ObjectsOf(repository));
+        }
+    }
+
+    /// <summary>
+    /// The same edit with no filter gives the line the working file changed.
+    /// </summary>
+    [Fact]
+    public void TheSameEditWithoutAFilterGivesTheWorkingLine()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("unsorted");
+
+            repository.Write("src/Sorted.cs", Text("beta", "alpha", "gamma"));
+            repository.Commit("initial");
+            repository.Write("src/Sorted.cs", Text("betb", "alpha", "gamma"));
+
+            var list = Read(sandbox, repository, IndexOf(repository));
+
+            Assert.True(list.Succeeded, list.Failure);
+            Assert.Equal("1-1", Describe(FileOf(list, "src/Sorted.cs").ChangedLines));
+        }
+    }
+
+    /// <summary>
+    /// A filter git does not run when it compares leaves a source's lines as they are: one its settings do not define, and
+    /// one with a smudge command alone. Line endings git converts move no line.
+    /// </summary>
+    [Fact]
+    public void AFilterGitDoesNotRunWhenComparingLeavesTheLines()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("ignored-filters");
+
+            repository.Write(".gitattributes", Text("src/Ghost.cs filter=ghost", "src/Smudged.cs filter=smudged", "src/Ends.cs text eol=crlf"));
+            repository.Git("config", "filter.smudged.smudge", "cat");
+            repository.Write("src/Ghost.cs", Eight);
+            repository.Write("src/Smudged.cs", Eight);
+            repository.Write("src/Ends.cs", Eight.Replace("\n", "\r\n", StringComparison.Ordinal));
+            repository.Commit("initial");
+            repository.Write("src/Ghost.cs", WithLine(Eight, 2, "TWO"));
+            repository.Write("src/Smudged.cs", WithLine(Eight, 3, "THREE"));
+            repository.Write("src/Ends.cs", WithLine(Eight, 4, "FOUR").Replace("\n", "\r\n", StringComparison.Ordinal));
+
+            var list = Read(sandbox, repository, IndexOf(repository));
+
+            Assert.True(list.Succeeded, list.Failure);
+            Assert.Equal("2-2", Describe(FileOf(list, "src/Ghost.cs").ChangedLines));
+            Assert.Equal("3-3", Describe(FileOf(list, "src/Smudged.cs").ChangedLines));
+            Assert.Equal("4-4", Describe(FileOf(list, "src/Ends.cs").ChangedLines));
+        }
+    }
+
+    /// <summary>
+    /// A filter that rewrites what git compares does not fail the reading for a file no language reads, nor for a source
+    /// added whole: neither is judged by git's lines.
+    /// </summary>
+    [Fact]
+    public void AFilteredAssetOrAdditionIsReadAsBefore()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = SortedRepository(sandbox, "filtered-others");
+
+            repository.Write(".gitattributes", Text("*.cs filter=alphabet", "*.txt filter=alphabet"));
+            repository.Write("notes/List.txt", Text("beta", "alpha", "gamma"));
+            repository.Commit("initial");
+            repository.Write("notes/List.txt", Text("betb", "alpha", "gamma"));
+            repository.Write("src/Added.cs", Text("beta", "alpha"));
+            repository.Git("add", "-N", "src/Added.cs");
+
+            var list = Read(sandbox, repository, IndexOf(repository));
+
+            Assert.True(list.Succeeded, list.Failure);
+            Assert.Equal(new string[] { "notes/List.txt", "src/Added.cs" }, PathsOf(list));
+            Assert.Equal("whole", Describe(FileOf(list, "src/Added.cs").ChangedLines));
         }
     }
 }

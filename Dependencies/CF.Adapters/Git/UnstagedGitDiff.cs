@@ -23,6 +23,9 @@ namespace CF.Adapters.Git;
 /// hunks; a binary file no language reads is never read as text and is only counted in a note. A change of mode alone, a
 /// submodule and a changed link are left out. A typechange from a link to a file is an addition; from a file to a link, a
 /// deletion.</para>
+/// <para>A modified source that git runs through a filter with a clean command or a process before it compares it fails the
+/// reading with its path and filter: git's lines are then lines of the filtered text, which the working file need not
+/// share.</para>
 /// <para>Each file of the list carries a fingerprint: a digest of git's patch for it, the full blob names included, so that
 /// a later reading that saw another change gives another fingerprint.</para>
 /// </remarks>
@@ -39,6 +42,15 @@ internal sealed class UnstagedGitDiff
     private static string EscapeLetters { get; } = "abtnvfr";
     private static int FilesPerTextReading { get; } = 50;
     private static string PatchDisagrees { get; } = "git's patch of the working folder names a file its listing did not; review again";
+    private static string FilterAttribute { get; } = "filter";
+    private static string FilterSection { get; } = "filter.";
+    private static string CleanVariable { get; } = ".clean";
+    private static string ProcessVariable { get; } = ".process";
+    private static string CleaningFiltersPattern { get; } = "^filter\\..*\\.(clean|process)$";
+    private static int FilteredSourcesNamed { get; } = 3;
+    private static string UnspecifiedAttribute { get; } = "unspecified";
+    private static string SetAttribute { get; } = "set";
+    private static string UnsetAttribute { get; } = "unset";
 
     private readonly GitRunner _git;
 
@@ -120,6 +132,11 @@ internal sealed class UnstagedGitDiff
 
         if(reading.Failure != null)
             return UnstagedChangeList.Failed(reading.Failure);
+
+        var filtered = FilteredSourcesFailure(repository, environment, reading.Files);
+
+        if(filtered != null)
+            return UnstagedChangeList.Failed(filtered);
 
         if(string.CompareOrdinal(identity, TryIdentityOfIndex(indexFile)) != 0)
             return UnstagedChangeList.Failed("the index changed while its changes were read; review again");
@@ -396,6 +413,187 @@ internal sealed class UnstagedGitDiff
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// Why the changed lines of the modified sources cannot be given: git compares a file whose attributes name a filter
+    /// with a clean command or a process only after that command rewrote it, so the lines of its patch are lines of the
+    /// rewritten text, which need not be the lines of the working file even when both have as many. Nothing when no
+    /// modified source goes through such a filter.
+    /// </summary>
+    /// <remarks>
+    /// Only the modified sources are asked about, in one reading of their attributes with git's own rules (the working
+    /// folder, then the same index); the filters are read from git's settings only when one of them names a filter. An
+    /// addition is reviewed whole and needs no line of git's, a file no language reads is not judged by its lines, and a
+    /// filter that names no clean command or process, which git ignores when it compares, does not count.
+    /// </remarks>
+    private string FilteredSourcesFailure(RepositoryLocation repository, Dictionary<string, string> environment, List<ChangedFile> files)
+    {
+        var sources = ModifiedSourcesOf(files);
+
+        if(sources.Count == 0)
+            return null;
+
+        var named = FiltersNamedBy(repository, environment, sources);
+
+        if(named == null)
+            return "git described the attributes of the changed sources in a form CommitFence does not read; review again";
+
+        if(named.Count == 0)
+            return null;
+
+        var cleaning = CleaningFilters(repository, environment);
+        var filtered = new List<string>();
+
+        foreach(var source in sources)
+        {
+            if(named.TryGetValue(source, out var filter) && cleaning.Contains(filter))
+                filtered.Add($"{source} through the filter {filter}");
+        }
+
+        if(filtered.Count == 0)
+            return null;
+
+        return DescribeFiltered(filtered);
+    }
+
+    private static List<string> ModifiedSourcesOf(List<ChangedFile> files)
+    {
+        var sources = new List<string>();
+
+        foreach(var file in files)
+        {
+            if(file.Status == ChangeStatus.Modified && file.Language != null)
+                sources.Add(file.Path);
+        }
+
+        return sources;
+    }
+
+    /// <summary>
+    /// The filter each source's attributes name, by path; a source whose attribute is unspecified, set or unset is not
+    /// among them, since git's filters are only ever named by a value. Nothing when git's answer has another shape.
+    /// </summary>
+    private Dictionary<string, string> FiltersNamedBy(RepositoryLocation repository, Dictionary<string, string> environment, List<string> sources)
+    {
+        var arguments = CommonArguments();
+
+        arguments.AddRange(new string[] { "check-attr", "-z", "--stdin", FilterAttribute });
+
+        var input = new StringBuilder();
+
+        foreach(var source in sources)
+        {
+            input.Append(source).Append('\0');
+        }
+
+        var answer = _git.RunChecked(repository, arguments, environment, input.ToString());
+        var named = new Dictionary<string, string>(StringComparer.Ordinal);
+        var remaining = answer.AsSpan();
+        var described = 0;
+
+        while(remaining.Length > 0)
+        {
+            var path = TextPieces.TakeNext(ref remaining, '\0');
+
+            if(remaining.Length == 0)
+                return null;
+
+            var attribute = TextPieces.TakeNext(ref remaining, '\0');
+
+            if(remaining.Length == 0 || !attribute.SequenceEqual(FilterAttribute))
+                return null;
+
+            var value = TextPieces.TakeNext(ref remaining, '\0').ToString();
+
+            described++;
+
+            if(!IsNoFilter(value))
+                named[path.ToString()] = value;
+        }
+
+        if(described != sources.Count)
+            return null;
+
+        return named;
+    }
+
+    private static bool IsNoFilter(string value)
+    {
+        return string.CompareOrdinal(value, UnspecifiedAttribute) == 0 || string.CompareOrdinal(value, SetAttribute) == 0 || string.CompareOrdinal(value, UnsetAttribute) == 0;
+    }
+
+    /// <summary>
+    /// The filters git's settings give a clean command or a process that is not empty: the ones git runs on a working file
+    /// before it compares it with the index. Their names keep their case, as git matches them.
+    /// </summary>
+    private HashSet<string> CleaningFilters(RepositoryLocation repository, Dictionary<string, string> environment)
+    {
+        var arguments = CommonArguments();
+
+        arguments.AddRange(new string[] { "config", "-z", "--get-regexp", CleaningFiltersPattern });
+
+        var result = _git.Run(repository, arguments, environment, null);
+        var filters = new HashSet<string>(StringComparer.Ordinal);
+
+        // git config ends with 1 when no setting matches
+        if(result.ExitCode == 1)
+            return filters;
+
+        if(result.ExitCode != 0)
+            throw new GitException(GitRunner.Describe(arguments, result));
+
+        var remaining = result.Output.AsSpan();
+
+        while(remaining.Length > 0)
+        {
+            var setting = TextPieces.TakeNext(ref remaining, '\0');
+            var filter = CleaningFilterOf(setting);
+
+            if(filter != null)
+                filters.Add(filter);
+        }
+
+        return filters;
+    }
+
+    /// <summary>
+    /// The filter one setting of <c>config -z</c> (<c>filter.name.clean</c>, a line break, the command) gives a command to;
+    /// nothing for a setting without a value or with an empty one, which git does not run.
+    /// </summary>
+    private static string CleaningFilterOf(ReadOnlySpan<char> setting)
+    {
+        var lineBreak = setting.IndexOf('\n');
+
+        if(lineBreak < 0 || lineBreak == setting.Length - 1)
+            return null;
+
+        var key = setting.Slice(0, lineBreak);
+        var suffix = key.EndsWith(CleanVariable, StringComparison.Ordinal) ? CleanVariable.Length : ProcessVariable.Length;
+
+        if(key.Length <= FilterSection.Length + suffix)
+            return null;
+
+        return key.Slice(FilterSection.Length, key.Length - FilterSection.Length - suffix).ToString();
+    }
+
+    private static string DescribeFiltered(List<string> filtered)
+    {
+        var advice = "so the lines its patch names may not be the lines in the working folder; stage the change and review it staged, or review the folder";
+
+        if(filtered.Count == 1)
+            return $"git runs {filtered[0]} before it compares it with the index, {advice}";
+
+        var shown = new List<string>();
+
+        for(var i = 0; i < filtered.Count && i < FilteredSourcesNamed; i++)
+        {
+            shown.Add(filtered[i]);
+        }
+
+        var more = filtered.Count > FilteredSourcesNamed ? $" and {filtered.Count - FilteredSourcesNamed} more" : string.Empty;
+
+        return $"git runs {filtered.Count} changed sources through a filter before it compares them with the index ({string.Join(", ", shown)}{more}), {advice}";
     }
 
     /// <summary>

@@ -79,5 +79,25 @@ internal enum VerdictKind
     /// <summary>
     /// The review could not finish.
     /// </summary>
-    Incomplete
+    Incomplete,
+
+    /// <summary>
+    /// The unstaged changes are not reviewed yet. Nothing was read from git to say so: the review reads them only when it runs.
+    /// </summary>
+    UnstagedReady,
+
+    /// <summary>
+    /// The unstaged changes were reviewed, and git found no change on disk that has code to check. Another run may find some.
+    /// </summary>
+    NothingUnstaged,
+
+    /// <summary>
+    /// The unstaged changes were reviewed and have findings, blocking or only warning, before they are staged.
+    /// </summary>
+    UnstagedFindings,
+
+    /// <summary>
+    /// The unstaged changes were reviewed and have no findings.
+    /// </summary>
+    UnstagedClean
 }

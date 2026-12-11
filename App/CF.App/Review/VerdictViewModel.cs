@@ -13,6 +13,12 @@ internal sealed class VerdictViewModel
     private static readonly List<CountPieceViewModel> _noCounts = new List<CountPieceViewModel>();
     private static readonly List<FactViewModel> _noFacts = new List<FactViewModel>();
 
+    /// <summary>
+    /// The words of the second action in the head of an unstaged review that found nothing: it moves the choice to the staged
+    /// changes and starts nothing.
+    /// </summary>
+    public static string StagedInsteadText { get; } = "Review staged changes instead";
+
     public VerdictViewModel(VerdictParts parts)
     {
         Kind = parts.Kind;
@@ -93,7 +99,91 @@ internal sealed class VerdictViewModel
     /// </summary>
     public bool ShowsResultHead
     {
-        get { return Kind == VerdictKind.StagedReady || Kind == VerdictKind.NothingStaged || Kind == VerdictKind.StagedUnreadable; }
+        get
+        {
+            var staged = Kind == VerdictKind.StagedReady || Kind == VerdictKind.NothingStaged || Kind == VerdictKind.StagedUnreadable;
+
+            return staged || IsUnstagedBlank;
+        }
+    }
+
+    /// <summary>
+    /// A state of the unstaged review with no finding to show: before its first run, or after a run that found no change to check.
+    /// Its head is the result head, with the idle tile and the glyph of the unstaged changes.
+    /// </summary>
+    public bool IsUnstagedBlank
+    {
+        get { return Kind == VerdictKind.UnstagedReady || Kind == VerdictKind.NothingUnstaged; }
+    }
+
+    /// <summary>
+    /// Any state that belongs to the unstaged review alone. An incomplete review of them is <see cref="VerdictKind.Incomplete" />,
+    /// which the other kinds share.
+    /// </summary>
+    public bool IsUnstaged
+    {
+        get { return IsUnstagedBlank || IsUnstagedResult; }
+    }
+
+    /// <summary>
+    /// The idle tile of a state before a review of the staged changes holds the glyph of the staged changes.
+    /// </summary>
+    public bool ShowsIdleStagedGlyph
+    {
+        get { return ShowsResultHead && !IsUnreadable && !IsUnstagedBlank; }
+    }
+
+    /// <summary>
+    /// The idle tile of the unstaged review, before a run or after one that found nothing, holds the glyph of the unstaged changes.
+    /// </summary>
+    public bool ShowsIdleUnstagedGlyph
+    {
+        get { return IsUnstagedBlank; }
+    }
+
+    /// <summary>
+    /// The unstaged review found nothing to check: the head offers to review the staged changes instead.
+    /// </summary>
+    public bool ShowsStagedInstead
+    {
+        get { return Kind == VerdictKind.NothingUnstaged; }
+    }
+
+    /// <summary>
+    /// A finished review of the unstaged changes with files reviewed: its tile keeps the glyph of the unstaged changes and takes the
+    /// verdict's colour.
+    /// </summary>
+    public bool IsUnstagedResult
+    {
+        get { return Kind == VerdictKind.UnstagedFindings || Kind == VerdictKind.UnstagedClean; }
+    }
+
+    public bool IsUnstagedFindings
+    {
+        get { return Kind == VerdictKind.UnstagedFindings; }
+    }
+
+    public bool IsUnstagedClean
+    {
+        get { return Kind == VerdictKind.UnstagedClean; }
+    }
+
+    public bool ShowsBlockUnstagedGlyph
+    {
+        get { return IsUnstagedFindings && HasBlocking; }
+    }
+
+    public bool ShowsWarnUnstagedGlyph
+    {
+        get { return IsUnstagedFindings && !HasBlocking; }
+    }
+
+    /// <summary>
+    /// The warn tile of a staged review holds the glyph of the staged changes; the warn tile of the unstaged review holds its own.
+    /// </summary>
+    public bool ShowsWarnStagedGlyph
+    {
+        get { return IsStagedFindings && !HasBlocking; }
     }
 
     /// <summary>
@@ -105,7 +195,7 @@ internal sealed class VerdictViewModel
     }
 
     /// <summary>
-    /// The review of the staged changes found something that would block a push.
+    /// The review of the staged or of the unstaged changes found something that would block.
     /// </summary>
     public bool HasBlocking { get; init; }
 
@@ -119,12 +209,12 @@ internal sealed class VerdictViewModel
 
     public bool ShowsBlockTile
     {
-        get { return IsRefused || (IsStagedFindings && HasBlocking); }
+        get { return IsRefused || (IsStagedFindings && HasBlocking) || ShowsBlockUnstagedGlyph; }
     }
 
     public bool ShowsWarnTile
     {
-        get { return IsStagedFindings && !HasBlocking; }
+        get { return ShowsWarnStagedGlyph || ShowsWarnUnstagedGlyph; }
     }
 
     public bool IsAllowedTile
@@ -144,7 +234,7 @@ internal sealed class VerdictViewModel
 
     public bool ShowsCheckTile
     {
-        get { return IsAllowed && !IsStagedResult; }
+        get { return IsAllowed && !IsStagedResult && !IsUnstagedResult; }
     }
 
     public bool HasStagedFiles
@@ -253,7 +343,7 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind == VerdictKind.NoReview || Kind == VerdictKind.StagedReady;
+            return Kind == VerdictKind.NoReview || Kind == VerdictKind.StagedReady || Kind == VerdictKind.UnstagedReady;
         }
     }
 
@@ -266,13 +356,13 @@ internal sealed class VerdictViewModel
     }
 
     /// <summary>
-    /// Findings that count but refuse nothing, in a folder or in the staged changes: the solid badge.
+    /// Findings that count but refuse nothing, in a folder, in the staged changes or in the unstaged changes: the solid badge.
     /// </summary>
     public bool IsCountedFindings
     {
         get
         {
-            return Kind == VerdictKind.FolderFindings || Kind == VerdictKind.StagedFindings;
+            return Kind == VerdictKind.FolderFindings || Kind == VerdictKind.StagedFindings || Kind == VerdictKind.UnstagedFindings;
         }
     }
 
@@ -316,7 +406,10 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind == VerdictKind.Running || Kind == VerdictKind.Refused || Kind == VerdictKind.AllowedWithWarnings || Kind == VerdictKind.AllowedClean || Kind == VerdictKind.Incomplete || Kind == VerdictKind.FolderFindings || Kind == VerdictKind.FolderClean || Kind == VerdictKind.StagedFindings || Kind == VerdictKind.StagedClean;
+            var push = Kind == VerdictKind.Refused || Kind == VerdictKind.AllowedWithWarnings || Kind == VerdictKind.AllowedClean;
+            var counted = Kind == VerdictKind.FolderFindings || Kind == VerdictKind.FolderClean || Kind == VerdictKind.StagedFindings || Kind == VerdictKind.StagedClean;
+
+            return Kind == VerdictKind.Running || Kind == VerdictKind.Incomplete || push || counted || IsUnstagedResult;
         }
     }
 
@@ -332,7 +425,9 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind == VerdictKind.AllowedWithWarnings || Kind == VerdictKind.AllowedClean || Kind == VerdictKind.FolderClean || Kind == VerdictKind.StagedClean;
+            var push = Kind == VerdictKind.AllowedWithWarnings || Kind == VerdictKind.AllowedClean;
+
+            return push || Kind == VerdictKind.FolderClean || Kind == VerdictKind.StagedClean || Kind == VerdictKind.UnstagedClean;
         }
     }
 

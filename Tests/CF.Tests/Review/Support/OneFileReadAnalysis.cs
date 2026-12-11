@@ -69,6 +69,11 @@ internal sealed class OneFileReadAnalysis : ICodeAnalysis
         return _inner.AnalyzeFile(file, project, rules);
     }
 
+    public IReadOnlyList<Finding> AnalyzeFile(string file, string text, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
+    {
+        return _inner.AnalyzeFile(file, text, project, rules);
+    }
+
     public IReadOnlyList<Finding> AnalyzeFragment(string code, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
     {
         return _inner.AnalyzeFragment(code, project, rules);

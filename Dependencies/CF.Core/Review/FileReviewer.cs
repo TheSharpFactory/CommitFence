@@ -81,7 +81,7 @@ public sealed class FileReviewer
             return;
         }
 
-        var content = file.TextFromGit != null ? file.TextFromGit : TryReadText(file.ReadPath, path, run);
+        var content = file.HasTextGiven ? file.TextGiven : TryReadText(file.ReadPath, path, run);
 
         if(content == null)
             return;
@@ -112,6 +112,36 @@ public sealed class FileReviewer
 
         run.AddFindings(change == null ? findings : ReachFilter.Keep(findings, change));
         AddCoverage(language, codeFile, run);
+    }
+
+    /// <summary>
+    /// Reviews a changed file of the working folder whose text the caller read once, for a review of changes not yet staged:
+    /// the analysis judges that text as the file at its place in the working folder, its name and folder included, and the
+    /// allow comments and the quoted lines use the same text; the file is never opened again, the findings are kept to the
+    /// lines of the change and reported under the file's path, and the project is looked for from the file's place in the
+    /// working folder, in the store of the run.
+    /// </summary>
+    /// <param name="file">The file, as <see cref="FileToReview.CapturedFromWorkingFolder" /> makes it.</param>
+    /// <param name="rules">The active rules.</param>
+    /// <param name="run">The run that collects what is found.</param>
+    /// <param name="repositoryFolder">The full path of the folder the search for the file's project file stops at.</param>
+    /// <exception cref="ArgumentException">The file has no text read from the working folder, no change, or a text from git.</exception>
+    internal void ReviewCapturedWorkingFile(FileToReview file, IReadOnlyList<RuleDefinition> rules, ReviewRun run, string repositoryFolder)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+
+        if(!IsCapturedWorkingFile(file))
+            throw new ArgumentException("The file must hold the text read from the working folder and its change, and no text from git.", nameof(file));
+
+        Review(file, rules, run, repositoryFolder);
+    }
+
+    private static bool IsCapturedWorkingFile(FileToReview file)
+    {
+        if(file.TextFromWorkingFolder == null || file.TextFromGit != null)
+            return false;
+
+        return file.Change != null;
     }
 
     /// <summary>
@@ -179,9 +209,13 @@ public sealed class FileReviewer
 
         try
         {
-            // the text git holds is judged as code with no file: the working folder holds another version of it
+            // what git holds is another version than the working folder: it is judged as code with no file
             if(request.File.TextFromGit != null)
                 return request.Analysis.AnalyzeFragment(request.Code.Content, request.Project, request.Rules);
+
+            // the text read once from the working folder is judged as the file at its place, which is not opened again
+            if(request.File.TextFromWorkingFolder != null)
+                return request.Analysis.AnalyzeFile(request.File.ReadPath, request.Code.Content, request.Project, request.Rules);
 
             return request.Analysis.AnalyzeFile(request.File.ReadPath, request.Project, request.Rules);
         }

@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using CF.Core.Changes;
 using CF.Core.Findings;
 
 namespace CF.Core.Prompts;
 
 /// <summary>
 /// What a prompt for a finished review is written from: the findings, how to find the source and the rule each finding
-/// was judged with, and what the review could not check.
+/// was judged with, what the review could not check, and what the review was asked to look at.
 /// </summary>
 public sealed class ReviewPromptRequest
 {
@@ -24,4 +25,11 @@ public sealed class ReviewPromptRequest
 
     /// <summary>What the review covered; null when that is not told.</summary>
     public IReadOnlyList<Coverage> Coverage { get; init; }
+
+    /// <summary>
+    /// What the review was asked to look at. <see cref="ScopeKind.Unstaged"/> names the unstaged changes of the working
+    /// folder in the prompt; every other kind keeps the wording of a review before a push. A request that does not set it
+    /// keeps that wording.
+    /// </summary>
+    public ScopeKind Scope { get; init; } = ScopeKind.Push;
 }

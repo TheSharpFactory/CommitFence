@@ -58,9 +58,9 @@ runs the rule on the code you type or paste and marks each place that breaks it,
 ![The Rules screen: four team rules and four rules of .editorconfig in a list, and the page of the rule "No braces around a single-line if" with its sentence, its effect and the box to try it](docs/images/rules-screen.png)
 
 **Review.** What the push would send: the verdict, every finding under its file with the code around it, and the files
-of the push, or of the staged changes before a commit: every file the review covered, the ones without findings in a list
-you can filter. "Open at line" opens a finding's file at its line, and says so
-when the code on disk has moved.
+of the push, of the staged changes before a commit, or of the unstaged changes before `git add`: every file the review
+covered, the ones without findings in a list you can filter. "Open at line" opens a finding's file at its line, and says
+so when the code on disk has moved.
 
 ![The Review screen after a refused push: one finding blocks it and three only warn, with the code of the blocking finding and the files reviewed](docs/images/review-screen.png)
 
@@ -97,6 +97,7 @@ be reviewed, each with how to fix it.
 | `commitfence fix <rule> <file> [--apply]` | Prints the patch that fixes every place of a rule in a file, as the file is now; with `--apply` it changes that one file in place and nothing else |
 | `commitfence review --push` | Reviews what a push of the current branch would send |
 | `commitfence review --staged [--quick]` | Reviews what is staged: the rules about what the code means are judged from each changed file alone. |
+| `commitfence review --unstaged` | Reviews what the working folder changed and `git add` has not staged yet, new files included ([before git add](#before-git-add)) |
 | `commitfence review --base <revision> [--head <revision>]` | Reviews a range of commits |
 | `commitfence review --files <path>... [--quick]` | Reviews the named files: each file is judged whole for what its code means. |
 | `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder as it is in the working folder: the files git lists are judged for what their code means. |
@@ -164,6 +165,46 @@ The public key that checks a release is written inside the script. A team that w
 the release copies the script into its own repository and runs it from there.
 
 Upload the report from the same revision the review read: the one that was checked out, which the report names.
+
+## Before git add
+
+Run `commitfence review --unstaged` after editing and before staging. In the desktop app, open **Review**, select
+**Unstaged changes**, then press **Review now**. Both use the same review service. The 1.0.0.18 release predates this
+option. Run `commitfence --help` to see whether your copy has it, or [build from source](#building).
+
+The review compares tracked files on disk with the active Git index. If you staged a change to method B and then
+edited method C in the same file, a method-level rule can report C here. Use `review --staged` to check B.
+New, non-ignored files and `git add -N` files are reviewed in full, including before the first commit.
+
+For an existing file, a finding about a code element is reported when a changed line touches that element or a span
+it depends on. File-wide findings and findings without a known span can report older code in a changed file.
+Files with only staged edits, deleted files, and timestamp-only or mode-only changes supply no source to review.
+Git also omits ignored untracked files and can hide edits to paths marked `assume-unchanged` or `skip-worktree`.
+The review skips embedded repositories and submodules.
+
+**For agents.** Exit `0` means the review passed, including warnings or no changes. Exit `1` means a rule blocked.
+Exit `2` means the review could not finish and found no blocker. Exit `3` indicates a command or settings error.
+A blocker takes precedence if another file could not be checked. Inspect coverage in the report for both.
+Resolve a merge conflict or rerun a review that detected a change during reading. When a Git clean or process filter
+makes the line numbers of a modified source unreliable, stage the intended change and use `--staged`, or use
+`--all` for a whole-folder review.
+
+Use `--settings`, `--format text|prompt|sarif`, or `--output` with this scope. The review leaves working source
+and the Git index alone. Save a report outside the repository if you want to keep it out of the next review.
+
+**Example.** Suppose your settings enable the fixable rule `TEAM010` and the review reports it in `src/Orders.cs`.
+The first fix command previews every matching fix in the working file, including matches outside your edit.
+Inspect that patch before running the line with `--apply`. Applying it changes the working file and leaves the
+index alone. The `git add` below stages the entire named file. Use `git add -p` to select individual edits.
+
+```sh
+commitfence review --unstaged
+commitfence fix TEAM010 src/Orders.cs
+commitfence fix TEAM010 src/Orders.cs --apply
+commitfence review --unstaged
+git add -- src/Orders.cs
+commitfence review --staged
+```
 
 ## What a rule is
 

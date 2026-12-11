@@ -22,4 +22,7 @@ internal sealed class ReviewServiceRequest
     public IReviewHistory History { get; init; }
 
     public IWorkingStatus Status { get; init; }
+
+    // discovers the unstaged changes for the review of them, which judges the working folder against the active index
+    public IUnstagedChanges UnstagedChanges { get; init; }
 }

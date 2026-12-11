@@ -118,7 +118,7 @@ public sealed class UnstagedParityTests
             Assert.True(command.Invocation().GetProperty("executionSuccessful").GetBoolean());
 
             Assert.Equal(VerdictKind.UnstagedFindings, model.Verdict.Kind);
-            Assert.Equal("2 blocking findings in the unstaged changes", model.Verdict.Heading);
+            Assert.Equal("2 blocking findings in unstaged changes", model.Verdict.Heading);
             Assert.True(model.Verdict.ShowsBlockUnstagedGlyph);
             Assert.True(model.Verdict.Facts[0].IsUnstaged);
             Assert.False(model.Reasons.HasAny);

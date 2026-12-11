@@ -61,4 +61,12 @@ internal sealed class CountPieceViewModel
             return Kind == CountPieceKind.Plain;
         }
     }
+
+    public bool IsNotChecked
+    {
+        get
+        {
+            return Kind == CountPieceKind.NotChecked;
+        }
+    }
 }

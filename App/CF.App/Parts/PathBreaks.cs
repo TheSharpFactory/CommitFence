@@ -14,9 +14,22 @@ internal static class PathBreaks
 
     public static readonly FuncValueConverter<string, string> Display = new FuncValueConverter<string, string>(FormatDisplay);
 
+    /// <summary>
+    /// Joins text across hyphens only, so a flag such as "skip-worktree" stays whole while the sentence around it still wraps at
+    /// its spaces.
+    /// </summary>
+    public static readonly FuncValueConverter<string, string> Hyphens = new FuncValueConverter<string, string>(JoinHyphens);
+
     private static string FormatDisplay(string text)
     {
         return After(text != null ? text : string.Empty);
+    }
+
+    private static string JoinHyphens(string text)
+    {
+        var plain = text != null ? text : string.Empty;
+
+        return plain.Replace("-", Join + "-" + Join, StringComparison.Ordinal);
     }
 
     public static string After(string text)

@@ -216,7 +216,7 @@ public sealed class UnstagedReviewExecutionTests
         var verdict = ReviewVerdicts.DescribeUnstaged(result, reviewedAt);
 
         Assert.Equal(VerdictKind.UnstagedClean, verdict.Kind);
-        Assert.Equal("No blocking findings in the unstaged changes", verdict.Heading);
+        Assert.Equal("No blocking findings in unstaged changes", verdict.Heading);
         var count = Assert.Single(verdict.Counts);
         Assert.Equal("No findings", count.Text);
         Assert.Equal(CountPieceKind.Allow, count.Kind);
@@ -241,7 +241,7 @@ public sealed class UnstagedReviewExecutionTests
         var verdict = ReviewVerdicts.DescribeUnstaged(result, Samples.Now);
 
         Assert.Equal(VerdictKind.UnstagedFindings, verdict.Kind);
-        Assert.Equal("No blocking findings in the unstaged changes", verdict.Heading);
+        Assert.Equal("No blocking findings in unstaged changes", verdict.Heading);
         var count = Assert.Single(verdict.Counts);
         Assert.Equal("2 findings would only warn", count.Text);
         Assert.Equal(CountPieceKind.Warn, count.Kind);
@@ -255,7 +255,7 @@ public sealed class UnstagedReviewExecutionTests
 
     /// <summary>
     /// A blocking finding decides the verdict even when a file could not be checked, as the shared review decides it: the blocking
-    /// heading stays, and a plain piece says how many files the reasons list names.
+    /// heading stays, and a piece beside the other counts, with the off glyph, says how many files the reasons list names.
     /// </summary>
     [Fact]
     public void ABlockingFindingKeepsTheBlockingHeadingEvenWithAFileNotChecked()
@@ -269,11 +269,11 @@ public sealed class UnstagedReviewExecutionTests
         var verdict = ReviewVerdicts.DescribeUnstaged(result, Samples.Now);
 
         Assert.Equal(VerdictKind.UnstagedFindings, verdict.Kind);
-        Assert.Equal("1 blocking finding in the unstaged changes", verdict.Heading);
+        Assert.Equal("1 blocking finding in unstaged changes", verdict.Heading);
         Assert.Equal(new string[] { "1 blocking finding", "2 would only warn", "1 file could not be checked" }, CountTexts(verdict.Counts));
         Assert.Equal(CountPieceKind.Block, verdict.Counts[0].Kind);
         Assert.Equal(CountPieceKind.Warn, verdict.Counts[1].Kind);
-        Assert.Equal(CountPieceKind.Plain, verdict.Counts[2].Kind);
+        Assert.Equal(CountPieceKind.NotChecked, verdict.Counts[2].Kind);
         Assert.Equal("3 files", verdict.Facts[1].Text);
         Assert.True(verdict.HasBlocking);
         Assert.True(verdict.ShowsBlockTile);
@@ -295,7 +295,7 @@ public sealed class UnstagedReviewExecutionTests
 
         var verdict = ReviewVerdicts.DescribeUnstaged(result, Samples.Now);
 
-        Assert.Equal("2 blocking findings in the unstaged changes", verdict.Heading);
+        Assert.Equal("2 blocking findings in unstaged changes", verdict.Heading);
         Assert.Equal(new string[] { "2 blocking findings" }, CountTexts(verdict.Counts));
         Assert.Equal("1 file", verdict.Facts[1].Text);
     }

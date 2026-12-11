@@ -21,6 +21,7 @@ internal sealed partial class PanelFileViewModel : ObservableObject
         NotReviewedReason = parts.NotReviewedReason;
         HasOtherRulesFindings = parts.HasOtherRulesFindings;
         IsNew = parts.IsNew;
+        ReservesStatus = parts.ReservesStatus;
         if(parts.Group != null)
             parts.Group.PropertyChanged += OnGroupChanged;
     }
@@ -44,6 +45,38 @@ internal sealed partial class PanelFileViewModel : ObservableObject
     /// review says so; nothing here looks at git.
     /// </summary>
     public bool IsNew { get; }
+
+    /// <summary>
+    /// Whether the list holds a row that says "new": then every row of it keeps the note's column, so the counts of a new file and of
+    /// a changed one stand at the same place. Never for a list without such a row, and so never outside the unstaged review.
+    /// </summary>
+    public bool ReservesStatus { get; }
+
+    /// <summary>
+    /// The width the status column takes at the right end of the row: the 12 that parts it from the counts and the 28 of the column,
+    /// or nothing.
+    /// </summary>
+    public double StatusColumnWidth
+    {
+        get
+        {
+            return ReservesStatus ? ReservedStatusWidth : 0;
+        }
+    }
+
+    private static double ReservedStatusWidth { get; } = 40;
+
+    /// <summary>
+    /// How many columns "Not reviewed" or "Other rules" spans: the counts and the status column, ending at the row's right edge, or
+    /// only the counts when the status column holds "new".
+    /// </summary>
+    public int NoteSpan
+    {
+        get
+        {
+            return IsNew ? 1 : 2;
+        }
+    }
 
     public bool HasFindings
     {

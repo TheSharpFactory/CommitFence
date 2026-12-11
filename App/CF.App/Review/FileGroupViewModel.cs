@@ -38,6 +38,26 @@ internal sealed partial class FileGroupViewModel : ReviewListItemViewModel
     /// </summary>
     public bool IsNew { get; init; }
 
+    /// <summary>
+    /// Whether the list holds a line that says "new": then every line of it keeps the note's column, so the counts of a new file and
+    /// of a changed one stand at the same place. Never for a list without such a line, and so never outside the unstaged review.
+    /// </summary>
+    public bool ReservesStatus { get; init; }
+
+    /// <summary>
+    /// The width the status column takes at the right end of the line: the 12 that parts it from the counts and the 28 of the
+    /// column, or nothing.
+    /// </summary>
+    public double StatusColumnWidth
+    {
+        get
+        {
+            return ReservesStatus ? ReservedStatusWidth : 0;
+        }
+    }
+
+    private static double ReservedStatusWidth { get; } = 40;
+
     public void RefreshFixedCount()
     {
         FixedCount = CountFindings(IsFixed);

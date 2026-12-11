@@ -114,21 +114,38 @@ internal sealed class ReviewFindingRows
     }
 
     /// <summary>
-    /// The files of the result with their findings (of the rule asked for, when one is), most findings first, then by path.
+    /// The files of the result with their findings (of the rule asked for, when one is), most findings first, then by path. When one
+    /// of the lines says "new", every line keeps the column of that note, so the counts of all of them stand at the same place.
     /// </summary>
     public List<FileGroupViewModel> BuildGroups(FileGroupsRequest request)
     {
         var files = new List<string>();
         var byFile = FindingsByFile(request.Result, files);
-        var groups = new List<FileGroupViewModel>();
+        var shownFiles = new List<string>();
+        var shownModels = new List<List<FindingViewModel>>();
+        var reservesStatus = false;
 
         foreach(var file in files)
         {
-            var fileFindings = byFile[file];
-            var models = FindingModels(request, fileFindings);
+            var models = FindingModels(request, byFile[file]);
 
-            if(models.Count > 0)
-                groups.Add(new FileGroupViewModel(file, models, StartsOpen(request.Result)) { IsNew = IsNewFile(request, file) });
+            if(models.Count == 0)
+                continue;
+
+            shownFiles.Add(file);
+            shownModels.Add(models);
+            reservesStatus = reservesStatus || IsNewFile(request, file);
+        }
+
+        var groups = new List<FileGroupViewModel>(shownFiles.Count);
+
+        for(var i = 0; i < shownFiles.Count; i++)
+        {
+            groups.Add(new FileGroupViewModel(shownFiles[i], shownModels[i], StartsOpen(request.Result))
+            {
+                IsNew = IsNewFile(request, shownFiles[i]),
+                ReservesStatus = reservesStatus
+            });
         }
 
         StableSort.Sort(groups, CompareGroups);

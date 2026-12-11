@@ -22,4 +22,9 @@ internal sealed class PanelFileParts
     /// Whether the review of the unstaged changes found the file added: git does not track it, or it is intent-to-add.
     /// </summary>
     public bool IsNew { get; init; }
+
+    /// <summary>
+    /// Whether the list the row stands in holds a file new to git, so that every row keeps the column of the note "new".
+    /// </summary>
+    public bool ReservesStatus { get; init; }
 }

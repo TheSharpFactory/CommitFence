@@ -20,7 +20,7 @@ internal sealed class ReviewVerdicts
     private static int MostStagedFilesListed { get; } = 8;
     private static string NoFolderHeading { get; } = "No folder reviewed yet";
     private static string NoFolderLead { get; } = "It is read as the working folder holds it, old findings included.";
-    private static string UnstagedNothingBlocks { get; } = "No blocking findings in the unstaged changes";
+    private static string UnstagedNothingBlocks { get; } = "No blocking findings in unstaged changes";
     private static string NothingUnstagedHeading { get; } = "No unstaged changes to review";
     private static string NothingUnstagedLead { get; } = "Git found no unstaged source changes eligible for review. Deleted files and mode-only changes have no code to check; ignored files and files Git is told to skip (assume-unchanged, skip-worktree) are not looked at.";
     private static string UnstagedWorking { get; } = "Reading unstaged changes, then checking them.";
@@ -377,8 +377,8 @@ internal sealed class ReviewVerdicts
     }
 
     /// <summary>
-    /// A blocking finding decides the verdict even when a file could not be checked: the heading stays the blocking one, and a plain
-    /// piece says how many files the list of reasons names.
+    /// A blocking finding decides the verdict even when a file could not be checked: the heading stays the blocking one, and a piece
+    /// beside the other counts, with the off glyph, says how many files the list of reasons names.
     /// </summary>
     private static VerdictViewModel UnstagedBlocked(ReviewResult result, int block, int warn, List<FactViewModel> facts)
     {
@@ -388,12 +388,12 @@ internal sealed class ReviewVerdicts
         counts.Add(new CountPieceViewModel(block == 1 ? "1 blocking finding" : $"{block} blocking findings", CountPieceKind.Block));
         AddWarnings(counts, warn, "would only warn", "would only warn");
         if(notChecked > 0)
-            counts.Add(new CountPieceViewModel(notChecked == 1 ? "1 file could not be checked" : $"{notChecked} files could not be checked", CountPieceKind.Plain));
+            counts.Add(new CountPieceViewModel(notChecked == 1 ? "1 file could not be checked" : $"{notChecked} files could not be checked", CountPieceKind.NotChecked));
 
         return new VerdictViewModel(new VerdictParts
         {
             Kind = VerdictKind.UnstagedFindings,
-            Heading = block == 1 ? "1 blocking finding in the unstaged changes" : $"{block} blocking findings in the unstaged changes",
+            Heading = block == 1 ? "1 blocking finding in unstaged changes" : $"{block} blocking findings in unstaged changes",
             Lead = string.Empty,
             Counts = counts,
             Facts = facts

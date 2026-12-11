@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -10,7 +8,6 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CF.App.Parts;
@@ -36,8 +33,6 @@ public sealed class UnstagedReviewPageTests
     private static double WideWindow { get; } = 1500;
 
     private static double NarrowWindow { get; } = 760;
-
-    private static string ScreenshotVariable { get; } = "CF_SCREENSHOTS";
 
     /// <summary>
     /// The new choice comes after the three there were, which keep their places. Choosing it reads nothing: no push, no index and no
@@ -112,7 +107,7 @@ public sealed class UnstagedReviewPageTests
             Assert.Equal(pushLookups, host.Review.PushScopeAsked);
             Assert.Equal(0, staged.Count);
             Assert.Equal(VerdictKind.UnstagedFindings, model.Verdict.Kind);
-            Assert.Equal("1 blocking finding in the unstaged changes", model.Verdict.Heading);
+            Assert.Equal("1 blocking finding in unstaged changes", model.Verdict.Heading);
             Assert.True(model.Verdict.ShowsBlockTile);
             Assert.True(model.Verdict.ShowsBlockUnstagedGlyph);
             Assert.False(model.Verdict.ShowsBlockStagedGlyph);
@@ -691,85 +686,6 @@ public sealed class UnstagedReviewPageTests
             Scope = scope,
             AddedPaths = result.AddedPaths
         };
-    }
-
-    /// <summary>
-    /// Not a test of behaviour: the unstaged page before a run, busy from its head, after a blocking run, busy from the bar, after an
-    /// empty run, and the bar with the folder chosen, at both widths, saved
-    /// as pictures when the environment variable CF_SCREENSHOTS names a folder; skipped when it does not.
-    /// </summary>
-    [AvaloniaFact]
-    public async Task TheUnstagedPageIsSavedAtBothWidthsWhenAFolderIsNamed()
-    {
-        var folder = Environment.GetEnvironmentVariable(ScreenshotVariable);
-
-        if(string.IsNullOrWhiteSpace(folder))
-            Assert.Skip(ScreenshotVariable + " names no folder.");
-
-        foreach(var width in new double[] { WideWindow, NarrowWindow })
-        {
-            await SavePicturesAsync(Path.Combine(folder, "unstaged-review"), width);
-        }
-    }
-
-    private static async Task SavePicturesAsync(string folder, double width)
-    {
-        var coverage = new List<Coverage>
-        {
-            Samples.Reviewed("src/Billing/Invoice.cs"),
-            Samples.Reviewed("src/Billing/Refund.cs"),
-            Samples.NotReviewed("src/Billing/Ledger.cs", "The file changed while it was read.")
-        };
-        var findings = Blocking("src/Billing/Refund.cs", 88);
-
-        findings.AddRange(Blocking("src/Billing/Invoice.cs", 12));
-        var blocked = UnstagedResult(ReviewOutcome.Blocked, findings, coverage);
-
-        using(var host = new ReviewHost())
-        {
-            var model = host.Model;
-            var view = new ReviewView { DataContext = model };
-            var size = ((int)width).ToString(CultureInfo.InvariantCulture);
-
-            using(var window = new ViewHost(new Window { Content = view, Width = width, Height = 900, RequestedThemeVariant = ThemeVariant.Dark }))
-            {
-                model.ShowRulesLine(new RulesOn(4, 3));
-                model.SelectedChoice = model.Choices[3];
-                window.Save(folder, $"pre-run-{size}.png");
-
-                host.Review.Result = new FixedReviewResult(blocked).Answer;
-                await SaveBusyAsync(new BusyRun(host, window, view, null), folder, $"busy-head-{size}.png");
-                window.Save(folder, $"blocked-{size}.png");
-
-                await SaveBusyAsync(new BusyRun(host, window, view, null), folder, $"busy-bar-{size}.png");
-
-                host.Review.Result = new FixedReviewResult(UnstagedResult(ReviewOutcome.Clean, new List<Finding>(), new List<Coverage>())).Answer;
-                await host.RunAsync();
-                window.Save(folder, $"empty-{size}.png");
-
-                model.SelectedChoice = model.Choices[2];
-                window.Save(folder, $"folder-chosen-{size}.png");
-            }
-        }
-    }
-
-    /// <summary>
-    /// Starts a run while the review is held back, saves the busy page, then lets the review end.
-    /// </summary>
-    private static async Task SaveBusyAsync(BusyRun busy, string folder, string name)
-    {
-        using(var gate = new ManualResetEventSlim())
-        {
-            busy.Host.Review.Entered.Reset();
-            busy.Host.Review.Gate = gate;
-            var run = busy.Host.Model.RunCommand.ExecuteAsync(null);
-
-            Assert.True(busy.Host.Review.Entered.Wait(TimeSpan.FromSeconds(60)));
-            busy.Window.Save(folder, name);
-            gate.Set();
-            await run;
-            busy.Host.Review.Gate = null;
-        }
     }
 
     /// <summary>

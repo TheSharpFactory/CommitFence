@@ -38,13 +38,15 @@ internal static class ReviewFileRows
 
     /// <summary>
     /// One row per file, the files with findings first in the order the page lists them (most findings first), then the others by
-    /// path. A file whose findings all belong to rules the list is not showing keeps its place, marked as such.
+    /// path. A file whose findings all belong to rules the list is not showing keeps its place, marked as such. When one row says
+    /// "new", every row keeps the column of that note.
     /// </summary>
     public static List<PanelFileViewModel> PanelRows(ReviewResult result, List<string> paths, IReadOnlyList<FileGroupViewModel> groups, Action<FileGroupViewModel> showFile)
     {
         var rank = GroupRanks(groups);
         var withFindings = FindingPaths(result);
         var failures = FailureReasons(result);
+        var reservesStatus = HasNewFile(result, paths);
         var rows = new List<PanelFileViewModel>(paths.Count);
 
         foreach(var path in paths)
@@ -58,7 +60,8 @@ internal static class ReviewFileRows
                 Show = showFile,
                 NotReviewedReason = failures.GetValueOrDefault(path),
                 HasOtherRulesFindings = group == null && withFindings.Contains(path),
-                IsNew = result.Scope == ScopeKind.Unstaged && result.IsAddedFile(path)
+                IsNew = IsNewFile(result, path),
+                ReservesStatus = reservesStatus
             }));
         }
 
@@ -67,6 +70,25 @@ internal static class ReviewFileRows
         StableSort.Sort(rows, order.Compare);
 
         return rows;
+    }
+
+    /// <summary>
+    /// Whether a file of the panel says "new": only in a review of the unstaged changes, for a file its discovery found added.
+    /// </summary>
+    private static bool IsNewFile(ReviewResult result, string path)
+    {
+        return result.Scope == ScopeKind.Unstaged && result.IsAddedFile(path);
+    }
+
+    private static bool HasNewFile(ReviewResult result, List<string> paths)
+    {
+        foreach(var path in paths)
+        {
+            if(IsNewFile(result, path))
+                return true;
+        }
+
+        return false;
     }
 
     private static Dictionary<string, int> GroupRanks(IReadOnlyList<FileGroupViewModel> groups)

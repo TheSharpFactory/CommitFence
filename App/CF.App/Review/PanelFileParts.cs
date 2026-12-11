@@ -3,8 +3,8 @@ using System;
 namespace CF.App.Review;
 
 /// <summary>
-/// What one file of the Files panel is made of: its path, its group of findings, how it is shown, why it was not reviewed,
-/// whether it has findings of other rules, and whether it is new to git.
+/// What one file of the Files panel is made of: its path, its group of findings, how it is shown, why it was not reviewed and in
+/// which words, whether it has findings of other rules, and whether it is new to git.
 /// </summary>
 internal sealed class PanelFileParts
 {
@@ -27,4 +27,10 @@ internal sealed class PanelFileParts
     /// Whether the list the row stands in holds a file new to git, so that every row keeps the column of the note "new".
     /// </summary>
     public bool ReservesStatus { get; init; }
+
+    /// <summary>
+    /// Whether a file that was not reviewed says "Not checked", as the review of the unstaged changes words it, rather than "Not
+    /// reviewed".
+    /// </summary>
+    public bool SaysNotChecked { get; init; }
 }

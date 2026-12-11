@@ -297,7 +297,7 @@ internal sealed class ReviewRun
 
     public void AddCoverage(Coverage entry)
     {
-        if(_coverageKeys.Add(new CoverageKey(entry.What, entry.Status, entry.Reason, entry.Kind)))
+        if(_coverageKeys.Add(new CoverageKey(entry)))
             _coverage.Add(entry);
     }
 

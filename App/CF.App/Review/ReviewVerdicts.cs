@@ -63,18 +63,22 @@ internal sealed class ReviewVerdicts
     }
 
     /// <summary>
-    /// The unstaged changes before their first run: not reviewed yet, what the review looks at, and Review now in the head. Nothing
-    /// is read from git for it, so it names no file and no count.
+    /// The unstaged changes before their first run: the scope as the title, the fact a result of theirs opens with, and a lead that
+    /// says they are not reviewed yet. The head holds no button: Review now is in the bar, where it stays in every state of theirs.
+    /// Nothing is read from git for it, so it names no file and no count.
     /// </summary>
     public static VerdictViewModel UnstagedBefore()
     {
+        var facts = new List<FactViewModel>();
+
+        facts.Add(new FactViewModel("unstaged", ReviewFactsRequest.WorkingCopyFact));
         return new VerdictViewModel(new VerdictParts
         {
             Kind = VerdictKind.UnstagedReady,
             Heading = ReviewStates.UnstagedBlankHeading,
             Lead = ReviewStates.UnstagedBlankLead,
             Counts = new List<CountPieceViewModel>(),
-            Facts = new List<FactViewModel>()
+            Facts = facts
         })
         {
             LeadCode = ReviewStates.UnstagedBlankCode
@@ -435,13 +439,16 @@ internal sealed class ReviewVerdicts
         });
     }
 
+    /// <summary>
+    /// The files the review could not check. The failure of the review's scope names no file and is not counted.
+    /// </summary>
     private static int FilesNotChecked(ReviewResult result)
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
 
         foreach(var entry in result.Coverage)
         {
-            if(entry.Kind == CoverageKind.File && entry.Status != CoverageStatus.Reviewed)
+            if(ReviewFileRows.IsFileEntry(result, entry) && entry.Status != CoverageStatus.Reviewed)
                 files.Add(entry.What);
         }
 
@@ -586,7 +593,7 @@ internal sealed class ReviewVerdicts
 
         foreach(var entry in result.Coverage)
         {
-            if(entry.Kind == CoverageKind.File)
+            if(ReviewFileRows.IsFileEntry(result, entry))
                 covered.Add(entry.What);
         }
 

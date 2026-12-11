@@ -24,6 +24,7 @@ namespace CF.App.Review;
 internal sealed partial class ReviewViewModel : ObservableObject
 {
     private static string CleanLine { get; } = "No findings in the reviewed changes. Every file is in the Files panel.";
+    private static string HeldResultRest { get; } = " until this one finishes. Copying and fixes are paused.";
 
     private readonly ReviewItemList _items;
     private readonly ReviewVerdicts _verdicts;
@@ -113,7 +114,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public partial int BlockingCount { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFolderChosen))]
+    [NotifyPropertyChangedFor(nameof(IsFolderChosen), nameof(IsUnstagedChosen))]
     public partial ReviewChoiceViewModel SelectedChoice { get; set; }
 
     /// <summary>
@@ -128,6 +129,13 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     public partial string PreviousUnstagedResultText { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// The start of that strip's words, up to " until", for the cue in the bar that stays in view while the page scrolls: "Showing
+    /// the review from 10:42", or "Showing the earlier review"; empty while no rerun holds a result.
+    /// </summary>
+    [ObservableProperty]
+    public partial string PreviousUnstagedResultCue { get; private set; } = string.Empty;
 
     public ReviewViewModel(ReviewParts parts)
     {
@@ -672,7 +680,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         _heldResult = _result;
         _heldGroups = FileGroups;
-        PreviousUnstagedResultText = HeldResultText(_rows.ReviewTimeOf(ReviewKind.Unstaged));
+        var cue = HeldResultCue(_rows.ReviewTimeOf(ReviewKind.Unstaged));
+
+        PreviousUnstagedResultCue = cue;
+        PreviousUnstagedResultText = cue + HeldResultRest;
         PauseFindings(_heldGroups, true);
         RefreshRerunPause();
     }
@@ -691,6 +702,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _heldGroups = new List<FileGroupViewModel>();
         RefreshRerunPause();
         PreviousUnstagedResultText = string.Empty;
+        PreviousUnstagedResultCue = string.Empty;
     }
 
     /// <summary>
@@ -717,14 +729,15 @@ internal sealed partial class ReviewViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The strip's words. Without a known time they name no time rather than make one up.
+    /// The start of the strip's words, which is also the cue in the bar. Without a known time they name no time rather than make one
+    /// up.
     /// </summary>
-    private static string HeldResultText(string reviewedAt)
+    private static string HeldResultCue(string reviewedAt)
     {
         if(string.IsNullOrEmpty(reviewedAt))
-            return "Showing the earlier review until this one finishes. Copying and fixes are paused.";
+            return "Showing the earlier review";
 
-        return $"Showing the review from {reviewedAt} until this one finishes. Copying and fixes are paused.";
+        return $"Showing the review from {reviewedAt}";
     }
 
     /// <summary>
@@ -941,26 +954,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     }
 
     /// <summary>
-    /// What the unstaged review could not check. A blocking finding keeps the blocking verdict even when files could not be checked,
-    /// and the list still names those files; otherwise the list is the one every review shows.
+    /// What the unstaged review could not check, in every outcome. A blocking finding keeps the blocking verdict even when files
+    /// could not be checked, and the list still names those files.
     /// </summary>
     private ReviewReasonsViewModel UnstagedReasons(ReviewResult result)
     {
-        if(result.Outcome != ReviewOutcome.Blocked)
-            return ReviewReasonsViewModel.Of(result, OpenDoctorFromReview);
-
-        var reasons = new List<ReasonViewModel>();
-
-        foreach(var entry in result.Coverage)
-        {
-            if(entry.Status != CoverageStatus.Reviewed)
-                reasons.Add(ReasonViewModel.Parse(entry.What, entry.Reason, reasons.Count == 0, OpenDoctorFromReview));
-        }
-
-        if(reasons.Count == 0)
-            return ReviewReasonsViewModel.None();
-
-        return new ReviewReasonsViewModel(reasons, reasons.Count == 1 ? "1 reason" : $"{reasons.Count} reasons");
+        return ReviewReasonsViewModel.OfUnstaged(result, OpenDoctorFromReview);
     }
 
     private void ShowFolderResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules, string target)

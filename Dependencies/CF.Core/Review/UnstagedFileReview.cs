@@ -30,8 +30,6 @@ namespace CF.Core.Review;
 /// </remarks>
 public sealed class UnstagedFileReview
 {
-    private static string ScopeWhat { get; } = "review scope";
-
     private static string ChangedWhileRead { get; } = "not judged: it changed while the review read it; review again";
 
     private static string IndexChangedWhileRead { get; } = "the index changed while the review read the changed files; review again";
@@ -146,19 +144,19 @@ public sealed class UnstagedFileReview
         }
         catch(GitException exception)
         {
-            run.AddCoverage(ScopeWhat, CoverageStatus.Failed, "the unstaged changes could not be read: " + exception.Message);
+            run.AddCoverage(Coverage.ForReviewScope("the unstaged changes could not be read: " + exception.Message));
             return null;
         }
         catch(TimeoutException exception)
         {
-            run.AddCoverage(ScopeWhat, CoverageStatus.Failed, "the unstaged changes could not be read: " + exception.Message);
+            run.AddCoverage(Coverage.ForReviewScope("the unstaged changes could not be read: " + exception.Message));
             return null;
         }
 
         if(changes.Succeeded)
             return changes;
 
-        run.AddCoverage(ScopeWhat, CoverageStatus.Failed, changes.Failure);
+        run.AddCoverage(Coverage.ForReviewScope(changes.Failure));
 
         return null;
     }
@@ -310,7 +308,7 @@ public sealed class UnstagedFileReview
 
         if(string.CompareOrdinal(discovered.IndexIdentity, again.IndexIdentity) != 0)
         {
-            run.AddCoverage(ScopeWhat, CoverageStatus.Failed, IndexChangedWhileRead);
+            run.AddCoverage(Coverage.ForReviewScope(IndexChangedWhileRead));
             return judged;
         }
 

@@ -36,7 +36,6 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
 
     private readonly ReviewViewModel _model;
     private bool _busyInEmptyBlock;
-    private bool _busyInResultHead;
     private bool _busyIsMain;
 
     public ReviewRunViewModel(ReviewViewModel model)
@@ -152,14 +151,14 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Whether the head of a result before a review shows its run button: in the states that hold it, and while the review started
-    /// from it runs, so that the pressed button stays where it was, busy.
+    /// Whether the head of a result before a review shows its run button: in the states that hold it. The unstaged review has none
+    /// there; its run button is the bar's in every state.
     /// </summary>
     public bool ShowsInHead
     {
         get
         {
-            return _model.Verdict.HasButton || IsBusyInResultHead();
+            return _model.Verdict.HasButton;
         }
     }
 
@@ -190,15 +189,15 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
 
     /// <summary>
     /// A state before a review of the staged changes, and the unstaged review before its first run or after a run that found nothing,
-    /// take the head of a result in the main column; the others take the block in the middle. A review of the unstaged changes started
-    /// from that head keeps it while it runs.
+    /// take the head of a result in the main column; the others take the block in the middle. A review of the unstaged changes runs
+    /// from the bar and shows its "Reviewing" verdict in the head of the rows.
     /// </summary>
     public bool ShowsResultEmpty
     {
         get
         {
             if(IsBusyInEmptyBlock())
-                return IsBusyInResultHead();
+                return false;
 
             return ShowsEmptyBlock && _model.Verdict.ShowsResultHead;
         }
@@ -225,12 +224,11 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
 
     /// <summary>
     /// Keeps where the button stands and how it looks as a review starts, so that it does not move while the review runs. A review of
-    /// the unstaged changes pressed in the head of a result stays in that head.
+    /// the unstaged changes always starts from the bar, so it is never busy in the block.
     /// </summary>
     public void Start()
     {
-        _busyInEmptyBlock = ShowsEmptyBlock && _model.Verdict.HasButton;
-        _busyInResultHead = _busyInEmptyBlock && ShowsResultEmpty && _model.IsUnstagedChosen;
+        _busyInEmptyBlock = ShowsEmptyBlock && _model.Verdict.HasButton && !_model.IsUnstagedChosen;
         _busyIsMain = _busyInEmptyBlock || HasMainLook();
     }
 
@@ -273,11 +271,6 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
         return _model.IsBusy && _busyInEmptyBlock;
     }
 
-    private bool IsBusyInResultHead()
-    {
-        return IsBusyInEmptyBlock() && _busyInResultHead && _model.IsUnstagedChosen;
-    }
-
     /// <summary>
     /// The values of the screen's model these are read from. A change of the choice, of the result or of the folder named comes as
     /// a change of whether the result matches.
@@ -315,8 +308,9 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The states whose head holds the run button, so the bar draws none. After an unstaged run that found nothing the head holds
-    /// "Review staged changes instead", and "Review again" stays in the bar.
+    /// The states whose head holds the run button, so the bar draws none. No state of the unstaged review holds it: its run button
+    /// stays in the bar, before the first run as after any, and after a run that found nothing the head holds "Review staged changes
+    /// instead".
     /// </summary>
     private static bool HoldsRunButton(VerdictKind kind)
     {
@@ -325,7 +319,6 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
             case VerdictKind.NoReview:
             case VerdictKind.StagedReady:
             case VerdictKind.NothingStaged:
-            case VerdictKind.UnstagedReady:
                 return true;
             default:
                 return false;

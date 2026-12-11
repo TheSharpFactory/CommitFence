@@ -18,11 +18,11 @@ internal sealed class ReviewStates
     private ReviewState _folder;
     private ReviewState _unstaged;
 
-    /// <summary>The heading of the unstaged review before its first run.</summary>
-    public static string UnstagedBlankHeading { get; } = "Not reviewed yet";
+    /// <summary>The heading of the unstaged review before its first run: the scope, as the choice names it.</summary>
+    public static string UnstagedBlankHeading { get; } = "Unstaged changes";
 
-    /// <summary>The line under that heading: what the unstaged review looks at, and when to run it.</summary>
-    public static string UnstagedBlankLead { get; } = "CommitFence checks unstaged edits and reviews new files in full. Review them before you git add.";
+    /// <summary>The line under that heading: that they are not reviewed yet, what the unstaged review looks at, and when to run it.</summary>
+    public static string UnstagedBlankLead { get; } = "Not reviewed yet. CommitFence checks unstaged edits and reviews new files in full before you git add.";
 
     /// <summary>The words of that line drawn in the code face.</summary>
     public static string UnstagedBlankCode { get; } = "git add";

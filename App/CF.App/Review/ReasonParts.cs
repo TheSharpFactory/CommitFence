@@ -3,8 +3,8 @@ using System;
 namespace CF.App.Review;
 
 /// <summary>
-/// What one reason a review could not check is made of: what it is about, what failed, the message, whether it starts open, and
-/// how Doctor is opened.
+/// What one reason a review could not check is made of: what it is about, what failed, the message, whether it starts open, how
+/// Doctor is opened, and whether the message is a sentence rather than the tool's own words.
 /// </summary>
 internal sealed class ReasonParts
 {
@@ -17,4 +17,6 @@ internal sealed class ReasonParts
     public bool StartsOpen { get; init; }
 
     public Action OpenDoctor { get; init; }
+
+    public bool IsProse { get; init; }
 }

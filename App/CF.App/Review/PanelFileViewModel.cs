@@ -11,7 +11,11 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed partial class PanelFileViewModel : ObservableObject
 {
+    private static string NotReviewedWords { get; } = "Not reviewed";
+    private static string NotCheckedWords { get; } = "Not checked";
+
     private readonly Action<FileGroupViewModel> _show;
+    private readonly bool _saysNotChecked;
 
     public PanelFileViewModel(PanelFileParts parts)
     {
@@ -22,6 +26,7 @@ internal sealed partial class PanelFileViewModel : ObservableObject
         HasOtherRulesFindings = parts.HasOtherRulesFindings;
         IsNew = parts.IsNew;
         ReservesStatus = parts.ReservesStatus;
+        _saysNotChecked = parts.SaysNotChecked;
         if(parts.Group != null)
             parts.Group.PropertyChanged += OnGroupChanged;
     }
@@ -34,6 +39,17 @@ internal sealed partial class PanelFileViewModel : ObservableObject
     /// Why the file was not reviewed, null for a file that was.
     /// </summary>
     public string NotReviewedReason { get; }
+
+    /// <summary>
+    /// The note of a file that was not reviewed: "Not checked" in the review of the unstaged changes, "Not reviewed" in the others.
+    /// </summary>
+    public string NotReviewedLabel
+    {
+        get
+        {
+            return _saysNotChecked ? NotCheckedWords : NotReviewedWords;
+        }
+    }
 
     /// <summary>
     /// Whether the file has findings that the rule chosen in a folder review leaves out of the list.
@@ -67,7 +83,7 @@ internal sealed partial class PanelFileViewModel : ObservableObject
     private static double ReservedStatusWidth { get; } = 40;
 
     /// <summary>
-    /// How many columns "Not reviewed" or "Other rules" spans: the counts and the status column, ending at the row's right edge, or
+    /// How many columns "Not reviewed", "Not checked" or "Other rules" spans: the counts and the status column, ending at the row's right edge, or
     /// only the counts when the status column holds "new".
     /// </summary>
     public int NoteSpan
@@ -143,7 +159,10 @@ internal sealed partial class PanelFileViewModel : ObservableObject
             if(IsOtherRules)
                 return $"{path}, findings of other rules";
 
-            return IsClean ? $"{path}, no findings" : $"{path}, not reviewed: {NotReviewedReason}";
+            if(IsClean)
+                return $"{path}, no findings";
+
+            return _saysNotChecked ? $"{path}, could not be checked: {NotReviewedReason}" : $"{path}, not reviewed: {NotReviewedReason}";
         }
     }
 

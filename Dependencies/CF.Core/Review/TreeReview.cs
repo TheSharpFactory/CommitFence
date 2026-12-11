@@ -278,7 +278,7 @@ public sealed class TreeReview
     /// </summary>
     private ReviewResult CreateIncompleteResult(TreeReviewRequest request, string reason, DateTimeOffset? ended = null)
     {
-        var coverage = new List<Coverage> { new Coverage("review scope", CoverageStatus.Failed, string.IsNullOrWhiteSpace(reason) ? "no reason was given" : reason) };
+        var coverage = new List<Coverage> { Coverage.ForReviewScope(string.IsNullOrWhiteSpace(reason) ? "no reason was given" : reason) };
         var workingCopy = request.Scope != null && request.Scope.Kind == ScopeKind.Unstaged;
 
         return new ReviewResult

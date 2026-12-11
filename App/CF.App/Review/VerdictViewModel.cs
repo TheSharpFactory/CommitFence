@@ -349,7 +349,7 @@ internal sealed class VerdictViewModel
     {
         get
         {
-            return Kind == VerdictKind.NoReview || Kind == VerdictKind.StagedReady || Kind == VerdictKind.UnstagedReady;
+            return Kind == VerdictKind.NoReview || Kind == VerdictKind.StagedReady;
         }
     }
 

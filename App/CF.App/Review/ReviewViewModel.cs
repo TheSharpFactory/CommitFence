@@ -39,6 +39,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private Dictionary<Finding, RuleInfo> _ruleInfos = new Dictionary<Finding, RuleInfo>();
     private string _resultTarget = string.Empty;
     private string _resultLabel = string.Empty;
+    private ReviewResult _heldResult;
+    private IReadOnlyList<FileGroupViewModel> _heldGroups = new List<FileGroupViewModel>();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCopyAll))]
@@ -113,6 +115,19 @@ internal sealed partial class ReviewViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFolderChosen))]
     public partial ReviewChoiceViewModel SelectedChoice { get; set; }
+
+    /// <summary>
+    /// A rerun of the unstaged changes is under way and the page still shows the result before it: the strip under the busy bar
+    /// says so, and the result's copy buttons and fixes wait for the run to end.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool ShowsPreviousUnstagedResult { get; private set; }
+
+    /// <summary>
+    /// The words of that strip, with the time the shown result was reviewed; empty while no rerun holds a result.
+    /// </summary>
+    [ObservableProperty]
+    public partial string PreviousUnstagedResultText { get; private set; } = string.Empty;
 
     public ReviewViewModel(ReviewParts parts)
     {
@@ -496,15 +511,18 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
         BannerText = null;
         Picker.IsOpen = false;
+        HoldUnstagedResult(kind);
         Verdict = kind == ReviewKind.Unstaged ? ReviewVerdicts.UnstagedRunning() : VerdictViewModel.Running();
         try
         {
             var ran = await _execution.ExecuteAsync(kind, target);
 
+            ReleaseUnstagedResult();
             ShowOutcome(kind, ran, before, target);
         }
         catch(Exception exception)
         {
+            ReleaseUnstagedResult();
             ShowFailure(kind, before, _errors.Record(exception, "The review failed unexpectedly."));
         }
         finally
@@ -639,6 +657,74 @@ internal sealed partial class ReviewViewModel : ObservableObject
         BannerOffersSettingsFile = state.BannerOffersSettingsFile;
         BannerText = state.BannerText;
         OnPropertyChanged(nameof(CanCopyAll));
+        RefreshRerunPause();
+    }
+
+    /// <summary>
+    /// A rerun of the unstaged changes while their result is on the page keeps that result in view, but pauses what would hand it over
+    /// or change the files it read: Copy all, each finding's copy button and each fix. The time of the strip is the time that result
+    /// was reviewed. A first run, or a run of another kind, holds nothing.
+    /// </summary>
+    private void HoldUnstagedResult(ReviewKind kind)
+    {
+        if(kind != ReviewKind.Unstaged || !HasResult || _result == null)
+            return;
+
+        _heldResult = _result;
+        _heldGroups = FileGroups;
+        PreviousUnstagedResultText = HeldResultText(_rows.ReviewTimeOf(ReviewKind.Unstaged));
+        PauseFindings(_heldGroups, true);
+        RefreshRerunPause();
+    }
+
+    /// <summary>
+    /// Ends the hold when the rerun comes back, before its outcome is shown: the held findings and Copy all answer by their usual rules
+    /// again, whether the outcome replaces them or the run failed and they stay. Nothing happens when nothing is held.
+    /// </summary>
+    private void ReleaseUnstagedResult()
+    {
+        if(_heldResult == null)
+            return;
+
+        PauseFindings(_heldGroups, false);
+        _heldResult = null;
+        _heldGroups = new List<FileGroupViewModel>();
+        RefreshRerunPause();
+        PreviousUnstagedResultText = string.Empty;
+    }
+
+    /// <summary>
+    /// Copy all and the strip follow the result on the page: paused while it is the held one, as usual for any other, so that moving
+    /// the choice during the rerun leaves the other kinds' results as they were.
+    /// </summary>
+    private void RefreshRerunPause()
+    {
+        var paused = _heldResult != null && ReferenceEquals(_result, _heldResult);
+
+        CopyAll.IsAvailable = !paused;
+        ShowsPreviousUnstagedResult = paused;
+    }
+
+    private static void PauseFindings(IReadOnlyList<FileGroupViewModel> groups, bool paused)
+    {
+        foreach(var group in groups)
+        {
+            foreach(var finding in group.Findings)
+            {
+                finding.IsPausedForRerun = paused;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The strip's words. Without a known time they name no time rather than make one up.
+    /// </summary>
+    private static string HeldResultText(string reviewedAt)
+    {
+        if(string.IsNullOrEmpty(reviewedAt))
+            return "Showing the earlier review until this one finishes. Copying and fixes are paused.";
+
+        return $"Showing the review from {reviewedAt} until this one finishes. Copying and fixes are paused.";
     }
 
     /// <summary>

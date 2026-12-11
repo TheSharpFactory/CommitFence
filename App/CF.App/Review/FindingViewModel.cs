@@ -65,6 +65,14 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
     public partial bool IsFixed { get; private set; }
 
+    /// <summary>
+    /// A rerun of the unstaged changes is under way while this finding's result stays on the page: its copy button and its fix wait
+    /// for the run to end.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
+    public partial bool IsPausedForRerun { get; set; }
+
     public bool HasFix
     {
         get { return Preview != null && !IsExcerptStale && !IsFixed; }
@@ -540,9 +548,14 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         }
     }
 
+    partial void OnIsPausedForRerunChanged(bool value)
+    {
+        Copy.IsAvailable = !value;
+    }
+
     private bool CanApplyFix()
     {
-        return OffersFix;
+        return OffersFix && !IsPausedForRerun;
     }
 
     [RelayCommand(CanExecute = nameof(CanApplyFix))]
@@ -550,7 +563,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     {
         var preview = Preview;
 
-        if(preview == null || _fixes == null || !OffersFix)
+        if(preview == null || _fixes == null || !CanApplyFix())
             return;
 
         var applied = await _fixes.ApplyAsync(preview);

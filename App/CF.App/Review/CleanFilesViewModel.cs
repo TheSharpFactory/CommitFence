@@ -36,6 +36,8 @@ internal sealed partial class CleanFilesViewModel : ObservableObject
                 return "the staged changes";
             case ReviewKind.Folder:
                 return "the folder";
+            case ReviewKind.Unstaged:
+                return "the unstaged changes";
             case ReviewKind.Push:
                 return push;
             default:

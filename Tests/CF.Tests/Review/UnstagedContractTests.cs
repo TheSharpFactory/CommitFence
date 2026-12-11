@@ -64,6 +64,20 @@ public sealed class UnstagedContractTests
         return null;
     }
 
+    private static InvalidOperationException RecordingRefusal(ReviewRun run)
+    {
+        try
+        {
+            run.RecordAddedFiles(Discovery(IndexIdentity, "patch-b"));
+        }
+        catch(InvalidOperationException refused)
+        {
+            return refused;
+        }
+
+        return null;
+    }
+
     private static ChangeSet StagedChange()
     {
         var request = new ChangeSetRequest
@@ -277,5 +291,90 @@ public sealed class UnstagedContractTests
         Assert.Equal(new string[] { "src/B.cs" }, before.PathsThatDifferFrom(otherPatch));
         Assert.Equal(new string[] { "src/B.cs" }, before.PathsThatDifferFrom(fewerFiles));
         Assert.False(before.IsConsistentWith(UnstagedChangeList.Failed("git stopped")));
+    }
+
+    /// <summary>
+    /// Of a discovery with tracked, added and deleted files, the result names only the additions as added, by exact path, and
+    /// infers nothing from a file the coverage names.
+    /// </summary>
+    [Fact]
+    public void ResultNamesOnlyTheDiscoveredAdditions()
+    {
+        var files = new ChangedFile[] { Modified("src/B.cs", LineRange.ForLines(6, 6)), Added("src/New.cs"), Deleted("old/Gone.cs") };
+        var discovery = UnstagedChangeList.Found(IndexIdentity, files, Fingerprints("src/B.cs", "patch-b"), Array.Empty<string>());
+        var run = new ReviewRun { Scope = ScopeKind.Unstaged };
+
+        run.AddCoverage(new Coverage("src/B.cs", CoverageStatus.Reviewed, null, CoverageKind.File));
+        run.AddCoverage(new Coverage("src/Other.cs", CoverageStatus.Reviewed, null, CoverageKind.File));
+
+        run.RecordAddedFiles(discovery);
+
+        var result = run.ToResult(TimeSpan.Zero);
+
+        Assert.True(result.IsAddedFile("src/New.cs"));
+        Assert.False(result.IsAddedFile("src/new.cs"));
+        Assert.False(result.IsAddedFile("src/B.cs"));
+        Assert.False(result.IsAddedFile("old/Gone.cs"));
+        Assert.False(result.IsAddedFile("src/Other.cs"));
+        Assert.False(result.IsAddedFile(null));
+    }
+
+    /// <summary>An unstaged review with nothing discovered, or a failed discovery, names no file as added.</summary>
+    [Fact]
+    public void EmptyOrFailedDiscoveryNamesNoAddition()
+    {
+        var empty = new ReviewRun { Scope = ScopeKind.Unstaged };
+        var failed = new ReviewRun { Scope = ScopeKind.Unstaged };
+
+        empty.RecordAddedFiles(UnstagedChangeList.Found(IndexIdentity, Array.Empty<ChangedFile>(), Fingerprints(), Array.Empty<string>()));
+        failed.RecordAddedFiles(UnstagedChangeList.Failed("git could not list the untracked files"));
+
+        var emptyResult = empty.ToResult(TimeSpan.Zero);
+        var failedResult = failed.ToResult(TimeSpan.Zero);
+
+        Assert.False(emptyResult.IsAddedFile("src/New.cs"));
+        Assert.Equal("No unstaged change to review.", emptyResult.Summary);
+        Assert.False(failedResult.IsAddedFile("src/New.cs"));
+    }
+
+    /// <summary>
+    /// The earlier scopes, a run given none and a result made without a run name no file as added, and only an unstaged run
+    /// may record additions.
+    /// </summary>
+    [Fact]
+    public void EarlierScopesNameNoAddition()
+    {
+        var made = new ReviewResult { Outcome = ReviewOutcome.Clean, Findings = new List<Finding>(), Coverage = new List<Coverage>(), Skipped = new List<string>() };
+        var staged = new ReviewRun { Scope = ScopeKind.Staged };
+        var unnamed = new ReviewRun();
+
+        var stagedResult = staged.ToResult(TimeSpan.Zero, new ReviewedRepository { OnlyChange = StagedChange() });
+        var unnamedResult = unnamed.ToResult(TimeSpan.Zero);
+
+        Assert.False(made.IsAddedFile("src/New.cs"));
+        Assert.False(stagedResult.IsAddedFile("src/New.cs"));
+        Assert.False(unnamedResult.IsAddedFile("src/New.cs"));
+        Assert.NotNull(RecordingRefusal(staged));
+        Assert.NotNull(RecordingRefusal(unnamed));
+    }
+
+    /// <summary>A result keeps the additions it was made with, whatever the run records afterwards.</summary>
+    [Fact]
+    public void ResultKeepsItsAdditionsAfterTheRunRecordsMore()
+    {
+        var run = new ReviewRun { Scope = ScopeKind.Unstaged };
+
+        run.RecordAddedFiles(Discovery(IndexIdentity, "patch-b"));
+
+        var first = run.ToResult(TimeSpan.Zero);
+
+        run.RecordAddedFiles(UnstagedChangeList.Found(IndexIdentity, new ChangedFile[] { Added("src/Later.cs") }, Fingerprints(), Array.Empty<string>()));
+
+        var second = run.ToResult(TimeSpan.Zero);
+
+        Assert.True(first.IsAddedFile("src/New.cs"));
+        Assert.False(first.IsAddedFile("src/Later.cs"));
+        Assert.True(second.IsAddedFile("src/New.cs"));
+        Assert.True(second.IsAddedFile("src/Later.cs"));
     }
 }

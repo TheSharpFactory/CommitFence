@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using CF.Core.Changes;
 using CF.Core.Collections;
@@ -35,6 +36,26 @@ public sealed class ReviewResult
     public bool ReviewedWorkingCopy
     {
         get { return Scope.HasValue && Scope.Value == ScopeKind.Unstaged; }
+    }
+
+    /// <summary>
+    /// The paths a review of unstaged changes recorded as added, relative to the top of the repository, compared ordinally;
+    /// empty for every other review and for a result made without a run. Fixed when the result is made.
+    /// </summary>
+    internal FrozenSet<string> AddedPaths { get; init; } = FrozenSet<string>.Empty;
+
+    /// <summary>
+    /// Whether the review's confirmed discovery found this file added: a file git does not track, or an intent-to-add entry.
+    /// Always false for a review that was not of unstaged changes.
+    /// </summary>
+    /// <param name="path">A file's path relative to the top of the repository, with forward slashes, compared ordinally.</param>
+    /// <returns>True when the path was recorded as added; false otherwise, and for no path.</returns>
+    public bool IsAddedFile(string path)
+    {
+        if(path == null)
+            return false;
+
+        return AddedPaths.Contains(path);
     }
 
     /// <summary>

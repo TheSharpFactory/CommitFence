@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using CF.Core.Changes;
 using CF.Core.Code;
@@ -27,6 +28,7 @@ internal sealed class ReviewRun
     private readonly List<string> _sharedNotes = new List<string>();
     private readonly List<string> _skipped = new List<string>();
     private readonly Dictionary<string, ProjectContexts> _projects = new Dictionary<string, ProjectContexts>(StringComparer.Ordinal);
+    private readonly HashSet<string> _addedPaths = new HashSet<string>(StringComparer.Ordinal);
     private int _judgedAsGitHolds;
 
     public ReviewRun(bool quick = false, bool reviewsFolder = false)
@@ -305,6 +307,25 @@ internal sealed class ReviewRun
         AddFindings(_exemptions.Remember(language, file, changedLines));
     }
 
+    /// <summary>
+    /// Records the files a confirmed discovery of unstaged changes found added, so that the result can say which of its files
+    /// are new. Only the discovery's <see cref="ChangeStatus.Added" /> entries count; nothing is inferred from coverage or
+    /// from a missing revision. A failed discovery holds no file and records nothing.
+    /// </summary>
+    /// <param name="confirmed">The discovery the review confirmed after it captured the working text.</param>
+    /// <exception cref="InvalidOperationException">The run does not review unstaged changes.</exception>
+    public void RecordAddedFiles(UnstagedChangeList confirmed)
+    {
+        if(!Scope.HasValue || Scope.Value != ScopeKind.Unstaged)
+            throw new InvalidOperationException("Only a review of unstaged changes records added files.");
+
+        foreach(var file in confirmed.Files)
+        {
+            if(file.Status == ChangeStatus.Added)
+                _addedPaths.Add(file.Path);
+        }
+    }
+
     public void AddNote(string note)
     {
         if(!_notes.Contains(note))
@@ -421,7 +442,8 @@ internal sealed class ReviewRun
             BaseTreeReviewed = onlyChange == null || onlyChange.BeforeTree == null ? string.Empty : onlyChange.BeforeTree,
             CommitReviewed = onlyChange == null || onlyChange.Commit == null ? string.Empty : onlyChange.Commit,
             RemoteAddress = remoteAddress,
-            FindingTrees = CollectFindingTrees()
+            FindingTrees = CollectFindingTrees(),
+            AddedPaths = _addedPaths.ToFrozenSet(StringComparer.Ordinal)
         };
     }
 

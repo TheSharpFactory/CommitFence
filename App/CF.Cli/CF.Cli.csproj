@@ -12,6 +12,17 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
+  <!-- the lightweight Linux command line (-p:CommitFenceLightweight=true) uses the .NET runtime installed on the machine:
+       its runtimeconfig names the runtime it was built for, so its updates take the lightweight download, never the
+       standalone one. Every other build has no such value, also after a lightweight build in the same folder. -->
+  <ItemGroup Condition="'$(CommitFenceLightweight)' == 'true'">
+    <RuntimeHostConfigurationOption Include="CommitFence.LightweightRuntime" Value="$(RuntimeIdentifier)" />
+  </ItemGroup>
+
+  <Target Name="CheckLightweightBuild" BeforeTargets="BeforeBuild" Condition="'$(CommitFenceLightweight)' == 'true' And ('$(RuntimeIdentifier)' != 'linux-x64' Or '$(SelfContained)' == 'true')">
+    <Error Text="The lightweight command line is built for linux-x64 and not self-contained: -r linux-x64 --no-self-contained -p:CommitFenceLightweight=true." />
+  </Target>
+
   <ItemGroup>
     <InternalsVisibleTo Include="CF.Tests" />
     <InternalsVisibleTo Include="CF.App.Tests" />

@@ -37,6 +37,8 @@
   <StreamGeometry x:Key="i-bin">M2.5 4.5h11M6.2 4.5V2.8h3.6v1.7M4 4.5l.7 9h6.6l.7-9</StreamGeometry>
   <StreamGeometry x:Key="i-open">M9.5 2.5h4v4M13.5 2.5L8 8M11.5 9.5v4h-9v-9h4</StreamGeometry>
   <StreamGeometry x:Key="i-staged">M8.5 14.2H4V1.8h5l3 3V8.5M9 1.8v3h3M12 10.2v4.6M9.7 12.5h4.6</StreamGeometry>
+  <!-- The unstaged changes: the file of i-staged with a short pen stroke in place of the plus (edited on disk, not added yet). -->
+  <StreamGeometry x:Key="i-unstaged">M8.5 14.2H4V1.8h5l3 3V8.5M9 1.8v3h3M9.6 14.6l.4-1.6 3.4-3.4 1.2 1.2-3.4 3.4z</StreamGeometry>
   <StreamGeometry x:Key="i-info">M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 7.4v3.4M8 5.2v.1</StreamGeometry>
   <StreamGeometry x:Key="i-paste">M5.5 3H3.5v10.5h9V3h-2M5.5 2h5v2.5h-5z</StreamGeometry>
   <StreamGeometry x:Key="i-type">M5 2.5h1.5a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H5M11 2.5H9.5A1.5 1.5 0 0 0 8 4M11 13.5H9.5A1.5 1.5 0 0 1 8 12M6.5 8h3</StreamGeometry>

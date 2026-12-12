@@ -6,13 +6,16 @@ namespace CF.Cli.Commands;
 
 /// <summary>
 /// Reads the arguments of the review command once, into what was given, and only then, when the form is known, says
-/// what the plain arguments mean: the files of --files, the one target of --all, and nothing in any other form.
+/// what the plain arguments mean: the files of --files, the one target of --all, and nothing in any other form. --unstaged
+/// reviews what the working folder changed and git add has not staged, so it stands alone beside --settings, --format and
+/// --output.
 /// </summary>
 internal sealed class ReviewArgumentsReader
 {
     private static string SettingsOption { get; } = "--settings";
     private static string FilesOption { get; } = "--files";
     private static string StagedOption { get; } = "--staged";
+    private static string UnstagedOption { get; } = "--unstaged";
     private static string QuickOption { get; } = "--quick";
     private static string HookOption { get; } = "--hook";
     private static string PushOption { get; } = "--push";
@@ -28,7 +31,7 @@ internal sealed class ReviewArgumentsReader
     private static string DefaultHead { get; } = "HEAD";
     private static int HookValueCount { get; } = 3;
 
-    private static readonly string[] _forms = new string[] { FilesOption, StagedOption, HookOption, PushOption, BaseOption, AllOption };
+    private static readonly string[] _forms = new string[] { FilesOption, StagedOption, UnstagedOption, HookOption, PushOption, BaseOption, AllOption };
 
     private static readonly string[] _optionsWithValue = new string[] { SettingsOption, BaseOption, HeadOption, FormatOption, OutputOption };
 
@@ -123,6 +126,11 @@ internal sealed class ReviewArgumentsReader
         if(given.Values.TryGetValue(FormatOption, out var format) && format != TextFormat && format != PromptFormat && format != SarifFormat)
             return ReviewArgumentsResult.Wrong($"--format knows three words: {TextFormat}, the default, {PromptFormat} and {SarifFormat}; '{format}' is not one of them.");
 
+        var besideUnstaged = FindWhatStandsBesideUnstaged(given);
+
+        if(besideUnstaged != null)
+            return ReviewArgumentsResult.Wrong(besideUnstaged);
+
         var besideAll = FindWhatStandsBesideAll(given);
 
         if(besideAll != null)
@@ -131,7 +139,7 @@ internal sealed class ReviewArgumentsReader
         var forms = FindForms(given);
 
         if(forms.Count != 1)
-            return ReviewArgumentsResult.Wrong("review needs exactly one of --files, --staged, --hook, --push, --base or --all.");
+            return ReviewArgumentsResult.Wrong("review needs exactly one of --files, --staged, --unstaged, --hook, --push, --base or --all.");
 
         if(given.Options.Contains(HeadOption) && !given.Options.Contains(BaseOption))
             return ReviewArgumentsResult.Wrong("--head needs --base.");
@@ -194,6 +202,9 @@ internal sealed class ReviewArgumentsReader
         if(form == PushOption)
             return ReviewArguments.ForPush(settingsPath, given.Values.GetValueOrDefault(HeadOption, string.Empty));
 
+        if(form == UnstagedOption)
+            return ReviewArguments.ForUnstaged(settingsPath);
+
         if(form == HookOption)
             return given.PreCommit ? ReviewArguments.ForStaged(settingsPath) : ReviewArguments.ForHook(given.RemoteName, given.RemoteUrl, settingsPath);
 
@@ -216,6 +227,27 @@ internal sealed class ReviewArgumentsReader
     private static ReviewArgumentsResult RefusePlainArguments(GivenArguments given)
     {
         return given.Plain.Count == 0 ? null : ReviewArgumentsResult.Wrong($"'{given.Plain[0]}' is not understood here.");
+    }
+
+    /// <summary>
+    /// What --unstaged cannot be combined with: another scope, a revision, a hook's arguments or --quick, and no file or folder
+    /// either, since it reviews every changed file git shows in the working folder.
+    /// </summary>
+    private static string FindWhatStandsBesideUnstaged(GivenArguments given)
+    {
+        if(!given.Options.Contains(UnstagedOption))
+            return null;
+
+        foreach(var other in new string[] { FilesOption, StagedOption, HookOption, PushOption, BaseOption, AllOption, HeadOption, QuickOption })
+        {
+            if(given.Options.Contains(other))
+                return $"--unstaged stands alone: it cannot be combined with {other}.";
+        }
+
+        if(given.Plain.Count != 0)
+            return $"--unstaged takes no file or folder: it reviews every change git add has not staged, and '{given.Plain[0]}' is not understood here.";
+
+        return null;
     }
 
     /// <summary>

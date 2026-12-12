@@ -32,8 +32,9 @@ touches is judged, so an old breach in code you did not change never stops you. 
 1. **Download** the [latest release](https://github.com/TheSharpFactory/CommitFence/releases/latest) for your
    system: `CommitFence-win-x64.zip` (or `win-arm64`), `CommitFence-osx-arm64.zip` (or `osx-x64`) or
    `CommitFence-linux-x64.tar.gz` holds the app with the command line beside it; the `commitfence-cli-*` downloads hold
-   the command line alone. Unzip it into a folder you can write to. It is self-contained, so it needs no .NET runtime
-   of its own; a review reads the reference assemblies of the .NET SDK, so the .NET SDK must be installed on the machine.
+   the command line alone. Extract the download into its own writable folder. The app and standalone CLI include
+   the .NET runtime. On Linux x64, the smaller [lightweight CLI](#lightweight-command-line) uses the .NET 11
+   runtime already on your machine. Both editions need Git and the .NET SDK's reference assemblies to review C# changes.
 2. **Install the command line** for your user: run `commitfence install`. It records where the program is and puts its
    folder on your `PATH`.
 3. **Set a repository up:** in the repository, run `commitfence init`. It writes a `commitfence.json` with no rules and
@@ -58,9 +59,9 @@ runs the rule on the code you type or paste and marks each place that breaks it,
 ![The Rules screen: four team rules and four rules of .editorconfig in a list, and the page of the rule "No braces around a single-line if" with its sentence, its effect and the box to try it](docs/images/rules-screen.png)
 
 **Review.** What the push would send: the verdict, every finding under its file with the code around it, and the files
-of the push, or of the staged changes before a commit: every file the review covered, the ones without findings in a list
-you can filter. "Open at line" opens a finding's file at its line, and says so
-when the code on disk has moved.
+of the push, of the staged changes before a commit, or of the unstaged changes before `git add`: every file the review
+covered, the ones without findings in a list you can filter. "Open at line" opens a finding's file at its line, and says
+so when the code on disk has moved.
 
 ![The Review screen after a refused push: one finding blocks it and three only warn, with the code of the blocking finding and the files reviewed](docs/images/review-screen.png)
 
@@ -97,6 +98,7 @@ be reviewed, each with how to fix it.
 | `commitfence fix <rule> <file> [--apply]` | Prints the patch that fixes every place of a rule in a file, as the file is now; with `--apply` it changes that one file in place and nothing else |
 | `commitfence review --push` | Reviews what a push of the current branch would send |
 | `commitfence review --staged [--quick]` | Reviews what is staged: the rules about what the code means are judged from each changed file alone. |
+| `commitfence review --unstaged` | Reviews what the working folder changed and `git add` has not staged yet, new files included ([before git add](#before-git-add)) |
 | `commitfence review --base <revision> [--head <revision>]` | Reviews a range of commits |
 | `commitfence review --files <path>... [--quick]` | Reviews the named files: each file is judged whole for what its code means. |
 | `commitfence review --all [<folder or project file>]` | Reviews the whole of a folder as it is in the working folder: the files git lists are judged for what their code means. |
@@ -117,6 +119,8 @@ On a build server, four steps in order. The example is a GitHub Actions job for 
 2. **Install CommitFence** with the script of this repository. It downloads the release, checks its signed list of
    checksums and the download against it, unpacks the program and puts the folder on the
    job's path. Give it a version (`--version <version>`, or `-Version <version>` on Windows) to stay on one release.
+   On a Linux x64 runner that sets up .NET 11, as below, `--lightweight` installs the smaller
+   [lightweight command line](#lightweight-command-line); without it the script installs the standalone one.
 3. **Review**, and write the SARIF log.
 4. **Upload the log**, even when the review blocks, so the findings show on the pull request's lines; the job still
    fails from the review's exit code.
@@ -164,6 +168,69 @@ The public key that checks a release is written inside the script. A team that w
 the release copies the script into its own repository and runs it from there.
 
 Upload the report from the same revision the review read: the one that was checked out, which the report names.
+
+### Lightweight command line
+
+Linux x64 has two command lines with the same commands and results. The standalone one,
+`commitfence-cli-linux-x64.tar.gz`, carries its own .NET runtime and is the default everywhere. The lightweight one,
+`commitfence-cli-linux-x64-lightweight.tar.gz`, is several times smaller and starts on the machine's own runtime.
+
+| | Standalone (default) | Lightweight (Linux x64 only) |
+|---|---|---|
+| To start | Runtime included | The .NET 11 runtime (included in the .NET 11 SDK) |
+| To review C# code | The .NET SDK (its reference assemblies) and Git | The same |
+| Install script | `sh install-commitfence.sh` | `sh install-commitfence.sh --lightweight` |
+| `commitfence update` takes | The standalone download | The lightweight download |
+
+Choose lightweight if you already have the .NET 11 SDK. If you installed .NET in a custom location, point
+`DOTNET_ROOT` at the installation folder. Both Linux x64 packages target glibc. Keep the lightweight CLI in a
+separate folder from the desktop app, since a folder containing both programs updates as a desktop installation.
+
+With `--lightweight` the script unpacks the new program inside the target folder and starts it once before it replaces
+anything. When the release has no lightweight download, the script is not on Linux x64, or the program cannot start
+(no .NET 11 runtime, an older runtime only, a folder that does not allow running programs), it stops, says why and
+installs nothing; an earlier install in that folder is left as it was, and it never installs the standalone one
+instead. `--source-dir`, `--version` and the checks of the signature and the checksum work the same with both.
+
+## Before git add
+
+Run `commitfence review --unstaged` after editing and before staging. In the desktop app, open **Review**, select
+**Unstaged changes**, then press **Review now**. Both use the same review service. The 1.0.0.18 release predates this
+option. Run `commitfence --help` to see whether your copy has it, or [build from source](#building).
+
+The review compares tracked files on disk with the active Git index. If you staged a change to method B and then
+edited method C in the same file, a method-level rule can report C here. Use `review --staged` to check B.
+New, non-ignored files and `git add -N` files are reviewed in full, including before the first commit.
+
+For an existing file, a finding about a code element is reported when a changed line touches that element or a span
+it depends on. File-wide findings and findings without a known span can report older code in a changed file.
+Files with only staged edits, deleted files, and timestamp-only or mode-only changes supply no source to review.
+Git also omits ignored untracked files and can hide edits to paths marked `assume-unchanged` or `skip-worktree`.
+The review skips embedded repositories and submodules.
+
+**For agents.** Exit `0` means the review passed, including warnings or no changes. Exit `1` means a rule blocked.
+Exit `2` means the review could not finish and found no blocker. Exit `3` indicates a command or settings error.
+A blocker takes precedence if another file could not be checked. Inspect coverage in the report for both.
+Resolve a merge conflict or rerun a review that detected a change during reading. When a Git clean or process filter
+makes the line numbers of a modified source unreliable, stage the intended change and use `--staged`, or use
+`--all` for a whole-folder review.
+
+Use `--settings`, `--format text|prompt|sarif`, or `--output` with this scope. The review leaves working source
+and the Git index alone. Save a report outside the repository if you want to keep it out of the next review.
+
+**Example.** Suppose your settings enable the fixable rule `TEAM010` and the review reports it in `src/Orders.cs`.
+The first fix command previews every matching fix in the working file, including matches outside your edit.
+Inspect that patch before running the line with `--apply`. Applying it changes the working file and leaves the
+index alone. The `git add` below stages the entire named file. Use `git add -p` to select individual edits.
+
+```sh
+commitfence review --unstaged
+commitfence fix TEAM010 src/Orders.cs
+commitfence fix TEAM010 src/Orders.cs --apply
+commitfence review --unstaged
+git add -- src/Orders.cs
+commitfence review --staged
+```
 
 ## What a rule is
 
@@ -308,7 +375,9 @@ The repository's `commitfence.json` extends it, switches a rule off if needed, a
 - **It updates itself.** The app says when a new release is out, shows its notes and installs it on "Update now".
   The command line says so in one line, at most once a day and only at a terminal; `commitfence update` installs it.
   A hook run and a build server never check and never use the network. An update is installed only when the
-  release's signed list of checksums matches the download.
+  release's signed list of checksums matches the download. An update keeps what you installed: the app with its
+  command line takes the app download, the standalone command line the standalone one, and the lightweight command
+  line the lightweight one. A release without a lightweight download is not installed over a lightweight copy.
 - **C# only.** Other languages are not reviewed.
 - A review reads the files where they lie and judges them against the rules; when it cannot finish, it says so and
   the push is not allowed, and it never passes a review it could not finish.
@@ -350,13 +419,16 @@ Requires the .NET 11 SDK. The tests are xUnit; a few of them run real git, so th
 
 Each release on GitHub has its notes and the downloads for Windows (x64, ARM64), Linux (x64) and macOS (x64, Apple
 silicon): the app and the command line, self-contained, with `LICENSE`, `THIRD-PARTY-NOTICES.md` and a `licenses`
-folder, and a signed `SHA256SUMS.txt`. The programs are not signed with Windows' or Apple's own programmes yet, so
-Windows warns the first time, and macOS blocks the app the first time: open it once, then go to System Settings >
-Privacy & Security and choose **Open Anyway**. On macOS 14 or earlier, right-click the app and choose **Open** instead.
+folder, and a signed `SHA256SUMS.txt`. Linux x64 also has the lightweight command line,
+`commitfence-cli-linux-x64-lightweight.tar.gz`, which uses the installed .NET 11 runtime. The programs are not signed
+with Windows' or Apple's own programmes yet, so Windows warns the first time, and macOS blocks the app the first time:
+open it once, then go to System Settings > Privacy & Security and choose **Open Anyway**. On macOS 14 or earlier,
+right-click the app and choose **Open** instead.
 
 To publish one: add the version's section to `CHANGELOG.md` (the heading `## <VERSION> — <date>`), commit, and push
 the tag `v<VERSION>`. `.github/workflows/release.yml` checks that the tag matches `VERSION`, builds everything, signs
-the checksums and publishes the release with that section as its text.
+the checksums, installs both Linux command lines from the signed files with `scripts/install-commitfence.sh`, and
+publishes the release with that section as its text.
 
 ## License
 

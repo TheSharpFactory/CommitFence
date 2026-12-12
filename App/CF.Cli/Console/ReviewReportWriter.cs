@@ -46,7 +46,7 @@ internal sealed class ReviewReportWriter
     {
         if(_arguments.AsSarif)
         {
-            new SarifReporter(writer, _version, SarifPaths.Of(result, _repositoryFolder, _environment), NamesRevision()).Write(result);
+            new SarifReporter(writer, _version, SarifPaths.Of(result, _repositoryFolder, _environment), NamesRevision(result)).Write(result);
         }
         else if(_arguments.AsPrompt)
         {
@@ -58,9 +58,13 @@ internal sealed class ReviewReportWriter
         }
     }
 
-    // the head commit of a push or a range is the revision that an upload of the report must be associated with
-    private bool NamesRevision()
+    // the head commit of a push or a range is the revision that an upload of the report must be associated with; the working
+    // folder on disk is no revision, whatever the command line asked for
+    private bool NamesRevision(ReviewResult result)
     {
+        if(result.ReviewedWorkingCopy)
+            return false;
+
         var mode = _arguments.Mode;
 
         return mode == ReviewMode.Hook || mode == ReviewMode.Push || mode == ReviewMode.Range;

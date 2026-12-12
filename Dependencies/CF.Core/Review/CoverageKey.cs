@@ -2,15 +2,16 @@ using CF.Core.Findings;
 
 namespace CF.Core.Review;
 
-/// <summary>Identifies duplicate review coverage entries.</summary>
+/// <summary>Identifies duplicate review coverage entries. The failure of the review's scope and a file of the same name are two.</summary>
 internal readonly record struct CoverageKey
 {
-    public CoverageKey(string what, CoverageStatus status, string reason, CoverageKind kind)
+    public CoverageKey(Coverage entry)
     {
-        What = what;
-        Status = status;
-        Reason = reason;
-        Kind = kind;
+        What = entry.What;
+        Status = entry.Status;
+        Reason = entry.Reason;
+        Kind = entry.Kind;
+        IsReviewScope = entry.IsReviewScope;
     }
 
     public string What { get; }
@@ -20,4 +21,6 @@ internal readonly record struct CoverageKey
     public string Reason { get; }
 
     public CoverageKind Kind { get; }
+
+    public bool IsReviewScope { get; }
 }

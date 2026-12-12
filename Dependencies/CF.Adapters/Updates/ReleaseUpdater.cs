@@ -21,6 +21,7 @@ public sealed class ReleaseUpdater : IUpdater
     private readonly Uri _feed;
     private readonly InstallLocation _location;
     private readonly string _trustedKey;
+    private readonly string _lightweightRuntime;
 
     /// <summary>
     /// Creates the updater of the running program, which is in the version the text names. The feed is GitHub's, or the
@@ -34,7 +35,8 @@ public sealed class ReleaseUpdater : IUpdater
             Feed = UpdateChecker.GetFeedUri(),
             CurrentVersion = ParseVersion(productVersion),
             Location = InstallLocation.Find(Environment.ProcessPath, InstallLocation.CurrentPlatform),
-            TrustedKey = UpdateSignature.ReleaseKey
+            TrustedKey = UpdateSignature.ReleaseKey,
+            LightweightRuntime = LightweightEdition.FindRuntime()
         })
     {
     }
@@ -46,6 +48,7 @@ public sealed class ReleaseUpdater : IUpdater
         CurrentVersion = parts.CurrentVersion;
         _location = parts.Location;
         _trustedKey = parts.TrustedKey;
+        _lightweightRuntime = parts.LightweightRuntime;
     }
 
     /// <inheritdoc />
@@ -54,9 +57,7 @@ public sealed class ReleaseUpdater : IUpdater
     /// <inheritdoc />
     public Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken)
     {
-        var packageName = UpdateChecker.GetPackageName(RuntimeInformation.RuntimeIdentifier, _location.Kind);
-
-        return new UpdateChecker(_http, _feed, CurrentVersion, packageName).CheckAsync(cancellationToken);
+        return new UpdateChecker(_http, _feed, CurrentVersion, GetPackageName()).CheckAsync(cancellationToken);
     }
 
     /// <inheritdoc />
@@ -65,7 +66,14 @@ public sealed class ReleaseUpdater : IUpdater
         if(_location.Problem != null)
             return _location.Problem;
 
-        return release.CanInstall ? null : $"Version {release.Version} has no download the program can install by itself on this system.";
+        if(release.CanInstall)
+            return null;
+
+        // the lightweight copy is never replaced by the standalone download, which is several times larger
+        if(IsLightweight && release.PackageUri == null && release.PackageName != null)
+            return $"Version {release.Version} has no {release.PackageName}, the lightweight download this copy is updated from.";
+
+        return $"Version {release.Version} has no download the program can install by itself on this system.";
     }
 
     /// <inheritdoc />
@@ -97,6 +105,28 @@ public sealed class ReleaseUpdater : IUpdater
     public ProcessStartInfo CreateStartInfo(string argument)
     {
         return _location.CreateStartInfo(argument);
+    }
+
+    /// <summary>
+    /// The command line on its own that was built as the lightweight one. A lightweight copy put beside the app is
+    /// updated with the app's download, like the folder it is in.
+    /// </summary>
+    private bool IsLightweight
+    {
+        get { return _lightweightRuntime != null && _location.Kind == PackageKind.CommandLine; }
+    }
+
+    /// <summary>
+    /// The download for this folder: the lightweight one for the runtime the lightweight command line was built for
+    /// (the runtime installed on the machine may name its system differently, as "ubuntu.24.04-x64"), otherwise the
+    /// one for the system the program runs on.
+    /// </summary>
+    private string GetPackageName()
+    {
+        if(IsLightweight)
+            return UpdateChecker.GetPackageName(_lightweightRuntime, PackageKind.LightweightCommandLine);
+
+        return UpdateChecker.GetPackageName(RuntimeInformation.RuntimeIdentifier, _location.Kind);
     }
 
     private static Version ParseVersion(string text)

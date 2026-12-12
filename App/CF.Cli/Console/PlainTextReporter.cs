@@ -8,13 +8,18 @@ namespace CF.Cli.Console;
 /// <summary>
 /// Writes a review result as plain text, without colour: one line for each finding, one for each file that could not be
 /// reviewed, one for each rule that was not run, optionally a line that counts the findings
-/// by rule, and a summary line.
+/// by rule, and a summary line. A review of the unstaged changes starts with a line that says so.
 /// </summary>
 /// <remarks>
 /// A finding reads file(line,column): severity RULEID: message, so editors can jump to it.
 /// </remarks>
 internal sealed class PlainTextReporter
 {
+    /// <summary>
+    /// The first line of a review of the unstaged changes: the source under review is the working copy.
+    /// </summary>
+    public static string UnstagedScopeLine { get; } = "Reviewing unstaged changes in the working folder.";
+
     private readonly TextWriter _output;
     private readonly bool _countByRule;
 
@@ -26,6 +31,9 @@ internal sealed class PlainTextReporter
 
     public void Write(ReviewResult result)
     {
+        if(result.ReviewedWorkingCopy)
+            _output.WriteLine(UnstagedScopeLine);
+
         foreach(var note in result.SharedRuleNotes)
         {
             _output.WriteLine(note);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Fixes;
@@ -25,6 +26,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     private readonly Action<string> _openRule;
     private readonly Func<Task<FixAnswer>> _prepare;
     private readonly ReviewFixQueue _fixes;
+    private readonly ScopeKind? _scope;
     private bool _copyNotReviewed;
 
     public event Action<FindingViewModel, Fix> FixFinished;
@@ -62,6 +64,14 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     [NotifyPropertyChangedFor(nameof(EffectWord), nameof(ShowsBlock), nameof(ShowsWarn), nameof(SpokenName), nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsFixButton), nameof(ShowsNoFix))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
     public partial bool IsFixed { get; private set; }
+
+    /// <summary>
+    /// A rerun of the unstaged changes is under way while this finding's result stays on the page: its copy button and its fix wait
+    /// for the run to end.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ApplyFixCommand))]
+    public partial bool IsPausedForRerun { get; set; }
 
     public bool HasFix
     {
@@ -195,6 +205,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
             Clipboard = parts.Clipboard
         });
         IsFolderReview = parts.IsFolderReview;
+        _scope = parts.Scope;
         _fileFindings = parts.FileFindings;
         _openLine = parts.OpenLine;
         if(_finding.Source == FindingSource.EditorConfig && _finding.File != null && _rule.FileRule != null)
@@ -211,8 +222,14 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     /// </summary>
     public CopyButtonViewModel Copy { get; }
 
+    /// <summary>
+    /// The prompt for this finding, worded for what the result says the review looked at; the wording of a push when it does not say.
+    /// </summary>
     private string PromptText()
     {
+        if(_scope.HasValue)
+            return AgentPrompt.ForFinding(_finding, _rule.Prompt, _promptContent, _scope.Value);
+
         return AgentPrompt.ForFinding(_finding, _rule.Prompt, _promptContent);
     }
 
@@ -257,6 +274,12 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     /// push once the changes are committed.
     /// </summary>
     public bool IsStagedReview { get; init; }
+
+    /// <summary>
+    /// A finding of a review of the unstaged changes counts like a folder review, and says what it does to this review: nothing is
+    /// staged, committed or pushed yet.
+    /// </summary>
+    public bool IsUnstagedReview { get; init; }
 
     /// <summary>
     /// Why the team has the rule, for a team rule that gives a reason: the first line of the open finding.
@@ -372,6 +395,9 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         get
         {
             var line = _place == null ? string.Empty : $" on line {_place.Line}";
+
+            if(IsUnstagedReview)
+                return line + (IsBlock ? ", where it produces a blocking finding in this review." : ", where it produces a warning in this review.");
 
             if(IsStagedReview)
                 return line + (IsBlock ? ", where it blocks a push. Once committed, it would stop the push." : ", where it only warns. It would not stop the push.");
@@ -522,9 +548,14 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         }
     }
 
+    partial void OnIsPausedForRerunChanged(bool value)
+    {
+        Copy.IsAvailable = !value;
+    }
+
     private bool CanApplyFix()
     {
-        return OffersFix;
+        return OffersFix && !IsPausedForRerun;
     }
 
     [RelayCommand(CanExecute = nameof(CanApplyFix))]
@@ -532,7 +563,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     {
         var preview = Preview;
 
-        if(preview == null || _fixes == null || !OffersFix)
+        if(preview == null || _fixes == null || !CanApplyFix())
             return;
 
         var applied = await _fixes.ApplyAsync(preview);

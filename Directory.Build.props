@@ -1,7 +1,7 @@
 <Project>
   <!-- every project carries the version in VERSION (assembly, file and product version), as Sharp Factory does -->
   <PropertyGroup>
-    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim())</Version>
+    <Version>1.0.0.21</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 

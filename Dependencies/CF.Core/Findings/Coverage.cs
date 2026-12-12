@@ -37,6 +37,12 @@ public sealed class Coverage
     public static string RuleNamePrefix { get; } = "rule ";
 
     /// <summary>
+    /// The name a review gives the entry that says it could not tell which changes to review. It is a label of the report: a
+    /// file may carry the same name, so the entry is told apart by <see cref="IsReviewScope" />, never by this name.
+    /// </summary>
+    public static string ReviewScope { get; } = "review scope";
+
+    /// <summary>
     /// The part: a project and framework, or the files of a language.
     /// </summary>
     public string What { get; }
@@ -55,4 +61,25 @@ public sealed class Coverage
     /// Whether the entry is about a source file or about a part of the build.
     /// </summary>
     public CoverageKind Kind { get; }
+
+    /// <summary>
+    /// Whether the entry says the review could not tell which changes to review, rather than naming a file. Only
+    /// <see cref="ForReviewScope" /> makes such an entry; it keeps the name, the status and the kind the report always gave it.
+    /// </summary>
+    public bool IsReviewScope { get; private init; }
+
+    /// <summary>
+    /// Creates the failed entry of a review that could not tell which changes to review. It is named
+    /// <see cref="ReviewScope" /> and is of the file kind, as reports have always written it, and it is marked
+    /// <see cref="IsReviewScope" />.
+    /// </summary>
+    /// <param name="reason">Why the changes to review could not be told.</param>
+    /// <returns>The failed entry, marked as the review's scope.</returns>
+    public static Coverage ForReviewScope(string reason)
+    {
+        return new Coverage(ReviewScope, CoverageStatus.Failed, reason, CoverageKind.File)
+        {
+            IsReviewScope = true
+        };
+    }
 }

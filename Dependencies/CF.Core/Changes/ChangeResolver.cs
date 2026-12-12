@@ -7,10 +7,12 @@ namespace CF.Core.Changes;
 
 /// <summary>
 /// Establishes what a scope changes, from git's objects alone. When it cannot, it
-/// says why and never guesses.
+/// says why and never guesses. The unstaged changes are in no tree and are never resolved here.
 /// </summary>
 public sealed class ChangeResolver
 {
+    private static string UnstagedInNoTree { get; } = "the unstaged changes are in no tree of git: they are reviewed from the working folder, not resolved into change sets";
+
     private readonly IGit _git;
     private readonly IReadOnlyList<ILanguage> _languages;
     private readonly IFileSystem _fileSystem;
@@ -45,7 +47,7 @@ public sealed class ChangeResolver
     /// <param name="repository">The repository the scope is in.</param>
     /// <param name="scope">What the review is asked to look at.</param>
     /// <returns>The change sets of the scope, in the order of its refs.</returns>
-    /// <exception cref="ScopeException">The scope cannot be established.</exception>
+    /// <exception cref="ScopeException">The scope cannot be established, or it is the unstaged changes, which no tree holds.</exception>
     /// <exception cref="ReviewTargetException">The folder or project file of a whole review cannot be used.</exception>
     public IReadOnlyList<ChangeSet> Resolve(RepositoryLocation repository, ReviewScope scope)
     {
@@ -73,6 +75,9 @@ public sealed class ChangeResolver
                 return new List<ChangeSet> { ResolveRange(repository, builder, scope) };
             case ScopeKind.WholeFolder:
                 return new List<ChangeSet> { new WholeFolderResolver(_git, repository, builder, _languages).Resolve(scope.TargetPath, _fileSystem) };
+            case ScopeKind.Unstaged:
+                // a review that sends the unstaged changes here was routed wrongly: it ends incomplete, never as a pass
+                throw new ScopeException(UnstagedInNoTree);
             default:
                 throw new ArgumentOutOfRangeException(nameof(scope), scope.Kind, "Unknown scope.");
         }

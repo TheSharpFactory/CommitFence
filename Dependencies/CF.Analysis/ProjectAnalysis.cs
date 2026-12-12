@@ -10,8 +10,8 @@ using Microsoft.CodeAnalysis.Text;
 namespace CF.Analysis;
 
 /// <summary>
-/// Answers what the code of one unit means, from its files on disk or from a fragment of text, with no build and no
-/// file written. The facts of different files may be asked for at the same time.
+/// Answers what the code of one unit means, from its files on disk, from a file's text the caller read, or from a fragment
+/// of text, with no build and no file written. The facts of different files may be asked for at the same time.
 /// </summary>
 /// <remarks>
 /// The files are read once, when the analysis is made, and the compiler's workspace holds them in memory. A file that
@@ -97,7 +97,7 @@ internal sealed class ProjectAnalysis : IDisposable
 
     private ProjectInfo MakeProject(ProjectSource source)
     {
-        var documents = new List<DocumentInfo>(source.Files.Count + 2);
+        var documents = new List<DocumentInfo>(source.Files.Count + 3);
         var references = new List<MetadataReference>(source.References.Count);
 
         foreach(var file in source.Files)
@@ -107,6 +107,9 @@ internal sealed class ProjectAnalysis : IDisposable
             _files.Add(path);
             documents.Add(MakeDocument(path, File.ReadAllText(path), SourceCodeKind.Regular));
         }
+
+        if(source.CapturedFile != null)
+            documents.Add(CapturedDocument(source.CapturedFile, source.CapturedText));
 
         if(FragmentFile != null)
         {
@@ -177,6 +180,18 @@ internal sealed class ProjectAnalysis : IDisposable
     private DocumentInfo GlobalUsingsDocument(IReadOnlyList<string> lines)
     {
         return MakeDocument(GlobalUsingsFile, string.Join(LineBreak, lines), SourceCodeKind.Regular);
+    }
+
+    // the text the caller read is the file at its full path, read as any file of the project is: the disk is not looked at
+    private DocumentInfo CapturedDocument(string file, string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var path = Path.GetFullPath(file);
+
+        _files.Add(path);
+
+        return MakeDocument(path, text, SourceCodeKind.Regular);
     }
 
     private DocumentInfo MakeDocument(string path, string code, SourceCodeKind kind)

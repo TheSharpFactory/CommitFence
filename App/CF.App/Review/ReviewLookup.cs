@@ -8,7 +8,9 @@ namespace CF.App.Review;
 
 /// <summary>
 /// Looks for the push again while nothing is reviewed, or at the index while the staged changes are chosen, off the window's
-/// thread. Only the newest lookup changes the screen: a later lookup or a review that starts supersedes it.
+/// thread. Only the newest lookup changes the screen: a later lookup, a review that starts or a move of the choice supersedes it.
+/// A folder and the unstaged changes are never looked up: they are read only when Run is pressed, and a lookup that ends while one
+/// of them is chosen changes nothing.
 /// </summary>
 internal sealed class ReviewLookup
 {
@@ -32,7 +34,7 @@ internal sealed class ReviewLookup
     /// </summary>
     public async Task<VerdictKind?> LookAgainAsync()
     {
-        if(_model.IsRunning || _model.IsFolderChosen || !_folder.InsideRepository)
+        if(_model.IsRunning || !_folder.InsideRepository || !LooksUp(_model.ChosenKind))
             return null;
 
         if(_model.IsStagedChosen)
@@ -46,7 +48,7 @@ internal sealed class ReviewLookup
         var generation = _generation;
         var answer = await Task.Run(FindPushScope);
 
-        if(generation != _generation || _model.IsRunning || _model.IsFolderChosen || _model.HasResult)
+        if(generation != _generation || _model.IsRunning || _model.ChosenKind != ReviewKind.Push || _model.HasResult)
             return null;
 
         _model.Verdict = VerdictOf(answer);
@@ -94,6 +96,14 @@ internal sealed class ReviewLookup
         _model.Verdict = ReviewVerdicts.StagedBlank(answer);
 
         return _model.Verdict.Kind;
+    }
+
+    /// <summary>
+    /// The kinds of review that are looked up while they are chosen: the push and the staged changes.
+    /// </summary>
+    private static bool LooksUp(ReviewKind kind)
+    {
+        return kind == ReviewKind.Push || kind == ReviewKind.Staged;
     }
 
     private bool HasIndexChanged(StagedAnswer answer)

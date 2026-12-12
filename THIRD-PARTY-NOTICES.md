@@ -5,10 +5,9 @@ below, each under its own license.
 
 ## In the release downloads
 
-The downloads are self-contained: besides CommitFence they include the .NET runtime and the packages below. Every
-download also has a `licenses` folder with the license and notice files these packages ship themselves, among them
-the third-party notices of Skia and HarfBuzz (the graphics and text libraries under SkiaSharp and HarfBuzzSharp);
-`licenses/INDEX.txt` lists every file. The command line
+The app and the standalone command line include the .NET runtime. The lightweight Linux x64 command line uses
+the .NET runtime installed on your system. Each download has a `licenses` folder with the license and notice
+files supplied by the packages it includes. See `licenses/INDEX.txt` for the list. The command line
 (`commitfence`) uses the .NET runtime and Roslyn only; the app (`commitfenceapp`) uses all of them. The packages
 for Linux and macOS (`Avalonia.X11`, `Avalonia.Native`, `Avalonia.FreeDesktop`, `Avalonia.FreeDesktop.AtSpi`,
 `Tmds.DBus.Protocol` and the native assets of other systems) are not in the Windows downloads.
@@ -34,7 +33,7 @@ the package carries no license file for it, so its text is reproduced below, as 
 
 SkiaSharp and HarfBuzzSharp bring native libraries that include more third-party code: ANGLE, HarfBuzz, Skia, etc1,
 gif, libpng, DNG SDK, expat, FreeType, ICU, imgui, jsoncpp, libjpeg-turbo, libwebp, libmicrohttpd, piex, sdl, sfntly,
-SPIR-V Headers, SPIR-V Tools and zlib. Their notices are in the `licenses` folder of every download, in the
+SPIR-V Headers, SPIR-V Tools and zlib. Their notices are in the app download's `licenses` folder, in the
 `THIRD-PARTY-NOTICES.txt` of the packages `SkiaSharp.NativeAssets.Win32` and `HarfBuzzSharp.NativeAssets.Win32`.
 
 ## License texts

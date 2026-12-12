@@ -30,5 +30,10 @@ internal enum ReviewMode
     /// <summary>
     /// The whole of a folder, a project or the repository, as the working folder holds the files the last commit lists.
     /// </summary>
-    All
+    All,
+
+    /// <summary>
+    /// What the working folder changed and git add has not staged: edited tracked files and new files git does not ignore.
+    /// </summary>
+    Unstaged
 }

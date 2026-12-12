@@ -1,7 +1,8 @@
 namespace CF.App.Review;
 
 /// <summary>
-/// One segment of the choice of what to review: the push, the staged changes (what the next commit would record) or a folder.
+/// One segment of the choice of what to review: the push, the staged changes (what the next commit would record), a folder, or
+/// the unstaged changes (what was changed on disk since the last git add).
 /// </summary>
 internal sealed class ReviewChoiceViewModel
 {
@@ -40,6 +41,14 @@ internal sealed class ReviewChoiceViewModel
         }
     }
 
+    public bool IsUnstaged
+    {
+        get
+        {
+            return IconKey == "unstaged";
+        }
+    }
+
     public bool IsAvailable { get; }
 
     public string SpokenName
@@ -49,7 +58,10 @@ internal sealed class ReviewChoiceViewModel
             if(!IsAvailable)
                 return Label + ", not available yet";
 
-            return IsStaged ? "Staged changes, what the next commit would record" : Label;
+            if(IsStaged)
+                return "Staged changes, what the next commit would record";
+
+            return IsUnstaged ? "Unstaged changes, what you changed on disk since the last git add" : Label;
         }
     }
 }

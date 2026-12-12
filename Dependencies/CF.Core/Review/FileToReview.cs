@@ -1,3 +1,4 @@
+using System;
 using CF.Core.Changes;
 
 namespace CF.Core.Review;
@@ -39,4 +40,48 @@ public sealed class FileToReview
     /// the tree under review. Nothing when the file is read from <see cref="ReadPath" />.
     /// </summary>
     public string TextFromGit { get; init; }
+
+    /// <summary>
+    /// The text of the file as the caller read it once from the working folder, for a review of changes not yet staged: the
+    /// analysis, the allow comments and the quoted lines all use it, and the file is not opened again. Nothing for any other
+    /// review. <see cref="ReadPath" /> stays the file's place in the working folder, where its project is looked for.
+    /// </summary>
+    public string TextFromWorkingFolder { get; init; }
+
+    /// <summary>
+    /// Whether the review was given the file's text, from git or from the working folder, instead of reading it.
+    /// </summary>
+    internal bool HasTextGiven
+    {
+        get { return TextFromGit != null || TextFromWorkingFolder != null; }
+    }
+
+    /// <summary>
+    /// The text the review was given for the file: what git holds, or else what the working folder held when it was read;
+    /// nothing when the review reads the file itself.
+    /// </summary>
+    internal string TextGiven
+    {
+        get { return TextFromGit != null ? TextFromGit : TextFromWorkingFolder; }
+    }
+
+    /// <summary>
+    /// A changed file of the working folder whose text the caller has already read once: the review judges that text and
+    /// never opens the file.
+    /// </summary>
+    /// <param name="reportedPath">The path findings are reported under, relative to the repository.</param>
+    /// <param name="readPath">The full path of the file in the working folder; the file's project is looked for from it.</param>
+    /// <param name="change">What the change not yet staged did to the file: its lines, or the whole file for an addition.</param>
+    /// <param name="text">The text read from the working folder.</param>
+    /// <returns>The file to review.</returns>
+    /// <exception cref="ArgumentNullException">A path, the change or the text is null.</exception>
+    public static FileToReview CapturedFromWorkingFolder(string reportedPath, string readPath, ChangedFile change, string text)
+    {
+        ArgumentNullException.ThrowIfNull(reportedPath);
+        ArgumentNullException.ThrowIfNull(readPath);
+        ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(text);
+
+        return new FileToReview(reportedPath, readPath) { Change = change, TextFromWorkingFolder = text };
+    }
 }

@@ -14,6 +14,10 @@ internal sealed partial class ReasonViewModel : ObservableObject
 {
     private static int LongestPathParts { get; } = 3;
     private static string MachineNotReady { get; } = "The machine is not ready";
+    private static string NotJudgedPrefix { get; } = "not judged";
+
+    /// <summary>The heading of a file the review of the unstaged changes could not check.</summary>
+    public static string CouldNotBeChecked { get; } = "Could not be checked";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SpokenName))]
@@ -27,6 +31,7 @@ internal sealed partial class ReasonViewModel : ObservableObject
         About = parts.About;
         Failed = parts.Failed;
         Message = parts.Message == null ? string.Empty : parts.Message;
+        IsProse = parts.IsProse;
         IsOpen = parts.StartsOpen && HasMessage;
     }
 
@@ -43,6 +48,11 @@ internal sealed partial class ReasonViewModel : ObservableObject
     public string Failed { get; }
 
     public string Message { get; }
+
+    /// <summary>
+    /// Whether the message is a sentence for a person, drawn as body text, rather than the tool's own words in the code box.
+    /// </summary>
+    public bool IsProse { get; }
 
     public bool HasMessage
     {
@@ -89,6 +99,44 @@ internal sealed partial class ReasonViewModel : ObservableObject
             StartsOpen = startsOpen,
             OpenDoctor = reason.StartsWith(MachineNotReady, StringComparison.Ordinal) ? openDoctor : null
         });
+    }
+
+    /// <summary>
+    /// A file the review of the unstaged changes could not check: "Could not be checked" over the path, and as the message the
+    /// reason as a sentence (see <see cref="CheckedBody" />).
+    /// </summary>
+    public static ReasonViewModel ParseChecked(string about, string reason, bool startsOpen, Action openDoctor)
+    {
+        return new ReasonViewModel(new ReasonParts
+        {
+            About = CutPaths(about),
+            Failed = CouldNotBeChecked,
+            Message = CheckedBody(reason),
+            StartsOpen = startsOpen,
+            OpenDoctor = reason.StartsWith(MachineNotReady, StringComparison.Ordinal) ? openDoctor : null,
+            IsProse = true
+        });
+    }
+
+    /// <summary>
+    /// Why a file could not be checked, as a sentence. Of a reason that starts "not judged: " the rest is kept; any other reason is
+    /// kept whole, so that no detail is lost. Its first letter is raised, and a full stop is added when it ends in a letter or a
+    /// digit.
+    /// </summary>
+    public static string CheckedBody(string reason)
+    {
+        var text = reason.AsSpan().Trim();
+        var split = text.IndexOf(": ", StringComparison.Ordinal);
+
+        if(split >= 0 && text.Slice(0, split).SequenceEqual(NotJudgedPrefix.AsSpan()))
+            text = text.Slice(split + 2).Trim();
+
+        var body = Raise(CutPaths(text.ToString()));
+
+        if(body.Length > 0 && char.IsLetterOrDigit(body[body.Length - 1]))
+            return body + ".";
+
+        return body;
     }
 
     /// <summary>

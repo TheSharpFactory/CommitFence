@@ -76,7 +76,7 @@ public sealed class ReviewStagedTests
             var model = host.Model;
 
             // the first segment is the push, the second the staged changes; choosing one starts nothing
-            var expectedChoices = new string[] { "The push", "Staged changes", "A folder" };
+            var expectedChoices = new string[] { "The push", "Staged changes", "A folder", "Unstaged changes" };
 
             Assert.Equal(expectedChoices, LabelsOf(model.Choices));
             model.SelectedChoice = model.Choices[1];

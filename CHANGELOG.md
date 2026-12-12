@@ -1,5 +1,153 @@
 # Changelog
 
+## 1.0.0.21 — 2026-12-12
+
+### Smaller Linux x64 command line
+
+- Choose `commitfence-cli-linux-x64-lightweight.tar.gz` for a smaller download on machines with the .NET 11 runtime.
+  If you have the .NET 11 SDK, you already have the runtime. Both CLI editions use the same commands and rules
+  and need Git and the .NET SDK reference assemblies to review C# changes.
+- Run `sh scripts/install-commitfence.sh --lightweight` on Linux x64. The installer checks the signed download
+  and starts the program before replacing an existing installation. Without the flag it installs the standalone CLI.
+- Run `commitfence update` to keep your chosen edition. If a release lacks the lightweight archive, your copy
+  stays in place. Install the CLI separately from the desktop app, which updates as a bundle.
+
+### Downloads
+
+| Download | Contents |
+|---|---|
+| `CommitFence-*` | Desktop app with the CLI for Windows, Linux or macOS |
+| `commitfence-cli-linux-x64-lightweight.tar.gz` | Linux x64 CLI using the installed .NET 11 runtime |
+| Other `commitfence-cli-*` packages | Standalone CLI with its own runtime |
+| `SHA256SUMS.txt`, `SHA256SUMS.txt.sig` | Checksums and their signature for all packages |
+
+---
+
+## 1.0.0.20 - 2026-12-11
+- Show complete rule conditions and keyboard focus on desktop copy buttons
+  Let the condition value use the available width and expand its token vertically.
+  This keeps every method in long rules such as CR15-2 visible when a finding is
+  opened at narrow or wide window sizes.
+  Allow the shared copy control to draw the keyboard focus outline outside its
+  bounds. Cover wrapping, individual oversized names and the visible focus ring
+  after tabbing from Run in the real Avalonia layout.
+
+## 1.0.0.19 - 2026-12-10
+- Keep the unstaged review action and inspected files accessible at both widths
+  Keep keyboard focus on the toolbar Run button and identify the previous result
+  during a rerun. Put the file disclosure below the verdict in the narrow view.
+  Use ordinary text for file recovery reasons and label unchecked file rows.
+  Exercise the responsive states, focus transitions and failure paths on native
+  Avalonia controls. Separate the screenshot walk, fixtures and layout assertions
+  into focused test helpers and retain the eleven states at both supported widths.
+- Distinguish unchecked source files from an incomplete unstaged review
+  Give scope failures their own internal identity so a discovery error never appears
+  as an inspected filename. Preserve CLI coverage reporting and distinguish an
+  actual file called "review scope".
+  Keep the desktop run action in the toolbar and expose the working-copy facts,
+  the previous result time, and file-specific recovery wording. Cover scope-only,
+  mixed and real-file failures, including both supported window sizes where relevant.
+- Identify the previous desktop result while unstaged changes are reviewed again
+  Keep the toolbar steady, align file counts when a new file is present, and distinguish skipped coverage from rule severity. Keep Git terms intact and display the previous review time beside paused actions.
+  Use real repository rule examples in native keyboard and layout regressions at narrow and wide widths.
+- Pause copying and fixing retained findings during an unstaged rerun
+  Identify the previous result by its saved review time and disable both prompt-copy commands and the finding fix until the new review finishes. Direct command calls honor the pause. Restore actions on failure or when the user returns to another scope.
+  Exercise delayed success, failure, initial review and scope changes with six desktop command tests.
+- Show progress during pre-staging reviews in either desktop layout
+  Use the existing indeterminate progress track and preserve keyboard focus and button placement. Keep unstaged errors with their review and clear legacy banners when changing choices. Verify the visible measurements and switching behavior in the desktop tests.
+- Explain how to review and fix working changes before staging
+  Describe the desktop and CLI entry points, the Git index comparison, changed-element and file-wide rules, and exit codes for automation. Show how to preview a whole-file fix, apply it, then stage and verify only the intended work.
+- Keep the pre-staging review button in place while it runs
+  Show what the working-copy review is doing, use neutral rule counts, and mark new files in the results list and accessibility labels. Route late errors to the review that produced them.
+  Test held runs at both widths, keyboard focus, repeated activation, and switching review scope during errors.
+- Verify matching CLI and desktop results for unstaged changes
+  Compare the findings surfaced by the normal Review command and the CLI executable on the same working copy. Assert paths, lines, severities, rule IDs, coverage, and the blocking verdict for a partly staged file and a new file.
+  Exercise an unresolved merge conflict on both surfaces and verify that they identify the failed scope before reviewing any files.
+- Verify the pre-staging workflow with the CommitFence executable
+  Exercise partly staged methods, new files, intent-to-add, warnings, invalid settings and unresolved conflicts from disposable repositories. Check the text, prompt and SARIF reports and verify that git add transfers the applicable findings between review scopes.
+  Hash working files, index, refs and objects around each unstaged review. Account for requested report output separately.
+- Review unstaged changes from the desktop before staging files
+  Add the fourth scope to the keyboard-accessible Review selector. Run the shared working-copy review on demand, keep its results when switching scope, and show captured source time, new files and reasons for incomplete coverage.
+  Adapt the bar at narrow widths and test explicit Run, keyboard navigation, late results, and the existing staged choice.
+- Run pre-staging reviews through the production review service
+  Resolve the repository and hold the review lock while judging confirmed working files against the active Git index. Return the unstaged scope and repository on incomplete results and avoid push history or revision metadata. Exercise real service composition, CLI exit codes and partially staged files.
+- Report incomplete when a Git filter can move unstaged source lines
+  Check attributes on changed tracked sources before returning hunk ranges to the reviewer. Name the affected paths and active filter when working-copy coordinates cannot be trusted. Cover a real line-sorting filter, ordinary edits, inactive filters and CRLF in Git repositories.
+- Review only confirmed unstaged working files
+  Capture Git-selected working sources under their real paths, validate the discovery again, and judge changed artifacts with working-copy settings. Report failed reads or unstable files, including files appearing during capture, without concealing blocks in other verified files. Cover path containment, partial staging, confirmed additions and empty reviews.
+- Run unstaged desktop reviews through the shared review service
+  Route an explicit unstaged run once without push or staged lookups. Present empty, clean, warned, blocked and incomplete verdicts from the shared outcome, including failed coverage alongside a blocking finding. Preserve the settings banner and rerun behavior.
+- Identify unstaged reviews in text, agent prompts and SARIF
+  Report working-copy scope and repository-relative file locations without attaching a commit or tree revision. Preserve outcome, exit codes, file-output behavior and existing report formats for other scopes.
+- Remember which files were new when an unstaged review ran
+  Carry paths from confirmed Git additions into an immutable result lookup. Preserve existing modes and keep later runs or subsequent staging from changing an earlier result. Cover mixed changes, empty discovery and lookup stability.
+- Accept the unstaged scope in the review command
+  Parse --unstaged as a distinct review scope, route it to the shared review service and document it in command help. Check supported formats and options and reject conflicting scope combinations with usage exit code 3.
+- Apply working-copy settings during unstaged reviews
+  Validate changed repository settings and honor explicit overrides, shared rules and minimum program versions. Apply exemptions from captured source and resolve rule metadata at the repository root.
+- Discover new and tracked files for an unstaged review
+  Combine tracked patch ranges with nonignored untracked files against one active Git index. Stop on an unmerged index, preserve repository boundaries and detect observed changes during discovery. Cover unborn repositories, alternate indexes, partial staging and read-only operation in real Git repositories.
+- Show unstaged findings against the captured working copy
+  Identify the reviewed source in desktop findings and prompts, preserve stale-file checks for fixes, and count the files with findings for an unstaged review. Cover captured excerpts, scope labels, file changes and prior review modes.
+- Judge captured working files with their real name and folder
+  Analyze captured text as one regular C# source document at its original path, preserving project context, filename rules and parse failures without reopening the file. Keep findings, allow comments and excerpts tied to the same source. Cover changes on disk, removal, file-sensitive rules and existing review entry points.
+- Read tracked unstaged changes without writing the Git index
+  Compare the active index to working files using Git plumbing, retain exact unstaged hunks and removal points, and omit unchanged or mode-only inputs. Respect nested repository boundaries while recognizing an ordinary file replacing a gitlink. Cover alternate index, partial staging, binary attributes, conflicts and timestamp-only saves in real repositories.
+- Keep desktop unstaged review results independent of other reviews
+  Add a fourth review kind and give it a dedicated pre-run state, saved result and scope labels. Verify that switching between push, staged, folder and unstaged reviews preserves each result.
+- Describe unstaged findings and captured source in agent prompts
+  Allow a caller to identify a working-copy review when formatting findings or full results. Name the unstaged scope in success and incomplete messages and preserve the wording of existing scopes. Cover the new wording and legacy defaults.
+- Add the unstaged review scope, discovery port and scoped results (T-271 wave 1A)
+  The review of unstaged changes gets its contract; no entry point uses it yet.
+  - ScopeKind gains Unstaged, appended after WholeFolder so the values of
+  Push, Staged, Range and WholeFolder stay 0 to 3.
+  - ReviewScope.ForUnstaged(): never quick, RecordsHistory false, no revisions
+  or target path.
+  - IUnstagedChanges (Core/Ports): Read(RepositoryLocation, Func<string,string>
+  languageOf) returns one discovery against the active index. It only reads.
+  An unmerged index or an incomplete listing comes back as a failed list;
+  GitException or TimeoutException from a git that cannot run counts as a
+  failed discovery for the caller.
+  - UnstagedChangeList (Core/Changes) holds the discovery: ChangedFile entries
+  in ordinal path order, each path once (first kept), with Added = exactly one
+  whole-file range, Modified = the patch ranges (never whole file), Deleted =
+  no lines; Renamed, empty, absolute or folder paths are refused. It carries
+  the index identity, a fingerprint per path, notes, and the failure with the
+  unmerged paths. IsConsistentWith and PathsThatDifferFrom compare a discovery
+  taken before reading the files with one taken after.
+  - ReviewResult.Scope (ScopeKind?, null by default) and ReviewedWorkingCopy say
+  what a result was about. ReviewRun.Scope carries it into the result; for
+  Unstaged the result names no tree, base tree or commit, and a run with
+  nothing reviewed says "No unstaged change to review." and passes.
+  - UnstagedContractTests cover the existing scope values and defaults, results
+  without scope, a staged run keeping its tree, the empty unstaged result, the
+  list's order, shape checks, failures and consistency.
+- Version 1.0.0.18: rules show says plainly when other lines set a rule for some files
+  VERSION is 1.0.0.18 and CHANGELOG.md has its section.
+- rules show says plainly when other lines set a rule for some files
+  The status of rules show, for a rule of .editorconfig that other sections set for some paths, now names what the main setting does for all files of the language, then how many other lines set the rule for some files, for example "blocks for all C# files; 2 other lines set it for some files". The lines block under it lists those lines.
+  The main setting reads the same way whatever it is: blocks, warns, off, off under the current strictness, the rule's own default, or not understood. A rule with no main setting reads "not set for all C# files; 2 lines set it for some files".
+- Version 1.0.0.17: a whole review reads each project's files with its own usings
+  VERSION is 1.0.0.17 and CHANGELOG.md has its section.
+- A whole review reads each project's files with its own usings, and the build files as MSBuild picks them
+  When the projects of a reviewed folder add different global usings, each group of files whose projects add the same ones
+  is now judged in its own reading of the whole folder with those usings. A call to a method declared in another file of
+  the same project resolves in every project, so a usage rule on that method finds it, and every file is among the files
+  the whole review reads. A file of another project that declares, at the top level, the name an alias of the group gives
+  is left out of that group's reading, so the alias still resolves.
+  The items of a Choose are those of the branch MSBuild picks when it reads the properties, even when a later property
+  changes what the branch's condition would say.
+  Directory.Build.targets is not read for a project that sets ImportDirectoryBuildTargets to false, in the project or in
+  Directory.Build.props. When that switch cannot be told without building, the project is read with no usings and a note
+  says so. ImportDirectoryBuildProps set in a project changes nothing, as in MSBuild, which imports Directory.Build.props
+  before the project.
+  Directory.Build.props and Directory.Build.targets are recognised by their names as the file system compares them: in any
+  case on Windows, exactly on Linux and macOS, where MSBuild does not read directory.build.props.
+  A project that imports a file the review does not follow now always gets the note naming the import, also when the
+  project sets no using of its own, so a reader knows the usings it may get from that file are not read.
+- Version 1.0.0.16: a review reads the usings a project's build adds
+  VERSION is 1.0.0.16 and CHANGELOG.md has its section.
+
 What changed in each published release of CommitFence, newest first. Each section is also the text of that release on
 GitHub, with its downloads.
 

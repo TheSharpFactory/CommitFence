@@ -15,6 +15,18 @@ internal sealed partial class ReviewReasonsViewModel : ObservableObject
 {
     private static int ReasonsFirst { get; } = 5;
 
+    /// <summary>The line above the unstaged list when it names one file and nothing else.</summary>
+    public static string FileNotCheckedLine { get; } = "File not checked";
+
+    /// <summary>The line above the unstaged list when it names files and nothing else.</summary>
+    public static string FilesNotCheckedLine { get; } = "Files not checked";
+
+    /// <summary>
+    /// The line above the unstaged list when it names something that is not a file: the review's scope or a rule, alone or with
+    /// files.
+    /// </summary>
+    public static string NotCheckedLine { get; } = "What the review could not check";
+
     public ReviewReasonsViewModel(IReadOnlyList<ReasonViewModel> all, string line)
     {
         All = all;
@@ -73,6 +85,50 @@ internal sealed partial class ReviewReasonsViewModel : ObservableObject
         var line = reasons.Count == 0 ? string.Empty : (reasons.Count == 1 ? "1 reason" : $"{reasons.Count} reasons");
 
         return new ReviewReasonsViewModel(reasons, line);
+    }
+
+    /// <summary>
+    /// What a review of the unstaged changes could not check, under a blocking verdict or an incomplete one; a review that warned or
+    /// found nothing lists nothing, as every review does. Each file is "Could not be checked" with its reason as a sentence; what is
+    /// not a file (the failure of the review's scope, a rule) keeps the tool's words. The line above names what the list holds.
+    /// </summary>
+    public static ReviewReasonsViewModel OfUnstaged(ReviewResult result, Action openDoctor)
+    {
+        if(result.Outcome != ReviewOutcome.Blocked && result.Outcome != ReviewOutcome.Incomplete)
+            return None();
+
+        var reasons = new List<ReasonViewModel>();
+        var files = 0;
+
+        foreach(var entry in result.Coverage)
+        {
+            if(entry.Status == CoverageStatus.Reviewed)
+                continue;
+
+            var startsOpen = reasons.Count == 0;
+
+            if(ReviewFileRows.IsFileEntry(result, entry))
+            {
+                reasons.Add(ReasonViewModel.ParseChecked(entry.What, entry.Reason, startsOpen, openDoctor));
+                files++;
+                continue;
+            }
+
+            reasons.Add(ReasonViewModel.Parse(entry.What, entry.Reason, startsOpen, openDoctor));
+        }
+
+        if(reasons.Count == 0)
+            return None();
+
+        return new ReviewReasonsViewModel(reasons, UnstagedLine(files, reasons.Count));
+    }
+
+    private static string UnstagedLine(int files, int reasons)
+    {
+        if(files < reasons)
+            return NotCheckedLine;
+
+        return files == 1 ? FileNotCheckedLine : FilesNotCheckedLine;
     }
 
     private static List<Coverage> Unreviewed(ReviewResult result)

@@ -44,6 +44,7 @@ internal static class UsageText
         "  commitfence review --files <path>... [--quick]",
         "  commitfence fix <rule> <file> [--apply] [--settings <path>]    (prints the patch; with --apply, changes the file in place)",
         "  commitfence review --staged [--quick]",
+        "  commitfence review --unstaged    (what the working folder changed and git add has not staged yet, new files included)",
         "  commitfence review --hook pre-commit [--quick]",
         "  commitfence review --hook pre-push <remote name> <remote url>",
         "  commitfence review --push    (what a push of the current branch would send, as the pre-push hook is told)",

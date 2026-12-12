@@ -125,6 +125,23 @@ public sealed class UpdateReadingTests
     }
 
     /// <summary>
+    /// The lightweight command line has its own archive for Linux x64 only; for any other runtime it has none, and never the
+    /// standalone one.
+    /// </summary>
+    /// <param name="runtime">The runtime identifier the lightweight build names.</param>
+    /// <param name="expected">The expected archive file name, or <c>null</c> when there is none.</param>
+    [Theory]
+    [InlineData("linux-x64", "commitfence-cli-linux-x64-lightweight.tar.gz")]
+    [InlineData("linux-arm64", null)]
+    [InlineData("ubuntu.24.04-x64", null)]
+    [InlineData("win-x64", null)]
+    [InlineData("osx-arm64", null)]
+    public void LightweightCommandLineSelectsItsOwnArchive(string runtime, string expected)
+    {
+        Assert.Equal(expected, UpdateChecker.GetPackageName(runtime, PackageKind.LightweightCommandLine));
+    }
+
+    /// <summary>
     /// HTTP errors, network failures, and dropped streams return a failed update check with an explanation and product user agent.
     /// </summary>
     /// <param name="caseName">The name of the simulated feed failure case to run.</param>

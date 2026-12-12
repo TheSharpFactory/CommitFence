@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using CF.Core.Changes;
 using CF.Core.Code;
@@ -14,6 +15,9 @@ namespace CF.Core.Review;
 /// </summary>
 internal sealed class ReviewRun
 {
+    /// <summary>What the summary of an unstaged review says when it had nothing to review.</summary>
+    public static string NothingUnstagedNote { get; } = "No unstaged change to review.";
+
     private readonly List<Finding> _findings = new List<Finding>();
     private readonly Dictionary<JudgedKey, List<string>> _findingTrees = new Dictionary<JudgedKey, List<string>>();
     private readonly List<Finding> _pending = new List<Finding>();
@@ -24,6 +28,7 @@ internal sealed class ReviewRun
     private readonly List<string> _sharedNotes = new List<string>();
     private readonly List<string> _skipped = new List<string>();
     private readonly Dictionary<string, ProjectContexts> _projects = new Dictionary<string, ProjectContexts>(StringComparer.Ordinal);
+    private readonly HashSet<string> _addedPaths = new HashSet<string>(StringComparer.Ordinal);
     private int _judgedAsGitHolds;
 
     public ReviewRun(bool quick = false, bool reviewsFolder = false)
@@ -37,6 +42,12 @@ internal sealed class ReviewRun
 
     /// <summary>Whether this is the review of a whole folder on command, which judges the files of the working folder.</summary>
     public bool ReviewsFolder { get; }
+
+    /// <summary>
+    /// What the review was asked to look at, carried into its result; null for a review of named files. For
+    /// <see cref="ScopeKind.Unstaged" /> the result names no tree and no commit, whatever change it was given.
+    /// </summary>
+    public ScopeKind? Scope { get; init; }
 
     public string Tree { get; set; }
 
@@ -286,7 +297,7 @@ internal sealed class ReviewRun
 
     public void AddCoverage(Coverage entry)
     {
-        if(_coverageKeys.Add(new CoverageKey(entry.What, entry.Status, entry.Reason, entry.Kind)))
+        if(_coverageKeys.Add(new CoverageKey(entry)))
             _coverage.Add(entry);
     }
 
@@ -294,6 +305,25 @@ internal sealed class ReviewRun
     {
         _sources[new SourceKey(Tree, file.Path)] = file.Content;
         AddFindings(_exemptions.Remember(language, file, changedLines));
+    }
+
+    /// <summary>
+    /// Records the files a confirmed discovery of unstaged changes found added, so that the result can say which of its files
+    /// are new. Only the discovery's <see cref="ChangeStatus.Added" /> entries count; nothing is inferred from coverage or
+    /// from a missing revision. A failed discovery holds no file and records nothing.
+    /// </summary>
+    /// <param name="confirmed">The discovery the review confirmed after it captured the working text.</param>
+    /// <exception cref="InvalidOperationException">The run does not review unstaged changes.</exception>
+    public void RecordAddedFiles(UnstagedChangeList confirmed)
+    {
+        if(!Scope.HasValue || Scope.Value != ScopeKind.Unstaged)
+            throw new InvalidOperationException("Only a review of unstaged changes records added files.");
+
+        foreach(var file in confirmed.Files)
+        {
+            if(file.Status == ChangeStatus.Added)
+                _addedPaths.Add(file.Path);
+        }
     }
 
     public void AddNote(string note)
@@ -368,10 +398,15 @@ internal sealed class ReviewRun
     public ReviewResult ToResult(TimeSpan duration, ReviewedRepository reviewed)
     {
         var repository = reviewed.Repository;
-        var onlyChange = reviewed.OnlyChange;
+        var workingCopy = Scope.HasValue && Scope.Value == ScopeKind.Unstaged;
+        var onlyChange = workingCopy ? null : reviewed.OnlyChange;
         var remoteAddress = reviewed.RemoteAddress;
 
         ApplyPolicies(Strictness.Standard);
+
+        if(workingCopy && HasNothingReviewed())
+            AddNote(NothingUnstagedNote);
+
         var outcome = DecideOutcome();
         var sources = new Dictionary<SourceKey, string>();
 
@@ -390,6 +425,7 @@ internal sealed class ReviewRun
         {
             Outcome = outcome,
             Findings = _findings,
+            Scope = Scope,
             Coverage = _coverage,
             Skipped = _skipped,
             Summary = Summarize(true),
@@ -406,8 +442,14 @@ internal sealed class ReviewRun
             BaseTreeReviewed = onlyChange == null || onlyChange.BeforeTree == null ? string.Empty : onlyChange.BeforeTree,
             CommitReviewed = onlyChange == null || onlyChange.Commit == null ? string.Empty : onlyChange.Commit,
             RemoteAddress = remoteAddress,
-            FindingTrees = CollectFindingTrees()
+            FindingTrees = CollectFindingTrees(),
+            AddedPaths = _addedPaths.ToFrozenSet(StringComparer.Ordinal)
         };
+    }
+
+    private bool HasNothingReviewed()
+    {
+        return _coverage.Count == 0 && _findings.Count == 0 && _exempted.Count == 0;
     }
 
     private Dictionary<Finding, IReadOnlyList<string>> CollectFindingTrees()

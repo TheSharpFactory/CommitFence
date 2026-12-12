@@ -24,6 +24,7 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
         nameof(ShowsEmptyBlock),
         nameof(ShowsInBar),
         nameof(ShowsInBlock),
+        nameof(ShowsInHead),
         nameof(ShowsRulesLine),
         nameof(ShowsReadyRules),
         nameof(ShowsResultEmpty),
@@ -150,6 +151,18 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Whether the head of a result before a review shows its run button: in the states that hold it. The unstaged review has none
+    /// there; its run button is the bar's in every state.
+    /// </summary>
+    public bool ShowsInHead
+    {
+        get
+        {
+            return _model.Verdict.HasButton;
+        }
+    }
+
+    /// <summary>
     /// The rules line stands in the block before a review, once the rules are read.
     /// </summary>
     public bool ShowsRulesLine
@@ -161,24 +174,31 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The rules line of the head of a staged result before a review, neutral: how many rules are on and how they act on a push.
+    /// The rules line of the head of a staged or an unstaged result before a review, neutral: how many rules are on and how they act.
+    /// It comes from the rules, not from git.
     /// </summary>
     public bool ShowsReadyRules
     {
         get
         {
-            return _model.Verdict.Kind == VerdictKind.StagedReady && _model.RulesLine.IsKnown;
+            var kind = _model.Verdict.Kind;
+
+            return (kind == VerdictKind.StagedReady || kind == VerdictKind.UnstagedReady) && _model.RulesLine.IsKnown;
         }
     }
 
     /// <summary>
-    /// A state before a review of the staged changes takes the head of a result in the main column; the others take the block in
-    /// the middle.
+    /// A state before a review of the staged changes, and the unstaged review before its first run or after a run that found nothing,
+    /// take the head of a result in the main column; the others take the block in the middle. A review of the unstaged changes runs
+    /// from the bar and shows its "Reviewing" verdict in the head of the rows.
     /// </summary>
     public bool ShowsResultEmpty
     {
         get
         {
+            if(IsBusyInEmptyBlock())
+                return false;
+
             return ShowsEmptyBlock && _model.Verdict.ShowsResultHead;
         }
     }
@@ -187,7 +207,7 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     {
         get
         {
-            return ShowsEmptyBlock && !_model.Verdict.ShowsResultHead;
+            return ShowsEmptyBlock && !ShowsResultEmpty;
         }
     }
 
@@ -203,11 +223,12 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Keeps where the button stands and how it looks as a review starts, so that it does not move while the review runs.
+    /// Keeps where the button stands and how it looks as a review starts, so that it does not move while the review runs. A review of
+    /// the unstaged changes always starts from the bar, so it is never busy in the block.
     /// </summary>
     public void Start()
     {
-        _busyInEmptyBlock = ShowsEmptyBlock && _model.Verdict.HasButton;
+        _busyInEmptyBlock = ShowsEmptyBlock && _model.Verdict.HasButton && !_model.IsUnstagedChosen;
         _busyIsMain = _busyInEmptyBlock || HasMainLook();
     }
 
@@ -278,12 +299,19 @@ internal sealed partial class ReviewRunViewModel : ObservableObject
             case VerdictKind.StagedReady:
             case VerdictKind.StagedUnreadable:
             case VerdictKind.NothingStaged:
+            case VerdictKind.UnstagedReady:
+            case VerdictKind.NothingUnstaged:
                 return true;
             default:
                 return false;
         }
     }
 
+    /// <summary>
+    /// The states whose head holds the run button, so the bar draws none. No state of the unstaged review holds it: its run button
+    /// stays in the bar, before the first run as after any, and after a run that found nothing the head holds "Review staged changes
+    /// instead".
+    /// </summary>
     private static bool HoldsRunButton(VerdictKind kind)
     {
         switch(kind)

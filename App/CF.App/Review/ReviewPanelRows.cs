@@ -102,6 +102,9 @@ internal sealed class ReviewPanelRows
         if(kind == ReviewKind.Staged)
             return $"{total} staged, {withFindings}";
 
+        if(kind == ReviewKind.Unstaged)
+            return $"{total} changed, {withFindings}";
+
         if(kind == ReviewKind.Folder && chosenRule != null)
             return $"{total} in this folder, {count} with findings of {chosenRule}";
 

@@ -100,6 +100,19 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<Finding> AnalyzeFile(string file, string text, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
+    {
+        try
+        {
+            return CodeAnalyzer.AnalyzeFile(file, text, project, rules);
+        }
+        catch(SdkNotFoundException exception)
+        {
+            throw new AnalysisNotReadyException(exception.Message);
+        }
+    }
+
+    /// <inheritdoc />
     public IReadOnlyList<Finding> AnalyzeFragment(string code, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
     {
         try

@@ -29,4 +29,9 @@ internal sealed record ReviewRunOutcome
 
     /// <summary>What the index held just before a review of the staged changes ran.</summary>
     public StagedAnswer Staged { get; init; }
+
+    /// <summary>
+    /// The kind of review the run was started for. Its outcome belongs to that kind's state, whichever kind is chosen when it ends.
+    /// </summary>
+    public ReviewKind Kind { get; init; } = ReviewKind.Push;
 }

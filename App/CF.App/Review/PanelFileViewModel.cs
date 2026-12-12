@@ -11,7 +11,11 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed partial class PanelFileViewModel : ObservableObject
 {
+    private static string NotReviewedWords { get; } = "Not reviewed";
+    private static string NotCheckedWords { get; } = "Not checked";
+
     private readonly Action<FileGroupViewModel> _show;
+    private readonly bool _saysNotChecked;
 
     public PanelFileViewModel(PanelFileParts parts)
     {
@@ -20,6 +24,9 @@ internal sealed partial class PanelFileViewModel : ObservableObject
         _show = parts.Show;
         NotReviewedReason = parts.NotReviewedReason;
         HasOtherRulesFindings = parts.HasOtherRulesFindings;
+        IsNew = parts.IsNew;
+        ReservesStatus = parts.ReservesStatus;
+        _saysNotChecked = parts.SaysNotChecked;
         if(parts.Group != null)
             parts.Group.PropertyChanged += OnGroupChanged;
     }
@@ -34,9 +41,58 @@ internal sealed partial class PanelFileViewModel : ObservableObject
     public string NotReviewedReason { get; }
 
     /// <summary>
+    /// The note of a file that was not reviewed: "Not checked" in the review of the unstaged changes, "Not reviewed" in the others.
+    /// </summary>
+    public string NotReviewedLabel
+    {
+        get
+        {
+            return _saysNotChecked ? NotCheckedWords : NotReviewedWords;
+        }
+    }
+
+    /// <summary>
     /// Whether the file has findings that the rule chosen in a folder review leaves out of the list.
     /// </summary>
     public bool HasOtherRulesFindings { get; }
+
+    /// <summary>
+    /// A file new to git in a review of the unstaged changes: the row carries the note "new" after its counts. The result of the
+    /// review says so; nothing here looks at git.
+    /// </summary>
+    public bool IsNew { get; }
+
+    /// <summary>
+    /// Whether the list holds a row that says "new": then every row of it keeps the note's column, so the counts of a new file and of
+    /// a changed one stand at the same place. Never for a list without such a row, and so never outside the unstaged review.
+    /// </summary>
+    public bool ReservesStatus { get; }
+
+    /// <summary>
+    /// The width the status column takes at the right end of the row: the 12 that parts it from the counts and the 28 of the column,
+    /// or nothing.
+    /// </summary>
+    public double StatusColumnWidth
+    {
+        get
+        {
+            return ReservesStatus ? ReservedStatusWidth : 0;
+        }
+    }
+
+    private static double ReservedStatusWidth { get; } = 40;
+
+    /// <summary>
+    /// How many columns "Not reviewed", "Not checked" or "Other rules" spans: the counts and the status column, ending at the row's right edge, or
+    /// only the counts when the status column holds "new".
+    /// </summary>
+    public int NoteSpan
+    {
+        get
+        {
+            return IsNew ? 1 : 2;
+        }
+    }
 
     public bool HasFindings
     {
@@ -88,17 +144,25 @@ internal sealed partial class PanelFileViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The name a screen reader says: the path, "new" for a file new to git, then what the row says of it.
+    /// </summary>
     public string SpokenName
     {
         get
         {
+            var path = IsNew ? Path + ", new" : Path;
+
             if(Group != null)
-                return $"{Path}, {Group.SpokenCounts}. Show this file";
+                return $"{path}, {Group.SpokenCounts}. Show this file";
 
             if(IsOtherRules)
-                return $"{Path}, findings of other rules";
+                return $"{path}, findings of other rules";
 
-            return IsClean ? $"{Path}, no findings" : $"{Path}, not reviewed: {NotReviewedReason}";
+            if(IsClean)
+                return $"{path}, no findings";
+
+            return _saysNotChecked ? $"{path}, could not be checked: {NotReviewedReason}" : $"{path}, not reviewed: {NotReviewedReason}";
         }
     }
 

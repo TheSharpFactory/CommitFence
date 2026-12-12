@@ -18,12 +18,16 @@ fail() {
 
 usage() {
     cat <<'EOF'
-Usage: install-commitfence.sh [--version <version>] [--dir <folder>] [--source-dir <folder>]
+Usage: install-commitfence.sh [--version <version>] [--dir <folder>] [--source-dir <folder>] [--lightweight]
        install-commitfence.sh [version [folder]]
 
 Downloads the CommitFence CLI release for Linux x64, macOS x64, or macOS arm64,
 verifies SHA256SUMS.txt with CommitFence's public key, checks the archive's
 SHA-256 checksum, unpacks it, and prints the install folder and version.
+
+By default it installs the standalone CLI, which carries its own .NET runtime.
+To review C# code, either CLI needs the .NET SDK (for its reference assemblies)
+and Git.
 
 Options:
   -v, --version <version>    Release version to install (e.g. 1.0.0.8). Default: latest.
@@ -31,6 +35,14 @@ Options:
                              RUNNER_TEMP is set, or $HOME/.commitfence otherwise.
       --source-dir <dir>     Read SHA256SUMS.txt, SHA256SUMS.txt.sig, and the archive
                              from a local folder instead of downloading from GitHub.
+      --lightweight          Linux x64 only: install the lightweight CLI instead, a much
+                             smaller download that needs the .NET 11 runtime installed
+                             (a .NET 11 SDK includes it). The runtime must be in
+                             /usr/share/dotnet, /usr/lib/dotnet, the folder named in
+                             /etc/dotnet/install_location, or DOTNET_ROOT. The new copy
+                             is started once before it replaces anything; if the
+                             release has no lightweight CLI or it cannot start, nothing
+                             is installed and the standalone CLI is not used instead.
   -h, --help                 Show this help message.
 EOF
 }
@@ -84,6 +96,7 @@ fetch_artifact() {
 version=""
 target_dir=""
 source_dir=""
+lightweight=0
 has_version=0
 has_dir=0
 pos_count=0
@@ -125,6 +138,10 @@ while [ "$#" -gt 0 ]; do
             source_dir="${1#*=}"
             shift
             ;;
+        --lightweight)
+            lightweight=1
+            shift
+            ;;
         --)
             shift
             while [ "$#" -gt 0 ]; do
@@ -160,9 +177,23 @@ os_name=$(uname -s)
 arch_name=$(uname -m)
 package_name=""
 
+if [ "$lightweight" -eq 1 ]; then
+    case "$os_name:$arch_name" in
+        Linux:x86_64|Linux:amd64)
+            ;;
+        *)
+            fail "--lightweight is available only on Linux x64; this system is $os_name $arch_name. Run the script without --lightweight to install the standalone CLI."
+            ;;
+    esac
+fi
+
 case "$os_name:$arch_name" in
     Linux:x86_64|Linux:amd64)
-        package_name="commitfence-cli-linux-x64.tar.gz"
+        if [ "$lightweight" -eq 1 ]; then
+            package_name="commitfence-cli-linux-x64-lightweight.tar.gz"
+        else
+            package_name="commitfence-cli-linux-x64.tar.gz"
+        fi
         ;;
     Darwin:x86_64)
         package_name="commitfence-cli-osx-x64.tar.gz"
@@ -209,8 +240,18 @@ if [ -z "$target_dir" ]; then
 fi
 
 tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/commitfence-install.XXXXXX")
+stage_dir=""
+created_target=""
+installed=0
 cleanup() {
+    if [ -n "$stage_dir" ]; then
+        rm -rf "$stage_dir"
+    fi
     rm -rf "$tmp_dir"
+    # a folder this run created for an install that did not happen is removed again, when it is still empty
+    if [ "$installed" -eq 0 ] && [ -n "$created_target" ]; then
+        rmdir "$created_target" 2>/dev/null || true
+    fi
 }
 on_signal() {
     cleanup
@@ -246,6 +287,9 @@ expected_hash=$(awk -v pkg="$package_name" '
 ' "$sums_file")
 
 if [ -z "$expected_hash" ]; then
+    if [ "$lightweight" -eq 1 ]; then
+        fail "This release has no lightweight CLI: $package_name is not in its signed SHA256SUMS.txt. Nothing was installed. Choose a release that has it, or run the script without --lightweight to install the standalone CLI."
+    fi
     fail "No SHA-256 checksum for $package_name was found in the signed SHA256SUMS.txt. Nothing was installed."
 fi
 
@@ -269,12 +313,50 @@ fi
 
 chmod +x "$unpack_dir/commitfence"
 
-mkdir -p "$target_dir"
+if [ ! -d "$target_dir" ]; then
+    mkdir -p "$target_dir"
+    created_target=$(cd "$target_dir" && pwd)
+fi
 abs_target=$(cd "$target_dir" && pwd)
 
-# Remove the previous licenses folder before copying so stale files do not remain.
-rm -rf "$abs_target/licenses"
-cp -Rp "$unpack_dir"/. "$abs_target"/
+if [ "$lightweight" -eq 1 ]; then
+    # The lightweight CLI needs the .NET 11 runtime of this machine. It is staged inside the target folder and started
+    # once there, the way it will run after the install, before anything already installed is replaced.
+    if ! stage_dir=$(mktemp -d "$abs_target/.commitfence-install.XXXXXX"); then
+        stage_dir=""
+        fail "Cannot write to $abs_target. Nothing was installed."
+    fi
+    cp -Rp "$unpack_dir"/. "$stage_dir"/
+    if ! probe_output=$("$stage_dir/commitfence" --version 2>&1); then
+        runtimes=""
+        if command -v dotnet >/dev/null 2>&1; then
+            runtimes=$(dotnet --list-runtimes 2>/dev/null | grep '^Microsoft.NETCore.App ' || true)
+        fi
+        if [ -z "$runtimes" ]; then
+            runtimes="none found by the dotnet command on PATH"
+        fi
+        printf 'Error: The lightweight CLI cannot start on this machine, so nothing was installed and %s was left as it was.\n' "$abs_target" >&2
+        printf 'It needs the .NET 11 runtime (Microsoft.NETCore.App 11.x) for Linux x64, in /usr/share/dotnet, /usr/lib/dotnet,\n' >&2
+        printf 'the folder named in /etc/dotnet/install_location, or the folder DOTNET_ROOT names. Install the .NET 11 runtime\n' >&2
+        printf 'or SDK, or run the script without --lightweight to install the standalone CLI, which needs no runtime.\n' >&2
+        printf '.NET runtimes: %s\n' "$runtimes" >&2
+        printf 'The program said: %s\n' "$(printf '%s\n' "$probe_output" | head -n 6)" >&2
+        exit 1
+    fi
+
+    # Each file is moved into place; a rename replaces commitfence even while an older copy is running.
+    rm -rf "$abs_target/licenses"
+    for entry in "$stage_dir"/* "$stage_dir"/.[!.]*; do
+        if [ -e "$entry" ]; then
+            mv -f "$entry" "$abs_target"/
+        fi
+    done
+else
+    # Remove the previous licenses folder before copying so stale files do not remain.
+    rm -rf "$abs_target/licenses"
+    cp -Rp "$unpack_dir"/. "$abs_target"/
+fi
+installed=1
 
 if [ ! -x "$abs_target/commitfence" ]; then
     fail "Installation into $abs_target did not leave commitfence in place."

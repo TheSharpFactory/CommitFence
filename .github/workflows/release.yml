@@ -37,6 +37,12 @@ jobs:
         run: |
           set -e
           version=${{ steps.notes.outputs.version }}
+          # MSBuild reads environment variables as properties: this one would turn the builds below into the lightweight
+          # one
+          if [ -n "${CommitFenceLightweight+set}" ]; then
+            echo "::error::CommitFenceLightweight is set in the environment; only the lightweight build may set it"
+            exit 1
+          fi
           mkdir -p dist
           for rid in win-x64 win-arm64 linux-x64 osx-x64 osx-arm64; do
             dotnet publish App/CF.App/CF.App.csproj -c Release -r $rid --self-contained \
@@ -87,9 +93,64 @@ jobs:
             tar -czf dist/commitfence-cli-$rid.tar.gz -C out/cli-$rid .
           done
 
-          # the app checks the download it updates itself with against this file
-          (cd dist && sha256sum * > SHA256SUMS.txt)
+      # Keep the framework-dependent build's restore and intermediates separate from the standalone builds above.
+      # The SDK only supports single-file compression for self-contained programs.
+      - name: Publish the lightweight Linux command line
+        run: |
+          set -e
+          version=${{ steps.notes.outputs.version }}
+          artifacts="$RUNNER_TEMP/lightweight-artifacts"
+          out="$PWD/out/cli-linux-x64-lightweight"
+          dotnet publish App/CF.Cli/CF.Cli.csproj -c Release -r linux-x64 --no-self-contained \
+            -p:PublishSingleFile=true -p:SatelliteResourceLanguages=en -p:CommitFenceLightweight=true \
+            --artifacts-path "$artifacts" -o "$out"
+          python3 .github/scripts/collect_licenses.py "$out/licenses" "$artifacts/obj/CF.Cli/project.assets.json"
+          rm -f "$out"/*.pdb "$out"/*.xml
+          cp LICENSE THIRD-PARTY-NOTICES.md "$out/"
+          chmod +x "$out/commitfence"
 
+          # the download holds the program, its licenses and nothing else (no loose runtime or native files)
+          extra=$(ls -A "$out" | grep -v -x -e commitfence -e LICENSE -e THIRD-PARTY-NOTICES.md -e licenses || true)
+          if [ -n "$extra" ]; then
+            echo "::error::Unexpected files in the lightweight command line: $extra"
+            exit 1
+          fi
+
+          # the runtimeconfig inside each single-file program says how it was built: the lightweight one names the
+          # runtime it needs and carries the lightweight mark; every standalone program and app carries its own runtime
+          # and no mark, so none of them would update itself from the lightweight download
+          if grep -a -q '"includedFrameworks"' "$out/commitfence" || ! grep -a -q '"framework": {' "$out/commitfence" \
+            || ! grep -a -q '"CommitFence.LightweightRuntime": "linux-x64"' "$out/commitfence"; then
+            echo "::error::The lightweight command line is not the framework-dependent build marked as lightweight"
+            exit 1
+          fi
+          for program in out/cli-*/commitfence out/cli-*/commitfence.exe \
+            out/app-*/commitfenceapp out/app-*/commitfenceapp.exe; do
+            [ -e "$program" ] || continue
+            case $program in out/cli-linux-x64-lightweight/*) continue ;; esac
+            if ! grep -a -q '"includedFrameworks"' "$program" \
+              || grep -a -q 'CommitFence.LightweightRuntime' "$program"; then
+              echo "::error::$program is not the self-contained build without the lightweight mark"
+              exit 1
+            fi
+          done
+
+          # both Linux command lines start on this runner, which has the .NET 11 runtime, and report this version
+          for program in out/cli-linux-x64/commitfence "$out/commitfence"; do
+            reported=$("$program" --version)
+            if [ "$reported" != "$version" ]; then
+              echo "::error::$program --version said '$reported', expected $version"
+              exit 1
+            fi
+          done
+
+          tar -czf dist/commitfence-cli-linux-x64-lightweight.tar.gz -C "$out" .
+
+      # the app, the command line and the install scripts check the downloads against this file
+      - name: Write the checksums
+        run: |
+          set -e
+          (cd dist && sha256sum * > SHA256SUMS.txt)
           ls -la dist
 
       # the app installs an update only when SHA256SUMS.txt is signed with this key (the UPDATE_SIGNING_KEY secret, a
@@ -111,6 +172,14 @@ jobs:
           rm -f "$key"
           openssl dgst -sha256 -verify Dependencies/CF.Adapters/Updates/update-signing-key.pem \
             -signature dist/SHA256SUMS.txt.sig dist/SHA256SUMS.txt
+
+      # the shell install script installs both Linux command lines from these signed files before anything is published:
+      # the signature, the checksums, the unpacking and the first run, the lightweight one on this runner's .NET 11
+      - name: Install the Linux command lines from this release
+        run: |
+          set -e
+          sh scripts/install-commitfence.sh --source-dir dist --dir "$RUNNER_TEMP/install-standalone"
+          sh scripts/install-commitfence.sh --lightweight --source-dir dist --dir "$RUNNER_TEMP/install-lightweight"
 
       - uses: softprops/action-gh-release@v3
         with:

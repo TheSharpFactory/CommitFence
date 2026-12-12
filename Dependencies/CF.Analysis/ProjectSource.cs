@@ -21,6 +21,18 @@ internal sealed class ProjectSource
     public IReadOnlyList<string> Files { get; set; } = Array.Empty<string>();
 
     /// <summary>
+    /// The path of one more file of the project whose text the caller read earlier and gives in <see cref="CapturedText" />,
+    /// or null when there is none. The file is read as a file under that path, as one of <see cref="Files" /> is, and never
+    /// opened: what is on disk now, or whether anything is, does not matter.
+    /// </summary>
+    public string CapturedFile { get; set; }
+
+    /// <summary>
+    /// The text of <see cref="CapturedFile" />, as the caller read it.
+    /// </summary>
+    public string CapturedText { get; set; }
+
+    /// <summary>
     /// The text of one more file that is not on disk, or null when there is none. The analysis names it
     /// <see cref="ProjectAnalysis.FragmentFile" />.
     /// </summary>

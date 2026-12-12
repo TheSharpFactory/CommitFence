@@ -169,27 +169,38 @@ internal sealed partial class ReviewView : UserControl
 
         ((Border)Bar.Parent).Padding = new Thickness(side, 4, side, 12);
         Bar.MaxWidth = PageLayout.FrameMost(twoPanes);
-        PlaceFolderButton(twoPanes);
+        PlaceBarParts(twoPanes);
     }
 
     /// <summary>
-    /// From 1304 wide the folder button stands in the row; in one pane it takes the second line, as wide as its content.
+    /// From 1304 wide the bar is one line: the word, the choice (four segments of 180), the folder button taking the room left (at
+    /// least 180, at most 320) and the run button. In one pane the four segments do not fit beside the word: the first line holds the
+    /// word, the folder button and the run button, and the choice takes the second line, as wide as the bar.
     /// </summary>
-    private void PlaceFolderButton(bool twoPanes)
+    private void PlaceBarParts(bool twoPanes)
     {
-        // in two panes the button takes the room left on the line, at least 180 and at most 320; in one pane it is as wide as its content
-        var column = BarGrid.ColumnDefinitions[4];
+        var choiceColumn = BarGrid.ColumnDefinitions[2];
+        var folderColumn = BarGrid.ColumnDefinitions[4];
+        var folderAt = twoPanes ? 4 : 2;
 
-        column.MinWidth = twoPanes ? FolderButtonLeast : 0;
-        column.MaxWidth = twoPanes ? FolderButtonMost : double.PositiveInfinity;
-        column.Width = twoPanes ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        choiceColumn.Width = twoPanes ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+        choiceColumn.MinWidth = twoPanes ? 0 : FolderButtonLeast;
+        choiceColumn.MaxWidth = twoPanes ? double.PositiveInfinity : FolderButtonMost;
+        folderColumn.MinWidth = twoPanes ? FolderButtonLeast : 0;
+        folderColumn.MaxWidth = twoPanes ? FolderButtonMost : 0;
+        folderColumn.Width = twoPanes ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Grid.SetRow(Choice, twoPanes ? 0 : 1);
+        Grid.SetColumn(Choice, twoPanes ? 2 : 0);
+        Grid.SetColumnSpan(Choice, twoPanes ? 1 : 7);
+        Choice.HorizontalAlignment = twoPanes ? Avalonia.Layout.HorizontalAlignment.Left : Avalonia.Layout.HorizontalAlignment.Stretch;
+        Choice.Margin = twoPanes ? new Thickness(0) : new Thickness(0, 8, 0, 0);
         FolderButton.MinWidth = FolderButtonLeast;
         FolderButton.MaxWidth = FolderButtonMost;
-        Grid.SetRow(FolderButton, twoPanes ? 0 : 1);
-        Grid.SetColumn(FolderButton, twoPanes ? 4 : 0);
-        Grid.SetColumnSpan(FolderButton, twoPanes ? 1 : 7);
-        FolderButton.HorizontalAlignment = twoPanes ? Avalonia.Layout.HorizontalAlignment.Stretch : Avalonia.Layout.HorizontalAlignment.Left;
-        FolderButton.Margin = twoPanes ? new Thickness(0) : new Thickness(0, 8, 0, 0);
+        Grid.SetRow(FolderButton, 0);
+        Grid.SetColumn(FolderButton, folderAt);
+        Grid.SetColumnSpan(FolderButton, 1);
+        FolderButton.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+        FolderButton.Margin = new Thickness(0);
     }
 
     /// <summary>

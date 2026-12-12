@@ -11,7 +11,8 @@
   <!-- The Review screen for the changes a push would send: the title
        strip, the review bar that does not scroll, and the sheet. From 1304 wide the sheet is two columns 32 apart, the main
        column and the panel of the push's files, which stays in view; under 1304 it is one column of at most 760 with the panel
-       as one line. A folder is not reviewed yet: its segment is drawn and disabled. -->
+       as one line. The choice has four segments, 180 wide each from 1304 wide; under it, the choice takes the second line of the
+       bar, as wide as the bar, in four equal segments with no icons. -->
   <UserControl.Styles>
     <Style Selector="Run.scope.pattern">
       <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"/>
@@ -22,6 +23,15 @@
     </Style>
     <Style Selector="review|ReviewView.onepane Border.pagerow">
       <Setter Property="Padding" Value="24,0,12,0"/>
+    </Style>
+    <!-- The page of the states before a review that take the head of a result: 32 at the sides at every width. The unstaged choice in one
+         pane stands at the bar's own inset, 24, so its tile, the bar's "Review" and the head of its result line up, and its last action
+         ends where the run button ends. -->
+    <Style Selector="review|ReviewView Border.resultpage">
+      <Setter Property="Padding" Value="32,24,32,32"/>
+    </Style>
+    <Style Selector="review|ReviewView.onepane Border.resultpage.unstaged">
+      <Setter Property="Padding" Value="24,24,24,32"/>
     </Style>
     <Style Selector="review|ReviewView Border.pageframe">
       <Setter Property="MaxWidth" Value="1292"/>
@@ -251,6 +261,11 @@
     <Style Selector="review|ReviewView ListBox.segmented ListBoxItem:disabled TextBlock.segment">
       <Setter Property="Foreground" Value="{DynamicResource ink-disabled}"/>
     </Style>
+    <!-- While a review runs the choice is disabled, and the chosen segment keeps its words and icon in ink on line-strong (6.37:1); the
+         segments not chosen are the ones that dim. -->
+    <Style Selector="review|ReviewView ListBox.segmented ListBoxItem:selected:disabled TextBlock.segment">
+      <Setter Property="Foreground" Value="{DynamicResource ink}"/>
+    </Style>
 
     <!-- The chosen segment of the review bar is the strongest grey on the bar: line-strong, no edge and no shadow, its words at 600 in ink
          and its icon in ink. -->
@@ -265,6 +280,34 @@
     <Style Selector="review|ReviewView ListBox.segmented ListBoxItem:selected parts|Icon.segicon">
       <Setter Property="Stroke" Value="{DynamicResource ink}"/>
     </Style>
+    <Style Selector="review|ReviewView ListBox.segmented ListBoxItem:selected:disabled parts|Icon.segicon">
+      <Setter Property="Stroke" Value="{DynamicResource ink}"/>
+    </Style>
+
+    <!-- The cue of the result held during a rerun: in the bar's free room on its first line, from the folder button's column (hidden
+         for the unstaged choice) to the run button; in one pane the choice is on the second line, so the room starts after the word. -->
+    <Style Selector="review|ReviewView Grid#PreviousResultCue">
+      <Setter Property="Grid.Column" Value="4"/>
+      <Setter Property="Grid.ColumnSpan" Value="2"/>
+    </Style>
+    <Style Selector="review|ReviewView.onepane Grid#PreviousResultCue">
+      <Setter Property="Grid.Column" Value="2"/>
+      <Setter Property="Grid.ColumnSpan" Value="4"/>
+    </Style>
+
+    <!-- The four segments of the choice: 180 each beside the word, so that "Unstaged changes" fits at 600 with its icon. In one pane
+         the choice is the bar's second line: the segments share its width, with padding 8 and no icons (they are decorative; the
+         spoken names stay). -->
+    <Style Selector="review|ReviewView ListBox.choice ListBoxItem">
+      <Setter Property="Width" Value="180"/>
+    </Style>
+    <Style Selector="review|ReviewView.onepane ListBox.choice ListBoxItem">
+      <Setter Property="Width" Value="NaN"/>
+      <Setter Property="Padding" Value="8,0"/>
+    </Style>
+    <Style Selector="review|ReviewView.onepane ListBox.choice Panel.segicons">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
 
   </UserControl.Styles>
 
@@ -274,24 +317,31 @@
          right end the run button. -->
     <Border Grid.Row="1" BorderBrush="{DynamicResource line}" BorderThickness="0,0,0,1" Padding="32,4,32,12">
       <Border Name="Bar" MaxWidth="1292" HorizontalAlignment="Stretch">
-        <Grid Name="BarGrid" ColumnDefinitions="Auto,12,Auto,12,Auto,*,Auto" RowDefinitions="Auto,Auto">
+        <!-- The first row is at least as high as the run button, so the hairline under the bar stays put whether the button shows. -->
+        <Grid Name="BarGrid" ColumnDefinitions="Auto,12,Auto,12,Auto,*,Auto">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" MinHeight="36"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
           <TextBlock Theme="{StaticResource type-body}" FontWeight="Medium" VerticalAlignment="Center" Text="Review"/>
-          <parts:SegmentedList Grid.Column="2" Classes="segmented" ItemsSource="{Binding Choices}"
+          <parts:SegmentedList Name="Choice" Grid.Column="2" Classes="segmented choice" ItemsSource="{Binding Choices}"
                                SelectedItem="{Binding SelectedChoice, Mode=TwoWay}" IsEnabled="{Binding !IsBusy}"
                                AutomationProperties.Name="What to review">
             <parts:SegmentedList.ItemTemplate>
               <DataTemplate DataType="review:ReviewChoiceViewModel" x:DataType="review:ReviewChoiceViewModel">
                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" AutomationProperties.Name="{Binding SpokenName}">
-                  <parts:Icon Classes="segicon" Data="{StaticResource i-branch}" Width="14" Height="14" IsVisible="{Binding IsChanges}"/>
-                  <parts:Icon Classes="segicon" Data="{StaticResource i-staged}" Width="14" Height="14" IsVisible="{Binding IsStaged}"/>
-                  <parts:Icon Classes="segicon" Data="{StaticResource i-folder}" Width="14" Height="14" IsVisible="{Binding IsFolder}"/>
+                  <Panel Classes="segicons" VerticalAlignment="Center">
+                    <parts:Icon Classes="segicon" Data="{StaticResource i-branch}" Width="14" Height="14" IsVisible="{Binding IsChanges}"/>
+                    <parts:Icon Classes="segicon" Data="{StaticResource i-staged}" Width="14" Height="14" IsVisible="{Binding IsStaged}"/>
+                    <parts:Icon Classes="segicon" Data="{StaticResource i-folder}" Width="14" Height="14" IsVisible="{Binding IsFolder}"/>
+                    <parts:Icon Classes="segicon" Data="{StaticResource i-unstaged}" Width="14" Height="14" IsVisible="{Binding IsUnstaged}"/>
+                  </Panel>
                   <TextBlock Classes="segment" Theme="{StaticResource type-body}" Text="{Binding Label}"/>
                 </StackPanel>
               </DataTemplate>
             </parts:SegmentedList.ItemTemplate>
             <parts:SegmentedList.Styles>
               <Style Selector="ListBoxItem" x:DataType="review:ReviewChoiceViewModel">
-                <Setter Property="Width" Value="164"/>
                 <Setter Property="IsEnabled" Value="{Binding IsAvailable}"/>
               </Style>
             </parts:SegmentedList.Styles>
@@ -334,6 +384,15 @@
               </StackPanel>
             </Border>
           </Popup>
+          <!-- A rerun of the unstaged changes with a result held: which review the page shows, in the bar that does not scroll, so it stays in
+               view when the strip in the head has scrolled away. It takes no tab stop and is not announced (the strip is). -->
+          <Grid Name="PreviousResultCue" ColumnDefinitions="Auto,*" ColumnSpacing="6" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"
+                IsVisible="{Binding ShowsPreviousUnstagedResult}" AutomationProperties.Name="{Binding PreviousUnstagedResultText}"
+                ToolTip.Tip="{Binding PreviousUnstagedResultText}">
+            <parts:Icon Data="{StaticResource i-time}" Width="14" Height="14" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center"
+                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding PreviousUnstagedResultCue}"/>
+          </Grid>
           <parts:BusyButton Name="RunButton" Grid.Column="6" Classes="cf" IsVisible="{Binding Run.ShowsInBar}" Classes.main="{Binding Run.IsMain}" Classes.outlined="{Binding Run.IsSecond}"
                             IsBusy="{Binding IsBusy}" Command="{Binding Run.PressCommand}" AutomationProperties.Name="{Binding Run.Name}">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -350,7 +409,7 @@
     <!-- The states before a review of the staged changes take the head of a result, in the main column: the 44 tile in idle (well with a ring and
          the staged glyph), the title, the one action at the right of that row, then the facts, a body line and the list of files. -->
     <ScrollViewer Name="ResultEmpty" Grid.Row="2" IsVisible="{Binding Run.ShowsResultEmpty}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-      <Border Classes="pagerow" Padding="32,24,32,32">
+      <Border Classes="pagerow resultpage" Classes.unstaged="{Binding IsUnstagedChosen}">
         <Border Classes="pageframe">
         <Panel>
         <Border Classes="pagecolumn">
@@ -360,15 +419,19 @@
                  so it is no way to review unstaged changes). The index
                  cannot be read: Open Doctor, then Try again filled. When the row is too narrow for the slot it takes its own row under the title. -->
             <Grid Name="StagedHead" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" MinHeight="44">
-              <Border Classes="badge" Classes.idle="{Binding !Verdict.IsUnreadable}" Classes.refused="{Binding Verdict.IsUnreadable}" VerticalAlignment="Top" Margin="0,0,14,0">
+              <Border Classes="badge" Classes.idle="{Binding Verdict.ShowsIdleTile}" Classes.refused="{Binding Verdict.IsUnreadable}" Classes.running="{Binding Verdict.IsRunning}"
+                      VerticalAlignment="Top" Margin="0,0,14,0">
                 <Panel>
                   <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource ink-2}"
-                              IsVisible="{Binding !Verdict.IsUnreadable}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                              IsVisible="{Binding Verdict.ShowsIdleStagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  <parts:Icon Data="{StaticResource i-unstaged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource ink-2}"
+                              IsVisible="{Binding Verdict.ShowsIdleUnstagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                   <parts:Icon Data="{StaticResource i-alert}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-block}"
                               IsVisible="{Binding Verdict.IsUnreadable}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  <parts:TurningRing Width="24" Height="24" IsVisible="{Binding Verdict.IsRunning}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Panel>
               </Border>
-              <TextBlock Name="StagedTitle" Grid.Column="1" Theme="{StaticResource type-verdict}" VerticalAlignment="Center" Text="{Binding Verdict.Heading}"/>
+              <TextBlock Name="StagedTitle" Grid.Column="1" Theme="{StaticResource type-verdict}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Verdict.Heading}"/>
               <StackPanel Name="StagedActions" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="14,0,0,0">
                 <Border Name="StatusSlot" Width="200" IsVisible="{Binding Verdict.ShowsCheckAgain}" VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" IsVisible="{Binding Check.HasNote}"
@@ -386,7 +449,7 @@
                     <TextBlock Theme="{StaticResource type-body-strong}" Text="Check again"/>
                   </StackPanel>
                 </parts:BusyButton>
-                <parts:BusyButton Name="StagedRunButton" Classes="cf main" IsVisible="{Binding Verdict.HasButton}"
+                <parts:BusyButton Name="StagedRunButton" Classes="cf main" IsVisible="{Binding Run.ShowsInHead}"
                                   IsBusy="{Binding IsBusy}" Command="{Binding Run.PressCommand}" AutomationProperties.Name="{Binding Run.Name}">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <parts:Icon IsVisible="{Binding !IsBusy}" Data="{StaticResource i-review}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
@@ -394,6 +457,13 @@
                     <TextBlock Theme="{StaticResource type-body-strong}" Text="{Binding Run.Text}"/>
                   </StackPanel>
                 </parts:BusyButton>
+                <Button Name="StagedInsteadButton" Classes="cf second" IsVisible="{Binding Verdict.ShowsStagedInstead}" IsEnabled="{Binding !IsBusy}"
+                        Command="{Binding ReviewStagedInsteadCommand}" AutomationProperties.Name="Review staged changes instead">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <parts:Icon Data="{StaticResource i-staged}" Width="16" Height="16" Stroke="{Binding $parent[Button].Foreground}"/>
+                    <TextBlock Theme="{StaticResource type-body-strong}" Text="Review staged changes instead"/>
+                  </StackPanel>
+                </Button>
                 <Button Name="OpenDoctorButton" Classes="cf second" IsVisible="{Binding Verdict.ShowsTryAgain}" Command="{Binding OpenDoctorFromReviewCommand}"
                         AutomationProperties.Name="Open Doctor">
                   <StackPanel Orientation="Horizontal" Spacing="8">
@@ -413,8 +483,21 @@
               <Border Name="StatusRow" Grid.Row="1" Grid.ColumnSpan="3" IsVisible="False" Margin="58,6,0,0"/>
             </Grid>
 
+            <!-- While a review that was started from this head runs: its one plain piece, "Reading unstaged changes, then checking them." -->
+            <ItemsControl Name="ResultEmptyCounts" ItemsSource="{Binding Verdict.Counts}" IsVisible="{Binding Verdict.HasCounts}" Margin="0,10,0,0">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="review:CountPieceViewModel" x:DataType="review:CountPieceViewModel">
+                  <TextBlock Theme="{StaticResource type-lead}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" Text="{Binding Text}"/>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
             <StackPanel Orientation="Horizontal" Spacing="20" Margin="0,14,0,0">
-              <ItemsControl ItemsSource="{Binding Verdict.Facts}">
+              <!-- While that review runs, in place of the facts: the bar of a running review, 320 by 4, radius 2, hover, its piece in ink.
+                   Its size is not known, so the piece moves along it and no fraction is said. -->
+              <parts:ProgressTrack Name="ResultEmptyWorkingBar" Width="320" Height="4" Fraction="-1" Track="{DynamicResource hover}" Fill="{DynamicResource ink}"
+                                   VerticalAlignment="Center" IsVisible="{Binding Verdict.ShowsWorkingBar}"/>
+              <ItemsControl ItemsSource="{Binding Verdict.Facts}" IsVisible="{Binding Verdict.HasFacts}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <StackPanel Orientation="Horizontal" Spacing="20"/>
@@ -426,7 +509,9 @@
                       <parts:Icon Data="{StaticResource i-branch}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommits}"/>
                       <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsFiles}"/>
                       <parts:Icon Data="{StaticResource i-staged}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsStaged}"/>
+                      <parts:Icon Data="{StaticResource i-unstaged}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsUnstaged}"/>
                       <parts:Icon Data="{StaticResource i-commit}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommit}"/>
+                      <parts:Icon Data="{StaticResource i-time}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsTime}"/>
                       <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center"
                                  AutomationProperties.Name="{Binding Spoken}">
                         <Run Text="{Binding Text}"/><Run FontFamily="{StaticResource code-font}" FontSize="13" Foreground="{DynamicResource ink}" Text="{Binding Code}"/>
@@ -437,7 +522,11 @@
               </ItemsControl>
               <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding Run.ShowsReadyRules}">
                 <parts:Icon Data="{StaticResource i-rules}" Width="15" Height="15" Stroke="{DynamicResource ink-3}"/>
-                <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center" Text="{Binding RulesLine.ReadyText}"/>
+                <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center"
+                           IsVisible="{Binding !Verdict.IsUnstagedBlank}" Text="{Binding RulesLine.ReadyText}"/>
+                <!-- The unstaged changes are no push: the same count, said neutrally. -->
+                <TextBlock Name="NeutralRules" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum" VerticalAlignment="Center"
+                           IsVisible="{Binding Verdict.IsUnstagedBlank}" Text="{Binding RulesLine.NeutralText}"/>
               </StackPanel>
             </StackPanel>
 
@@ -447,9 +536,9 @@
             </TextBlock>
 
             <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="0,10,0,0"
-                       AutomationProperties.Name="{Binding Verdict.Lead}">
-              <Run Text="{Binding Verdict.LeadBefore}"/><Run FontFamily="{StaticResource code-font}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}"
-                       Text="{Binding Verdict.LeadCode}"/><Run Text="{Binding Verdict.LeadAfter}"/>
+                       IsVisible="{Binding Verdict.HasLead}" AutomationProperties.Name="{Binding Verdict.Lead}">
+              <Run Text="{Binding Verdict.LeadBefore, Converter={x:Static parts:PathBreaks.Hyphens}}"/><Run FontFamily="{StaticResource code-font}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ink}"
+                       Text="{Binding Verdict.LeadCode, Converter={x:Static parts:PathBreaks.Display}}"/><Run Text="{Binding Verdict.LeadAfter, Converter={x:Static parts:PathBreaks.Hyphens}}"/>
             </TextBlock>
 
             <review:FilesPanel Classes="inline-other" Margin="0,20,0,0" IsVisible="{Binding Pane.IsOnePane}" DataContext="{Binding}"/>
@@ -554,9 +643,15 @@
                           <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-block}"
                                       IsVisible="{Binding ShowsBlockStagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-warn}"
-                                      IsVisible="{Binding ShowsWarnTile}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                      IsVisible="{Binding ShowsWarnStagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <parts:Icon Data="{StaticResource i-staged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource page}"
                                       IsVisible="{Binding IsStagedClean}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          <parts:Icon Data="{StaticResource i-unstaged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-block}"
+                                      IsVisible="{Binding ShowsBlockUnstagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          <parts:Icon Data="{StaticResource i-unstaged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource on-warn}"
+                                      IsVisible="{Binding ShowsWarnUnstagedGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          <parts:Icon Data="{StaticResource i-unstaged}" Width="24" Height="24" StrokeThickness="1.8" Stroke="{DynamicResource page}"
+                                      IsVisible="{Binding IsUnstagedClean}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <parts:Icon Data="M8 4v5M8 11.9v.1" Width="24" Height="24" StrokeThickness="2.4" Stroke="{DynamicResource on-solid}"
                                       IsVisible="{Binding IsIncomplete}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <parts:TurningRing Width="24" Height="24" IsVisible="{Binding IsRunning}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -597,6 +692,11 @@
                               <parts:EffectMark Classes="warn" Kind="Warn" Width="16" Height="16" VerticalAlignment="Center"/>
                               <TextBlock Theme="{StaticResource type-h3}" VerticalAlignment="Center" Text="{Binding Text}"/>
                             </StackPanel>
+                            <!-- Files the review could not check, beside the other counts: the neutral off glyph, never a warning's mark. -->
+                            <StackPanel Classes="notchecked" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsNotChecked}">
+                              <parts:Icon Data="{StaticResource i-off}" Width="16" Height="16" Stroke="{DynamicResource off}" VerticalAlignment="Center"/>
+                              <TextBlock Theme="{StaticResource type-h3}" VerticalAlignment="Center" Text="{Binding Text}"/>
+                            </StackPanel>
                             <Border Classes="piece" Background="{DynamicResource hover}" Padding="12,0,4,0" IsVisible="{Binding IsFilter}">
                               <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <TextBlock Theme="{StaticResource type-body}" FontWeight="500" VerticalAlignment="Center" Text="Only"/>
@@ -631,7 +731,8 @@
                             <parts:Icon Data="{StaticResource i-branch}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommits}"/>
                             <parts:Icon Data="{StaticResource i-file}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsFiles}"/>
                             <parts:Icon Data="{StaticResource i-staged}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsStaged}"/>
-                      <parts:Icon Data="{StaticResource i-commit}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommit}"/>
+                            <parts:Icon Data="{StaticResource i-unstaged}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsUnstaged}"/>
+                            <parts:Icon Data="{StaticResource i-commit}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsCommit}"/>
                             <parts:Icon Data="{StaticResource i-time}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" IsVisible="{Binding IsTime}"/>
                             <TextBlock Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" FontFeatures="+tnum"
                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.Name="{Binding Spoken}">
@@ -641,6 +742,24 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
+
+                    <!-- A review of the unstaged changes started from the bar, while it runs: the bar of a running review in place of the facts,
+                         as in the head of a result. -->
+                    <parts:ProgressTrack Classes="workingbar" Width="320" Height="4" Fraction="-1" Track="{DynamicResource hover}" Fill="{DynamicResource ink}"
+                                         HorizontalAlignment="Left" Margin="0,10,0,0" IsVisible="{Binding ShowsWorkingBar}"/>
+
+                    <!-- A rerun of the unstaged changes with a result on the page: the results below stay the last review's until this one
+                         ends, and their copying and fixes wait. The strip of the staged changes' look; it is announced when it appears. -->
+                    <Border Name="PreviousResultStrip" DataContext="{Binding $parent[review:ReviewView].((review:ReviewViewModel)DataContext)}" x:DataType="review:ReviewViewModel"
+                            IsVisible="{Binding ShowsPreviousUnstagedResult}" Background="{DynamicResource side}" CornerRadius="10" MinHeight="36" Padding="12,8,14,8"
+                            Margin="0,14,0,0" HorizontalAlignment="Left"
+                            AutomationProperties.Name="{Binding PreviousUnstagedResultText}" AutomationProperties.LiveSetting="Polite">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
+                        <parts:Icon Data="{StaticResource i-info}" Width="16" Height="16" Stroke="{DynamicResource ink-2}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Theme="{StaticResource type-body}" FontWeight="500" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Text="{Binding PreviousUnstagedResultText}"/>
+                      </Grid>
+                    </Border>
 
                     <StackPanel IsVisible="{Binding LeavesOutAsFact}" Orientation="Horizontal" Spacing="6" Margin="0,10,0,0">
                       <parts:Icon Data="{StaticResource i-info}" Width="15" Height="15" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
@@ -659,8 +778,16 @@
                     </Border>
                   </StackPanel>
 
-                  <!-- In one pane the panel is one line under the verdict. -->
-                  <review:FilesPanel Classes="inline-other" Margin="0,20,0,0" IsVisible="{Binding Pane.IsOnePane}" DataContext="{Binding}"/>
+                  <!-- In one pane the panel is one line under the verdict. For the unstaged changes it is the result's own list of files, folded,
+                       right under the verdict (and its held-result strip), before the reasons: the tail then lists none. -->
+                  <Panel IsVisible="{Binding !IsUnstagedChosen}">
+                    <review:FilesPanel Classes="inline-other" Margin="0,20,0,0" IsVisible="{Binding Pane.IsOnePane}" DataContext="{Binding}"/>
+                  </Panel>
+                  <Panel IsVisible="{Binding IsUnstagedChosen}">
+                    <Panel IsVisible="{Binding Panel.HasAny}">
+                      <review:FilesPanel Classes="inline-result" Margin="0,20,0,0" IsVisible="{Binding Pane.IsOnePane}" DataContext="{Binding}"/>
+                    </Panel>
+                  </Panel>
 
                   <!-- An incomplete review: the reasons, in the form of findings; the tool's own message opens. -->
                   <StackPanel IsVisible="{Binding Reasons.HasAny}" Margin="0,20,0,0">
@@ -690,7 +817,12 @@
                                 </StackPanel>
                               </Grid>
                               <StackPanel Classes="reasonbody" IsVisible="{Binding IsOpen}">
-                                <Border Background="{DynamicResource page}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="12" Padding="12,10" ClipToBounds="True">
+                                <!-- A file the unstaged review could not check: what to do about it, as a sentence. Any other reason keeps the
+                                     tool's own message in the code box. -->
+                                <SelectableTextBlock Classes="reasonprose" Theme="{StaticResource type-body}" Foreground="{DynamicResource ink-2}" TextWrapping="Wrap"
+                                                     MaxWidth="640" HorizontalAlignment="Left" IsVisible="{Binding IsProse}" Text="{Binding Message}"/>
+                                <Border Background="{DynamicResource page}" BorderBrush="{DynamicResource line}" BorderThickness="1" CornerRadius="12" Padding="12,10" ClipToBounds="True"
+                                        IsVisible="{Binding !IsProse}">
                                   <ScrollViewer MaxHeight="200" HorizontalScrollBarVisibility="Disabled">
                                     <SelectableTextBlock Theme="{StaticResource code}" TextWrapping="Wrap" Text="{Binding Message}"/>
                                   </ScrollViewer>
@@ -744,22 +876,31 @@
                       <parts:Icon Grid.Column="1" Data="{StaticResource i-file}" Width="16" Height="16" Stroke="{DynamicResource ink-3}"/>
                       <TextBlock Grid.Column="2" Theme="{StaticResource code-strong}" TextTrimming="PrefixCharacterEllipsis"
                                  VerticalAlignment="Center" ToolTip.Tip="{Binding Path}" Text="{Binding Path}"/>
-                      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="14">
-                          <StackPanel Orientation="Horizontal" Spacing="5" MinWidth="34">
-                            <parts:EffectMark Classes="block" Kind="Block" Width="14" Height="14" IsVisible="{Binding HasBlock}"/>
-                            <TextBlock Theme="{StaticResource type-meta-strong}" FontFeatures="+tnum" IsVisible="{Binding HasBlock}" Text="{Binding BlockText}"/>
+                      <!-- The counts, then the status column: 40 (12 apart from the counts, 28 for the note) on every line of a list that
+                           has a new file, else nothing, so the counts of every line stand at one place. -->
+                      <Grid Grid.Column="3" ColumnDefinitions="Auto,Auto" VerticalAlignment="Center">
+                        <StackPanel Classes="linecounts" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="14">
+                            <StackPanel Orientation="Horizontal" Spacing="5" MinWidth="34">
+                              <parts:EffectMark Classes="block" Kind="Block" Width="14" Height="14" IsVisible="{Binding HasBlock}"/>
+                              <TextBlock Theme="{StaticResource type-meta-strong}" FontFeatures="+tnum" IsVisible="{Binding HasBlock}" Text="{Binding BlockText}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5" MinWidth="34">
+                              <parts:EffectMark Classes="warn" Kind="Warn" Width="14" Height="14" IsVisible="{Binding HasWarn}"/>
+                              <TextBlock Theme="{StaticResource type-meta-strong}" FontFeatures="+tnum" IsVisible="{Binding HasWarn}" Text="{Binding WarnText}"/>
+                            </StackPanel>
                           </StackPanel>
-                          <StackPanel Orientation="Horizontal" Spacing="5" MinWidth="34">
-                            <parts:EffectMark Classes="warn" Kind="Warn" Width="14" Height="14" IsVisible="{Binding HasWarn}"/>
-                            <TextBlock Theme="{StaticResource type-meta-strong}" FontFeatures="+tnum" IsVisible="{Binding HasWarn}" Text="{Binding WarnText}"/>
+                          <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasFixedFindings}">
+                            <parts:Icon Data="{StaticResource i-check}" Width="14" Height="14" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
+                            <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" Text="{Binding FixedText}"/>
                           </StackPanel>
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasFixedFindings}">
-                          <parts:Icon Data="{StaticResource i-check}" Width="14" Height="14" Stroke="{DynamicResource ink-3}" VerticalAlignment="Center"/>
-                          <TextBlock Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" VerticalAlignment="Center" Text="{Binding FixedText}"/>
-                        </StackPanel>
-                      </StackPanel>
+                        <!-- A file new to git, in a review of the unstaged changes: the note at the right end of the status column. -->
+                        <Panel Grid.Column="1" Width="{Binding StatusColumnWidth}">
+                          <TextBlock Classes="newnote" Theme="{StaticResource type-meta}" Foreground="{DynamicResource ink-2}" HorizontalAlignment="Right"
+                                     VerticalAlignment="Center" IsVisible="{Binding IsNew}" Text="new"/>
+                        </Panel>
+                      </Grid>
                     </Grid>
                   </Button>
                 </Border>
@@ -908,8 +1049,10 @@
                 <StackPanel DataContext="{Binding Model}" x:DataType="review:ReviewViewModel">
                   <Border IsVisible="{Binding HasFiles}" BorderBrush="{DynamicResource line}" BorderThickness="0,1,0,0"/>
 
-                  <Panel IsVisible="{Binding Panel.HasAny}">
-                    <review:FilesPanel Classes="inline-result" Margin="0,32,0,0" IsVisible="{Binding Pane.IsOnePane}" DataContext="{Binding}"/>
+                  <Panel IsVisible="{Binding !IsUnstagedChosen}">
+                    <Panel IsVisible="{Binding Panel.HasAny}">
+                      <review:FilesPanel Classes="inline-result" Margin="0,32,0,0" IsVisible="{Binding Pane.IsOnePane}" DataContext="{Binding}"/>
+                    </Panel>
                   </Panel>
                 </StackPanel>
               </Border>

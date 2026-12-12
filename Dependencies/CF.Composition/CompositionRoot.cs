@@ -56,7 +56,8 @@ public static class CompositionRoot
             Analyses = analyses,
             SettingsFile = settingsFile,
             History = history,
-            Status = git
+            Status = git,
+            UnstagedChanges = new UnstagedGitChanges(processRunner)
         });
         var setup = new SetupService(new SetupServiceParts
         {
@@ -119,13 +120,18 @@ public static class CompositionRoot
         return string.IsNullOrEmpty(name) ? "commitfence" : name;
     }
 
-    private static ReviewService CreateReviewService(ReviewServiceRequest request)
+    /// <summary>
+    /// The review service: named files, and the review of a repository, whose staged, pushed, range, folder and unstaged
+    /// reviews share the settings reader, the file reviewer and the file system. The review of unstaged changes uses the
+    /// discovery the request supplies and the same parts as the review of a change set.
+    /// </summary>
+    internal static ReviewService CreateReviewService(ReviewServiceRequest request)
     {
         var parts = request.Parts;
         var settings = new SettingsInTree(parts.FileSystem, request.SettingsFile, parts.ProductInfo.Version);
         var fileReviewer = new FileReviewer(parts.FileSystem, request.Languages, request.Analyses);
         var namedFiles = new NamedFilesReview(parts.Clock, settings, fileReviewer, parts.FileSystem);
-        var changeSetReview = CreateChangeSetReview(new ChangeSetReviewRequest
+        var changeSetParts = CreateChangeSetReviewParts(new ChangeSetReviewRequest
         {
             Parts = parts,
             Languages = request.Languages,
@@ -138,22 +144,23 @@ public static class CompositionRoot
             Git = parts.Git,
             ProgramLock = new FileProgramLock(),
             ChangeResolver = new ChangeResolver(parts.Git, request.Languages, parts.FileSystem),
-            ChangeSetReview = changeSetReview,
-            History = request.History
+            ChangeSetReview = new ChangeSetReview(changeSetParts),
+            History = request.History,
+            UnstagedReview = new UnstagedFileReview(request.UnstagedChanges, changeSetParts)
         });
 
         return new ReviewService(namedFiles, tree, new PushScopeFinder(parts.Git), new StagedScopeFinder(parts.Git, request.Status));
     }
 
-    private static ChangeSetReview CreateChangeSetReview(ChangeSetReviewRequest request)
+    private static ChangeSetReviewParts CreateChangeSetReviewParts(ChangeSetReviewRequest request)
     {
-        return new ChangeSetReview(new ChangeSetReviewParts
+        return new ChangeSetReviewParts
         {
             Languages = request.Languages,
             Settings = request.Settings,
             FileReviewer = request.FileReviewer,
             Git = request.Parts.Git,
             FileSystem = request.Parts.FileSystem
-        });
+        };
     }
 }

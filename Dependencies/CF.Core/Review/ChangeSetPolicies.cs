@@ -26,11 +26,24 @@ internal sealed class ChangeSetPolicies
 
     public IReadOnlyList<FileRule> ReadFileRules()
     {
+        return FileRulesOf(_languages, _files.Tree.Folder, _files.Settings);
+    }
+
+    /// <summary>
+    /// The rules the repository's own files set, such as its .editorconfig, with their effect under the strictness of the
+    /// settings: the display metadata of a finding from such a file. Shared by every review of a change, whichever copy of
+    /// the files it judges.
+    /// </summary>
+    /// <param name="languages">The languages that may list rules of the repository's files.</param>
+    /// <param name="repositoryFolder">The top folder of the repository, whatever settings file the review was given.</param>
+    /// <param name="settings">The settings of the review; null for none, which judges under the standard strictness.</param>
+    /// <returns>The rules; none when a file that sets them cannot be read.</returns>
+    public static IReadOnlyList<FileRule> FileRulesOf(IReadOnlyList<ILanguage> languages, string repositoryFolder, RuleSettings settings)
+    {
         try
         {
-            var settings = _files.Settings;
             var strictness = settings == null ? null : settings.Strictness;
-            var listings = new FileRules(_languages).List(SettingsFileName.PathIn(_files.Tree.Folder), strictness);
+            var listings = new FileRules(languages).List(SettingsFileName.PathIn(repositoryFolder), strictness);
             var rules = new List<FileRule>();
 
             foreach(var listing in listings)

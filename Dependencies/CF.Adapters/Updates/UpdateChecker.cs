@@ -51,11 +51,13 @@ internal sealed class UpdateChecker
     /// <summary>
     /// The name of the download for an OS and processor and a kind of folder (the release workflow makes these: a .zip
     /// on Windows and for the macOS app, a .tar.gz on Linux and for the macOS command line, which keep the programs
-    /// executable), or
-    /// null when there is none.
+    /// executable; the lightweight command line is a .tar.gz for Linux x64 only), or null when there is none.
     /// </summary>
     public static string GetPackageName(string runtimeIdentifier, PackageKind kind)
     {
+        if(kind == PackageKind.LightweightCommandLine)
+            return runtimeIdentifier == "linux-x64" ? "commitfence-cli-linux-x64-lightweight.tar.gz" : null;
+
         if(runtimeIdentifier == "win-x64" || runtimeIdentifier == "win-arm64")
             return kind == PackageKind.App ? $"CommitFence-{runtimeIdentifier}.zip" : $"commitfence-cli-{runtimeIdentifier}.zip";
 

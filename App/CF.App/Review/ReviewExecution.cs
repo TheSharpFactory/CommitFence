@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using CF.Core.Changes;
@@ -32,56 +33,84 @@ internal sealed class ReviewExecution
         return Task.Run(work.Run);
     }
 
+    /// <summary>
+    /// Runs one review of the kind asked for. Each kind goes its own way: the push is looked up first, the staged changes are read
+    /// from the index first, a folder is reviewed as the working folder holds it, and the unstaged changes go to the review at once,
+    /// with nothing looked up before. The outcome names the kind it was run for.
+    /// </summary>
     public ReviewRunOutcome Execute(ReviewKind kind, string target)
     {
-        if(kind == ReviewKind.Staged)
-            return ExecuteStaged();
-
-        var isFolder = kind == ReviewKind.Folder;
-        var answer = isFolder ? null : _review.FindPushScope(_folder.FolderPath);
-
-        if(answer != null && answer.Scope == null)
-            return new ReviewRunOutcome(answer, null, null, new Dictionary<Finding, RuleInfo>());
-
-        var scope = answer == null ? ReviewScope.ForWholeFolder(target) : answer.Scope.WithSource(ReviewSource.App);
-
-        try
+        switch(kind)
         {
-            var result = _review.ReviewChanges(_folder.FolderPath, scope, null);
+            case ReviewKind.Push:
+                return ExecutePush();
+            case ReviewKind.Staged:
+                return ExecuteStaged();
+            case ReviewKind.Folder:
+                return ExecuteFolder(target);
+            case ReviewKind.Unstaged:
+                return ExecuteUnstaged();
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind of review.");
+        }
+    }
 
-            return new ReviewRunOutcome(answer, result, null, RulesBehind(result));
-        }
-        catch(SettingsException exception)
-        {
-            var shown = SettingsFileName.Default + " (in the working folder)";
+    private ReviewRunOutcome ExecutePush()
+    {
+        var answer = _review.FindPushScope(_folder.FolderPath);
 
-            return new ReviewRunOutcome(answer, null, SettingsFileName.FormatError(shown, exception), new Dictionary<Finding, RuleInfo>());
-        }
-        catch(ReviewTargetException exception)
-        {
-            return new ReviewRunOutcome(answer, null, exception.Message, new Dictionary<Finding, RuleInfo>());
-        }
+        if(answer.Scope == null)
+            return new ReviewRunOutcome(answer, null, null, new Dictionary<Finding, RuleInfo>()) { Kind = ReviewKind.Push };
+
+        return Review(answer, answer.Scope.WithSource(ReviewSource.App), ReviewKind.Push);
+    }
+
+    private ReviewRunOutcome ExecuteFolder(string target)
+    {
+        return Review(null, ReviewScope.ForWholeFolder(target), ReviewKind.Folder);
     }
 
     private ReviewRunOutcome ExecuteStaged()
     {
         var staged = _review.FindStaged(_folder.FolderPath);
+        var ran = Review(null, ReviewScope.ForStaged().WithSource(ReviewSource.App), ReviewKind.Staged);
 
+        if(ran.Result == null)
+            return ran;
+
+        return ran with { Staged = staged };
+    }
+
+    /// <summary>
+    /// One call to the review, with the scope of the unstaged changes. Neither the index nor the push is looked up before it: what
+    /// the result says comes from that one call alone.
+    /// </summary>
+    private ReviewRunOutcome ExecuteUnstaged()
+    {
+        return Review(null, ReviewScope.ForUnstaged().WithSource(ReviewSource.App), ReviewKind.Unstaged);
+    }
+
+    /// <summary>
+    /// Asks the body for the review of a scope. A settings file that cannot be used, or a target that cannot be, comes back as the
+    /// problem the banner shows, and the result is then null.
+    /// </summary>
+    private ReviewRunOutcome Review(PushScopeAnswer answer, ReviewScope scope, ReviewKind kind)
+    {
         try
         {
-            var result = _review.ReviewChanges(_folder.FolderPath, ReviewScope.ForStaged().WithSource(ReviewSource.App), null);
+            var result = _review.ReviewChanges(_folder.FolderPath, scope, null);
 
-            return new ReviewRunOutcome(null, result, null, RulesBehind(result)) { Staged = staged };
+            return new ReviewRunOutcome(answer, result, null, RulesBehind(result)) { Kind = kind };
         }
         catch(SettingsException exception)
         {
             var shown = SettingsFileName.Default + " (in the working folder)";
 
-            return new ReviewRunOutcome(null, null, SettingsFileName.FormatError(shown, exception), new Dictionary<Finding, RuleInfo>());
+            return new ReviewRunOutcome(answer, null, SettingsFileName.FormatError(shown, exception), new Dictionary<Finding, RuleInfo>()) { Kind = kind };
         }
         catch(ReviewTargetException exception)
         {
-            return new ReviewRunOutcome(null, null, exception.Message, new Dictionary<Finding, RuleInfo>());
+            return new ReviewRunOutcome(answer, null, exception.Message, new Dictionary<Finding, RuleInfo>()) { Kind = kind };
         }
     }
 

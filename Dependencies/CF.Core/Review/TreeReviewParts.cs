@@ -4,8 +4,8 @@ using CF.Core.Ports;
 namespace CF.Core.Review;
 
 /// <summary>
-/// What a review of a repository's trees works with: the clock, git, the lock against an update, the finder
-/// of changes, the review of one change set, and where the history of reviews is kept.
+/// What a review of a repository works with: the clock, git, the lock against an update, the finder of changes, the review
+/// of one change set, the review of the unstaged changes, and where the history of reviews is kept.
 /// </summary>
 public sealed class TreeReviewParts
 {
@@ -26,4 +26,10 @@ public sealed class TreeReviewParts
 
     /// <summary>Keeps the history of the reviews of pushes; null keeps none.</summary>
     public IReviewHistory History { get; init; }
+
+    /// <summary>
+    /// Reviews what the working folder changed and is not staged; null makes every review of unstaged changes incomplete,
+    /// with the reason.
+    /// </summary>
+    public UnstagedFileReview UnstagedReview { get; init; }
 }

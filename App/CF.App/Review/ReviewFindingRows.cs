@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -21,6 +22,8 @@ internal sealed class ReviewFindingRows
 
     private static int ShortCommitLength { get; } = 7;
 
+    private static string TimeFormat { get; } = "HH:mm";
+
     private static int StartOpenUpTo { get; } = 20;
 
     private readonly ReviewViewModel _model;
@@ -31,6 +34,7 @@ internal sealed class ReviewFindingRows
     private string _pushCommit = string.Empty;
     private string _stagedCommit = string.Empty;
     private string _folderCommit = string.Empty;
+    private string _unstagedTime = string.Empty;
 
     public ReviewFindingRows(ReviewViewModel model, OpenedFolder folder, IFixService fixes, Action<string> showRule)
     {
@@ -79,6 +83,25 @@ internal sealed class ReviewFindingRows
         }
     }
 
+    /// <summary>
+    /// Keeps the local time at which a review of the unstaged changes read the working copy, which the code of its findings names.
+    /// Call it before the rows of that result are built; the other kinds of review name a commit instead and keep no time.
+    /// </summary>
+    public void RememberReviewTime(ReviewKind kind, DateTimeOffset reviewedAt)
+    {
+        if(kind == ReviewKind.Unstaged)
+            _unstagedTime = reviewedAt.ToLocalTime().ToString(TimeFormat, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// The time, as hours and minutes, at which a kind of review read the working copy; empty when it is not known or the kind reads
+    /// none.
+    /// </summary>
+    public string ReviewTimeOf(ReviewKind kind)
+    {
+        return kind == ReviewKind.Unstaged ? _unstagedTime : string.Empty;
+    }
+
     public static bool HasOpenGroup(IReadOnlyList<FileGroupViewModel> groups)
     {
         foreach(var group in groups)
@@ -91,26 +114,51 @@ internal sealed class ReviewFindingRows
     }
 
     /// <summary>
-    /// The files of the result with their findings (of the rule asked for, when one is), most findings first, then by path.
+    /// The files of the result with their findings (of the rule asked for, when one is), most findings first, then by path. When one
+    /// of the lines says "new", every line keeps the column of that note, so the counts of all of them stand at the same place.
     /// </summary>
     public List<FileGroupViewModel> BuildGroups(FileGroupsRequest request)
     {
         var files = new List<string>();
         var byFile = FindingsByFile(request.Result, files);
-        var groups = new List<FileGroupViewModel>();
+        var shownFiles = new List<string>();
+        var shownModels = new List<List<FindingViewModel>>();
+        var reservesStatus = false;
 
         foreach(var file in files)
         {
-            var fileFindings = byFile[file];
-            var models = FindingModels(request, fileFindings);
+            var models = FindingModels(request, byFile[file]);
 
-            if(models.Count > 0)
-                groups.Add(new FileGroupViewModel(file, models, StartsOpen(request.Result)));
+            if(models.Count == 0)
+                continue;
+
+            shownFiles.Add(file);
+            shownModels.Add(models);
+            reservesStatus = reservesStatus || IsNewFile(request, file);
+        }
+
+        var groups = new List<FileGroupViewModel>(shownFiles.Count);
+
+        for(var i = 0; i < shownFiles.Count; i++)
+        {
+            groups.Add(new FileGroupViewModel(shownFiles[i], shownModels[i], StartsOpen(request.Result))
+            {
+                IsNew = IsNewFile(request, shownFiles[i]),
+                ReservesStatus = reservesStatus
+            });
         }
 
         StableSort.Sort(groups, CompareGroups);
 
         return groups;
+    }
+
+    /// <summary>
+    /// Whether a file's line says "new": only in a review of the unstaged changes, for a file its discovery confirmed as added.
+    /// </summary>
+    private static bool IsNewFile(FileGroupsRequest request, string file)
+    {
+        return request.Kind == ReviewKind.Unstaged && request.Result.IsAddedFile(file);
     }
 
     /// <summary>
@@ -241,13 +289,15 @@ internal sealed class ReviewFindingRows
             StartsOpen = false,
             OpenRule = _showRule,
             IsFolderReview = request.Kind != ReviewKind.Push,
+            Scope = result.Scope,
             Clipboard = CurrentClipboard,
             OpenLine = OpenConfigLine,
             Fixes = _fixes,
             Prepare = prepare
         })
         {
-            IsStagedReview = request.Kind == ReviewKind.Staged
+            IsStagedReview = request.Kind == ReviewKind.Staged,
+            IsUnstagedReview = request.Kind == ReviewKind.Unstaged
         };
 
         session.Models.Add(finding, model);
@@ -289,7 +339,8 @@ internal sealed class ReviewFindingRows
     }
 
     /// <summary>
-    /// Where the lines a finding shows come from: the commit of a push, the index, or the working folder for a folder.
+    /// Where the lines a finding shows come from: the commit of a push, the index, the working folder for a folder, or the working
+    /// copy the review of the unstaged changes read, with the time it read it.
     /// </summary>
     private CodeOrigin OriginOf(ReviewResult result, ReviewKind kind)
     {
@@ -300,7 +351,10 @@ internal sealed class ReviewFindingRows
             RepositoryRoot = RepositoryRootOf(result),
             EditorName = CurrentEditorName,
             OpenSource = _model.OpenLine
-        });
+        })
+        {
+            ReviewedAt = ReviewTimeOf(kind)
+        };
     }
 
     private string RepositoryRootOf(ReviewResult result)

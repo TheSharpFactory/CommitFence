@@ -433,6 +433,46 @@ public static class CodeAnalyzer
     }
 
     /// <summary>
+    /// Finds what the code of one C# file breaks of the rules, as
+    /// <see cref="AnalyzeFile(string, ProjectContext, IReadOnlyList{RuleDefinition})" /> does, on the file's text the caller
+    /// read earlier: the file is named, and its text is not read from disk.
+    /// </summary>
+    /// <remarks>
+    /// The text is read as the file at the path, exactly as a file read from disk is: as a file, never as statements or one
+    /// member on their own, with the four properties that read a file's name or folder written from the path and the
+    /// project, and a syntax error refused as in a file. The file is never opened: what the disk holds now at the path, or
+    /// whether it holds anything, does not change the answer. Nothing else is read: no other file of the folder and no
+    /// project file. The paths of the rules are not applied.
+    /// </remarks>
+    /// <param name="file">The path of the file the text is the text of; it is not opened.</param>
+    /// <param name="text">The text of the file, as the caller read it.</param>
+    /// <param name="project">The file's project, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it; null when none is known.</param>
+    /// <param name="rules">The rules to judge, all of them, whatever their enabled flag.</param>
+    /// <returns>The same answer as <see cref="AnalyzeFile(string, ProjectContext, IReadOnlyList{RuleDefinition})" />: the file of a finding is the full path.</returns>
+    /// <exception cref="ArgumentNullException">The file, the text or the rules are null.</exception>
+    /// <exception cref="CodeReadException">The text has a syntax error; the message gives the place in the file and does not name it.</exception>
+    /// <exception cref="SdkNotFoundException">The .NET SDK was not found on this machine; it is an <see cref="InvalidOperationException" />.</exception>
+    public static IReadOnlyList<Finding> AnalyzeFile(string file, string text, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(rules);
+
+        var path = Path.GetFullPath(file);
+        var source = SourceOf(Array.Empty<string>(), null, GlobalUsingsOf(project));
+
+        source.CapturedFile = path;
+        source.CapturedText = text;
+
+        using(var analysis = new ProjectAnalysis(source))
+        {
+            var walked = WalkFile(analysis, path, FolderOf(project));
+
+            return new RuleJudge(rules).Judge(walked);
+        }
+    }
+
+    /// <summary>
     /// Tells what one rule says of each artifact of its type in one piece of C# code, as one unit of one file and with no build:
     /// it breaks it, follows it, or does not cover it, with the reason.
     /// </summary>

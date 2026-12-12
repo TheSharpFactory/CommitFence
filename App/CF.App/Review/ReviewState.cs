@@ -40,4 +40,14 @@ internal sealed class ReviewState
     public required ReviewReasonsViewModel Reasons { get; init; }
 
     public required string CleanPushLine { get; init; }
+
+    /// <summary>
+    /// The banner of this kind's last run: a settings file that cannot be used, or a failure nobody expected; null when there is none.
+    /// Only the unstaged review keeps it when the choice moves (see ReviewStates.Save), so that a run of it that ends after the choice
+    /// moved shows its banner when it is chosen again; the other kinds drop theirs.
+    /// </summary>
+    public string BannerText { get; init; }
+
+    /// <summary>Whether that banner offers to open the settings file.</summary>
+    public bool BannerOffersSettingsFile { get; init; }
 }

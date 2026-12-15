@@ -1061,6 +1061,20 @@
                 }
             },
             "forbid": true
+        },
+        {
+            "id": "NO-REGEX",
+            "language": "csharp",
+            "for": "usage",
+            "severity": "block",
+            "title": "Do not use regular expressions",
+            "where": {
+                "targetType": {
+                    "matches": "System.Text.RegularExpressions.*"
+                }
+            },
+            "forbid": true,
+            "why": "Use explicit string operations or dedicated parsers instead."
         }
     ]
 }

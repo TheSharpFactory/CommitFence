@@ -242,7 +242,7 @@ braces is false.* It blocks the push. Written with the command line:
 commitfence rules add TEAM010 --for if-statement --title "No braces around a single-line if" --where statementsInBody=1 --where bodyFitsOnOneLine=true --require braces=false
 ```
 
-In `commitfence.json` it is:
+The command, or the same rule made on the app's Rules screen, writes it into `commitfence.json` as:
 
 ```json
 {
@@ -274,11 +274,19 @@ first action, before a test's assertions), loops, fields, properties, constructo
 and solutions. Run
 `commitfence catalog csharp` for the full list of what a rule can be about and every property it can look at.
 
-A rule can forbid something altogether, apply only to some paths, and carry a message and a reason. Here are two rules
-you can copy into `commitfence.json`:
+A rule can forbid something altogether, apply only to some paths, and carry a message and a reason. Here are two more
+rules, made on the Rules screen or with the command line:
+
+```
+commitfence rules add TEAM020 --for construct --title "No null-conditional operators" --where kind=conditional-access --forbid
+commitfence rules add TEAM021 --for loop --title "Outer zero-based for loops use counter i" --where kind=for --where startsAtZero=true --where forDepth=0 --require counter=i
+```
+
+Starting with an empty rule set, the two commands save this `commitfence.json` file.
 
 ```json
 {
+    "requires": "1.0.0.8",
     "rules": [
         {
             "id": "TEAM020",
@@ -288,14 +296,7 @@ you can copy into `commitfence.json`:
             "title": "No null-conditional operators",
             "where": { "kind": "conditional-access" },
             "forbid": true
-        }
-    ]
-}
-```
-
-```json
-{
-    "rules": [
+        },
         {
             "id": "TEAM021",
             "language": "csharp",
@@ -309,15 +310,9 @@ you can copy into `commitfence.json`:
 }
 ```
 
-This repository's own `commitfence.json` holds the rules it is reviewed by.
-
-An editor can complete and check `commitfence.json` as you type it: its JSON Schema is at
-`https://commitfence.com/schema/commitfence.schema.json`. In VS Code, add this to your user or workspace settings:
-`"json.schemas": [ { "fileMatch": [ "commitfence.json" ], "url": "https://commitfence.com/schema/commitfence.schema.json" } ]`.
-Or put `"$schema": "https://commitfence.com/schema/commitfence.schema.json"` first in the file, which needs CommitFence
-1.0.0.7 or newer on every machine that reads it. The schema is a guide for the editor, and CommitFence itself is the
-last word: it also refuses a whole number written as `1.0`, and a text made only of an unusual space character
-(U+0085, U+FEFF), which a schema cannot tell apart.
+Use the app's Rules screen or the `commitfence rules` commands to change rules. Both check the changes and save
+the file. CommitFence reads settings directly and reports any errors. The
+[published JSON Schema](https://commitfence.com/schema/commitfence.schema.json) is available for external tools.
 
 ## One rule file for many repositories
 
@@ -383,10 +378,10 @@ The repository's `commitfence.json` extends it, switches a rule off if needed, a
   the push is not allowed, and it never passes a review it could not finish.
 - **Setting a rule aside.** `// commitfence:allow TEAM010: the reason`, on the line or alone on the line above,
   sets a finding of that rule aside. The reason is required: a comment without one is a finding of its own.
-- **Strictness.** `"strictness"` in `commitfence.json` (`quiet`, `standard`, `strict`) says how the words of
-  `.editorconfig` mark its rules on Rules. Without it, `error` marks a rule as block, and `warning` and `suggestion` as
-  warn. Your own is a mapping of the three words to `block`, `warn` or `off`, such as
-  `{ "error": "block", "warning": "block", "suggestion": "off" }`; Settings in the app sets it with "Your own".
+- **Strictness.** Settings in the app, or `commitfence settings set strictness quiet|standard|strict`, writes
+  `"strictness"` in `commitfence.json`: how the words of `.editorconfig` mark its rules on Rules. Without it, `error`
+  marks a rule as block, and `warning` and `suggestion` as warn. "Your own" on Settings maps the three words to `block`,
+  `warn` or `off`, and is saved as, for example, `{ "error": "block", "warning": "block", "suggestion": "off" }`.
 - The product never writes `.editorconfig`.
 
 ## Building

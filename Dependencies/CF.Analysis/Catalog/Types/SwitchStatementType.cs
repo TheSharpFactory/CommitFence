@@ -26,11 +26,11 @@ internal static class SwitchStatementType
     {
         var properties = new List<PropertyDescriptor>
         {
-            CoverageSyntax(Sections, PropertyValueType.Number, "How many sections the switch contains. A section can have several labels.", NoValues),
-            CoverageMeaning(GoverningKind, PropertyValueType.Text, "The kind of expression type switched on: enum, integer (including native integers), string, char, boolean, or other. Nullable types count as their underlying type.", _governingKinds)
+            Syntax(Sections, PropertyValueType.Number, "How many sections the switch contains. A section can have several labels.", NoValues),
+            Meaning(GoverningKind, PropertyValueType.Text, "The kind of expression type switched on: enum, integer (including native integers), string, char, boolean, or other. Nullable types count as their underlying type.", _governingKinds)
         };
 
-        return new ArtifactType(Name, "A switch statement.", properties) { RuleVersion = CoverageRuleVersion };
+        return new ArtifactType(Name, "A switch statement.", properties);
     }
 
     /// <summary>Whether the compiler fact names a governing kind accepted by the catalog.</summary>

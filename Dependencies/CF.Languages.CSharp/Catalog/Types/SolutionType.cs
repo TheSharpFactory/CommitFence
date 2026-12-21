@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using CF.Core.Code;
-using static CF.Analysis.Catalog.CatalogProperties;
 
 namespace CF.Languages.CSharp.Catalog.Types;
 
@@ -29,11 +28,10 @@ internal static class SolutionType
                 ValueType = PropertyValueType.Text,
                 Description = "The solution file format, read from the file name: slnx or sln.",
                 AllowedValues = _formats,
-                RuleVersion = CoverageRuleVersion,
                 ReadsFileName = true
             }
         };
 
-        return new ArtifactType(Name, "A solution file.", properties) { RuleVersion = CoverageRuleVersion };
+        return new ArtifactType(Name, "A solution file.", properties);
     }
 }

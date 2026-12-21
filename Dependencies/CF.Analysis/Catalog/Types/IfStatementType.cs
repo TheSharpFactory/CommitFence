@@ -24,7 +24,7 @@ internal static class IfStatementType
             Syntax(CSharpNames.Braces, PropertyValueType.Boolean, "Whether the body is written inside braces.", NoValues),
             Syntax(CSharpNames.IsElseIf, PropertyValueType.Boolean, "Whether this if statement is the one after an else.", NoValues),
             Syntax(CSharpNames.HasElse, PropertyValueType.Boolean, "Whether an else follows the body.", NoValues),
-            CoverageSyntax(ElseBody, PropertyValueType.Text, "What follows the else: none when there is no else, if for an else if, block when the else body is in braces, or statement for an else body without braces.", _elseBodies),
+            Syntax(ElseBody, PropertyValueType.Text, "What follows the else: none when there is no else, if for an else if, block when the else body is in braces, or statement for an else body without braces.", _elseBodies),
             Syntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the if statement takes, from the if keyword to its end.", NoValues)
         };
 

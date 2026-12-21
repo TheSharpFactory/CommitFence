@@ -76,11 +76,10 @@ internal static class ProjectType
                 ValueType = PropertyValueType.Text,
                 Description = "The file name, including its .csproj extension and without its directory.",
                 AllowedValues = NoValues,
-                RuleVersion = CoverageRuleVersion,
                 ReadsFileName = true
             },
-            CoverageSyntax(Sdk, PropertyValueType.Text, "The Sdk attribute of the Project element, or empty when none is written.", NoValues),
-            CoverageMeaning(TargetFramework, PropertyValueType.Text, "The evaluated TargetFramework, or TargetFrameworks joined as written when the project targets more than one, or empty when not set.", NoValues),
+            Syntax(Sdk, PropertyValueType.Text, "The Sdk attribute of the Project element, or empty when none is written.", NoValues),
+            Meaning(TargetFramework, PropertyValueType.Text, "The evaluated TargetFramework, or TargetFrameworks joined as written when the project targets more than one, or empty when not set.", NoValues),
             EvaluatedProperty(Nullable, "Nullable"),
             EvaluatedProperty(ImplicitUsings, "ImplicitUsings"),
             EvaluatedProperty(GenerateDocumentationFile, "GenerateDocumentationFile"),
@@ -91,20 +90,20 @@ internal static class ProjectType
             EvaluatedProperty(OutputType, "OutputType"),
             EvaluatedProperty(IsTestProject, "IsTestProject"),
             EvaluatedProperty(RestorePackagesWithLockFile, "RestorePackagesWithLockFile"),
-            CoverageMeaning(Packages, PropertyValueType.Text, "The PackageReference names, sorted and separated by a comma and a space, or empty when none.", NoValues),
-            CoverageMeaning(PinnedVersions, PropertyValueType.Boolean, "Whether any PackageReference or referenced PackageVersion is an exact [x] range.", NoValues),
-            CoverageMeaning(UseWPF, PropertyValueType.Boolean, "Whether any target framework evaluates UseWPF to true.", NoValues),
-            CoverageMeaning(UseWindowsForms, PropertyValueType.Boolean, "Whether any target framework evaluates UseWindowsForms to true.", NoValues),
-            CoverageMeaning(UseMaui, PropertyValueType.Boolean, "Whether any target framework evaluates UseMaui to true.", NoValues)
+            Meaning(Packages, PropertyValueType.Text, "The PackageReference names, sorted and separated by a comma and a space, or empty when none.", NoValues),
+            Meaning(PinnedVersions, PropertyValueType.Boolean, "Whether any PackageReference or referenced PackageVersion is an exact [x] range.", NoValues),
+            Meaning(UseWPF, PropertyValueType.Boolean, "Whether any target framework evaluates UseWPF to true.", NoValues),
+            Meaning(UseWindowsForms, PropertyValueType.Boolean, "Whether any target framework evaluates UseWindowsForms to true.", NoValues),
+            Meaning(UseMaui, PropertyValueType.Boolean, "Whether any target framework evaluates UseMaui to true.", NoValues)
         };
 
-        return new ArtifactType(Name, "A project file (.csproj).", properties) { RuleVersion = CoverageRuleVersion };
+        return new ArtifactType(Name, "A project file (.csproj).", properties);
     }
 
     private static PropertyDescriptor EvaluatedProperty(string name, string msBuildName)
     {
         var description = $"The evaluated {msBuildName} property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.";
 
-        return CoverageMeaning(name, PropertyValueType.Text, description, NoValues);
+        return Meaning(name, PropertyValueType.Text, description, NoValues);
     }
 }

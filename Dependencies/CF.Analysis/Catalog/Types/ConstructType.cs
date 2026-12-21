@@ -30,13 +30,10 @@ internal static class ConstructType
         return new ArtifactType(Name, "A piece of C# syntax a team may forbid, one per place it is written.",
         new PropertyDescriptor[] {
             CreateKindProperty(),
-            CatalogProperties.CoverageSyntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the construct's own syntax occupies.", CatalogProperties.NoValues),
-            CatalogProperties.CoverageMeaning(OperandKind, PropertyValueType.Text, "For a null-comparison, what the other side of the comparison is, as the compiler says: nullable-value (a Nullable<T>, such as int?), reference, type-parameter, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged.", _operandKinds),
-            CatalogProperties.CoverageMeaning(MemberKind, PropertyValueType.Text, "For a this-access, what the member reached is, as the compiler says: field, property, method, extension-method (an extension method called as if it were a member, where C# requires this.), event, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged.", _memberKinds)
-        })
-        {
-            RuleVersion = CatalogProperties.CoverageRuleVersion
-        };
+            CatalogProperties.Syntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the construct's own syntax occupies.", CatalogProperties.NoValues),
+            CatalogProperties.Meaning(OperandKind, PropertyValueType.Text, "For a null-comparison, what the other side of the comparison is, as the compiler says: nullable-value (a Nullable<T>, such as int?), reference, type-parameter, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged.", _operandKinds),
+            CatalogProperties.Meaning(MemberKind, PropertyValueType.Text, "For a this-access, what the member reached is, as the compiler says: field, property, method, extension-method (an extension method called as if it were a member, where C# requires this.), event, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged.", _memberKinds)
+        });
     }
 
     /// <summary>Whether the compiler fact names an operand kind a comparison with null can have.</summary>
@@ -100,6 +97,6 @@ internal static class ConstructType
             description.Append(' ').Append(kind.Key).Append(" — ").Append(kind.Value);
         }
 
-        return CatalogProperties.CoverageSyntax(Kind, PropertyValueType.Text, description.ToString(), values);
+        return CatalogProperties.Syntax(Kind, PropertyValueType.Text, description.ToString(), values);
     }
 }

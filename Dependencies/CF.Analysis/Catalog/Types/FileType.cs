@@ -32,8 +32,8 @@ internal static class FileType
                 ReadsFileName = true
             },
             Syntax(CSharpNames.TypesInFile, PropertyValueType.Number, "How many top-level classes, records, structs, interfaces, enums and delegates this file declares.", NoValues),
-            CoverageSyntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the file has.", NoValues),
-            CoverageSyntax(LineEndings, PropertyValueType.Text, "How lines end: LF, CRLF, CR, mixed ASCII endings, other if there is a Unicode line separator, or none.", _lineEndings),
+            Syntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the file has.", NoValues),
+            Syntax(LineEndings, PropertyValueType.Text, "How lines end: LF, CRLF, CR, mixed ASCII endings, other if there is a Unicode line separator, or none.", _lineEndings),
             new PropertyDescriptor
             {
                 Name = HasTypeNamedLikeFile,
@@ -41,11 +41,10 @@ internal static class FileType
                 ValueType = PropertyValueType.Boolean,
                 Description = "Whether one of the file's top-level types of any kind, without type parameters, has the file's name before the first dot.",
                 AllowedValues = NoValues,
-                RuleVersion = CoverageRuleVersion,
                 ReadsFileName = true
             }
         };
 
-        return new ArtifactType(CSharpNames.File, "A C# source file. A file rule applies when the file is added or renamed, or when any line in it changes.", properties) { RuleVersion = FileRuleVersion };
+        return new ArtifactType(CSharpNames.File, "A C# source file. A file rule applies when the file is added or renamed, or when any line in it changes.", properties);
     }
 }

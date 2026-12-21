@@ -23,10 +23,10 @@ internal static class CompilerWarningType
     {
         var properties = new List<PropertyDescriptor>
         {
-            CoverageMeaning(Id, PropertyValueType.Text, "The compiler diagnostic identifier, such as CS0162.", NoValues),
-            CoverageMeaning(Message, PropertyValueType.Text, "The compiler diagnostic message.", NoValues)
+            Meaning(Id, PropertyValueType.Text, "The compiler diagnostic identifier, such as CS0162.", NoValues),
+            Meaning(Message, PropertyValueType.Text, "The compiler diagnostic message.", NoValues)
         };
 
-        return new ArtifactType(Name, "A C# compiler warning on a source file of the review. CommitFence does not judge it.", properties, true) { RuleVersion = CoverageRuleVersion };
+        return new ArtifactType(Name, "A C# compiler warning on a source file of the review. CommitFence does not judge it.", properties, true);
     }
 }

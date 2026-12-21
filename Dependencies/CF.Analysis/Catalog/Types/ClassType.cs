@@ -28,7 +28,7 @@ internal static class ClassType
             Syntax(CSharpNames.Modifiers, PropertyValueType.Text, "Every modifier keyword written, in the order written, separated by a space.", NoValues),
             Meaning(CSharpNames.DeclaredAccess, PropertyValueType.Text, "The access the class really has, as the compiler says: the language's default applied when none is written, and every part of a partial class taken together.", DeclaredAccesses),
             Syntax(CSharpNames.ContainingType, PropertyValueType.Text, "The kind of type the class is immediately declared in, or none for a class that is not nested.", ContainingTypeKinds),
-            NewProperty(CSharpNames.IsNested, PropertyValueType.Boolean, "Whether the class is declared inside another type."),
+            Syntax(CSharpNames.IsNested, PropertyValueType.Boolean, "Whether the class is declared inside another type.", NoValues),
             new PropertyDescriptor
             {
                 Name = CSharpNames.IsNamedLikeFile,
@@ -36,7 +36,6 @@ internal static class ClassType
                 ValueType = PropertyValueType.Boolean,
                 Description = "Whether the class name, without type parameters, equals the entire file name with its .cs extension removed.",
                 AllowedValues = NoValues,
-                RuleVersion = FileRuleVersion,
                 ReadsFileName = true
             },
             new PropertyDescriptor
@@ -46,7 +45,6 @@ internal static class ClassType
                 ValueType = PropertyValueType.Text,
                 Description = "The full folder of the file on disk, with forward slashes and starting with /. To match a folder wherever the repository is, write the end of the path: */Services.",
                 AllowedValues = NoValues,
-                RuleVersion = CoverageRuleVersion,
                 ReadsFileName = true
             },
             new PropertyDescriptor
@@ -56,10 +54,9 @@ internal static class ClassType
                 ValueType = PropertyValueType.Text,
                 Description = "The folder of the file inside its project: the path from the folder that holds the project file to the folder of the file, with forward slashes and starting with / (/ when the file is beside the project file). Not known when the code has no file or no project file is found for it.",
                 AllowedValues = NoValues,
-                RuleVersion = FolderInProjectRuleVersion,
                 ReadsFileName = true
             },
-            CoverageSyntax(BaseTypes, PropertyValueType.Text, "The base class and interfaces as written, separated by a comma and a space, or empty when there is none.", NoValues),
+            Syntax(BaseTypes, PropertyValueType.Text, "The base class and interfaces as written, separated by a comma and a space, or empty when there is none.", NoValues),
             Syntax(CSharpNames.IsPartial, PropertyValueType.Boolean, "Whether this part of the class is written partial.", NoValues),
             FileLocal("Whether the class is written with the file keyword, as file class Helper: a class seen only in its own file, where C# allows no access modifier."),
             Syntax(CSharpNames.Lines, PropertyValueType.Number, "How many lines the class takes, attributes included, documentation comment not.", NoValues),

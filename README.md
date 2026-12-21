@@ -196,8 +196,7 @@ instead. `--source-dir`, `--version` and the checks of the signature and the che
 ## Before git add
 
 Run `commitfence review --unstaged` after editing and before staging. In the desktop app, open **Review**, select
-**Unstaged changes**, then press **Review now**. Both use the same review service. The 1.0.0.18 release predates this
-option. Run `commitfence --help` to see whether your copy has it, or [build from source](#building).
+**Unstaged changes**, then press **Review now**. Both use the same review service.
 
 The review compares tracked files on disk with the active Git index. If you staged a change to method B and then
 edited method C in the same file, a method-level rule can report C here. Use `review --staged` to check B.
@@ -263,9 +262,7 @@ The command, or the same rule made on the app's Rules screen, writes it into `co
 
 A condition can also be a comparison: `atLeast`, `atMost` (both make a range), `not`, or `matches` with a wildcard
 pattern (`*`, `?`). For example, a method rule can set `"require": { "parameterCount": { "atLeast": 1, "atMost": 5 } }`.
-A rule can also be about a whole file (`"for": "file"`, with its `name` and `typesInFile`). A rule that uses these
-needs CommitFence 1.0.0.6 or newer, so saving it writes `"requires": "1.0.0.6"`: an older program then says the review
-is incomplete and asks to be updated.
+A rule can also be about a whole file (`"for": "file"`, with its `name` and `typesInFile`).
 
 A rule can be about if statements, methods, classes, files, and usages (what a name in the code refers to). It can also be about
 constructs (forbidden C# syntax, one kind each: `?.`, `??`, patterns, lambdas, local functions, `new()`, `[1, 2]`,
@@ -287,7 +284,6 @@ Starting with an empty rule set, the two commands save this `commitfence.json` f
 
 ```json
 {
-    "requires": "1.0.0.8",
     "rules": [
         {
             "id": "TEAM020",
@@ -326,7 +322,7 @@ the shared rule whole at that place, and `{ "id": "X", "enabled": false }` switc
 Editing or removing a shared rule from the repository is refused and names the shared file instead, while
 `commitfence rules copy` to a new `id` makes a repository rule. `commitfence rules list` marks each shared rule with its
 file, a review names the shared files it read in its first lines, and a missing or unreadable shared file fails the
-review with exit code 3. A file with `extends` asks for CommitFence 1.0.0.8 or newer.
+review with exit code 3.
 
 A shared file (for example `../team/commitfence.json`) holds rules only:
 
@@ -350,7 +346,6 @@ The repository's `commitfence.json` extends it, switches a rule off if needed, a
 
 ```json
 {
-    "requires": "1.0.0.8",
     "extends": [ "../team/commitfence.json" ],
     "rules": [
         { "id": "TEAM010", "enabled": false },
@@ -365,6 +360,12 @@ The repository's `commitfence.json` extends it, switches a rule off if needed, a
     ]
 }
 ```
+
+A `commitfence.json` can also carry an optional `requires` key, such as `"requires": "1.0.0.8"`. A team supplies it to name
+the lowest CommitFence version it accepts, and CommitFence never adds or raises it. Saving from the Rules screen, the
+`commitfence rules` commands or the `commitfence settings` commands keeps the key as it was, and a file that has no
+`requires` gets none. A review reads `requires` from the repository's file and from every shared file it extends, and
+applies the highest one. A program older than that says the review is incomplete and asks to be updated.
 
 ## Good to know
 
@@ -407,10 +408,7 @@ commitfence settings include-folder "src/Generated"
 - `settings show` lists the saved patterns under the strictness; with none it prints what it always did.
 - Only `review --all` and the app's folder reviews use the list. `review --files`, `--staged`, `--unstaged`, `--push`,
   `--base` and the hooks review every file they are given.
-- CommitFence 1.0.0.22 is the first version that reads `excludeFolders`; 1.0.0.21 and older refuse the file because
-  they do not know the key. Saving a list writes `"requires": "1.0.0.22"` (a higher `requires` stays), so an older
-  program asks to be updated instead. Removing every pattern keeps `requires` as it is. Update CommitFence on every
-  machine and in CI that uses the repository before you commit a file with `excludeFolders`.
+- Adding or removing a pattern leaves every other setting as it was, including a `requires` that the team supplied.
 
 ## Building
 

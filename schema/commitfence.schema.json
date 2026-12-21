@@ -8,12 +8,12 @@
   "properties": {
     "$schema": {
       "type": "string",
-      "description": "The address of this schema, for editors; CommitFence ignores it. A file that has it needs CommitFence 1.0.0.7 or newer."
+      "description": "The address of this schema, for editors; CommitFence ignores it."
     },
     "requires": {
       "type": "string",
       "pattern": "^[0-9]{1,6}(\\.[0-9]{1,6}){0,3}$",
-      "description": "The lowest version of CommitFence the repository accepts: one to four numbers separated by dots, such as 1.0.0.6. An older program refuses to review. Saving a rule that needs a newer version raises it."
+      "description": "An optional minimum CommitFence version that the team supplies for the repository, written as one to four numbers separated by dots, such as 1.0.0.6. A program older than the highest minimum named by this file and its shared files refuses to review. A save keeps the value exactly as supplied."
     },
     "strictness": {
       "description": "What the severity words of .editorconfig do to a push: a preset, or a mapping of error, warning and suggestion. Without it, error blocks and warning and suggestion warn.",
@@ -64,7 +64,7 @@
     },
     "extends": {
       "type": "array",
-      "description": "Shared rule files this repository takes its rules from, as paths relative to this file or absolute. Their rules come first, in this order, then the rules below. A rule below with the same id replaces the shared one; an entry below with only an id and enabled switches a shared rule on or off. A file that has it needs CommitFence 1.0.0.8 or newer.",
+      "description": "Shared rule files this repository takes its rules from, as paths relative to this file or absolute. Their rules come first, in this order, then the rules below. A rule below with the same id replaces the shared one; an entry below with only an id and enabled switches a shared rule on or off.",
       "items": {
         "type": "string",
         "description": "The path of one shared rule file: a file with rules only.",
@@ -148,17 +148,17 @@
             "A method of a class, struct, record or interface. Constructors, local functions, lambdas and accessors are not methods.",
             "A class. Structs, records and interfaces are not classes.",
             "A place where code refers to a type or to a member of a type, as the compiler resolved the name. A type written with its C# keyword (int, string) is a use of that type.",
-            "A C# source file. A file rule applies when the file is added or renamed, or when any line in it changes. Rules for it need CommitFence 1.0.0.6 or newer.",
-            "A piece of C# syntax a team may forbid, one per place it is written. Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A for, foreach, while or do loop. Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A field of a class, struct, record or interface. Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A constructor of a class, struct, record or interface. A primary constructor is not one. Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A switch statement. Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A project file (.csproj). Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A solution file. Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A C# statement directly inside a block or switch section. Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A property or indexer of a class, struct, record or interface. Rules for it need CommitFence 1.0.0.8 or newer.",
-            "A C# compiler warning on a source file of the review. CommitFence does not judge it. Rules for it need CommitFence 1.0.0.8 or newer."
+            "A C# source file. A file rule applies when the file is added or renamed, or when any line in it changes.",
+            "A piece of C# syntax a team may forbid, one per place it is written.",
+            "A for, foreach, while or do loop.",
+            "A field of a class, struct, record or interface.",
+            "A constructor of a class, struct, record or interface. A primary constructor is not one.",
+            "A switch statement.",
+            "A project file (.csproj).",
+            "A solution file.",
+            "A C# statement directly inside a block or switch section.",
+            "A property or indexer of a class, struct, record or interface.",
+            "A C# compiler warning on a source file of the review. CommitFence does not judge it."
           ]
         },
         "severity": {
@@ -876,7 +876,7 @@
           "$ref": "#/$defs/booleanCondition"
         },
         "elseBody": {
-          "description": "What follows the else: none when there is no else, if for an else if, block when the else body is in braces, or statement for an else body without braces. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "What follows the else: none when there is no else, if for an else if, block when the else body is in braces, or statement for an else body without braces.",
           "anyOf": [
             {
               "type": "string",
@@ -1046,15 +1046,15 @@
           "$ref": "#/$defs/booleanCondition"
         },
         "isPartial": {
-          "description": "Whether the method is written with the partial keyword. Needs CommitFence 1.0.0.9 or newer.",
+          "description": "Whether the method is written with the partial keyword.",
           "$ref": "#/$defs/booleanCondition"
         },
         "hasBody": {
-          "description": "Whether the method has a body, a block or an expression. An abstract or extern method, a method an interface only declares, and the declaring part of a partial method have none. Needs CommitFence 1.0.0.9 or newer.",
+          "description": "Whether the method has a body, a block or an expression. An abstract or extern method, a method an interface only declares, and the declaring part of a partial method have none.",
           "$ref": "#/$defs/booleanCondition"
         },
         "isExplicitInterfaceImplementation": {
-          "description": "Whether the method is written with the name of its interface before its own, as void IDisposable.Dispose(): an explicit interface implementation, where C# allows no access modifier. Needs CommitFence 1.0.0.14 or newer.",
+          "description": "Whether the method is written with the name of its interface before its own, as void IDisposable.Dispose(): an explicit interface implementation, where C# allows no access modifier.",
           "$ref": "#/$defs/booleanCondition"
         },
         "declaredAccess": {
@@ -1370,7 +1370,7 @@
           "$ref": "#/$defs/integerCondition"
         },
         "nestingDepth": {
-          "description": "The deepest nesting of statement bodies, ignoring lambdas and local functions. For example, a return alone has depth 0, and an if inside a while has depth 2. Needs CommitFence 1.0.0.6 or newer.",
+          "description": "The deepest nesting of statement bodies, ignoring lambdas and local functions. For example, a return alone has depth 0, and an if inside a while has depth 2.",
           "$ref": "#/$defs/integerCondition"
         },
         "statements": {
@@ -1390,7 +1390,7 @@
           "$ref": "#/$defs/booleanCondition"
         },
         "documentationComplete": {
-          "description": "Whether the documentation comment is complete: an inheritdoc element, or a summary, a param for every parameter, a typeparam for every type parameter, and a returns when the method returns a value (not void, Task or ValueTask). False when there is no documentation comment. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether the documentation comment is complete: an inheritdoc element, or a summary, a param for every parameter, a typeparam for every type parameter, and a returns when the method returns a value (not void, Task or ValueTask). False when there is no documentation comment.",
           "$ref": "#/$defs/booleanCondition"
         },
         "attributes": {
@@ -1639,23 +1639,23 @@
           ]
         },
         "isNested": {
-          "description": "Whether the class is declared inside another type. Needs CommitFence 1.0.0.6 or newer.",
+          "description": "Whether the class is declared inside another type.",
           "$ref": "#/$defs/booleanCondition"
         },
         "isNamedLikeFile": {
-          "description": "Whether the class name, without type parameters, equals the entire file name with its .cs extension removed. Needs CommitFence 1.0.0.6 or newer.",
+          "description": "Whether the class name, without type parameters, equals the entire file name with its .cs extension removed.",
           "$ref": "#/$defs/booleanCondition"
         },
         "folder": {
-          "description": "The full folder of the file on disk, with forward slashes and starting with /. To match a folder wherever the repository is, write the end of the path: */Services. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The full folder of the file on disk, with forward slashes and starting with /. To match a folder wherever the repository is, write the end of the path: */Services.",
           "$ref": "#/$defs/textCondition"
         },
         "folderInProject": {
-          "description": "The folder of the file inside its project: the path from the folder that holds the project file to the folder of the file, with forward slashes and starting with / (/ when the file is beside the project file). Not known when the code has no file or no project file is found for it. Needs CommitFence 1.0.0.13 or newer.",
+          "description": "The folder of the file inside its project: the path from the folder that holds the project file to the folder of the file, with forward slashes and starting with / (/ when the file is beside the project file). Not known when the code has no file or no project file is found for it.",
           "$ref": "#/$defs/textCondition"
         },
         "baseTypes": {
-          "description": "The base class and interfaces as written, separated by a comma and a space, or empty when there is none. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The base class and interfaces as written, separated by a comma and a space, or empty when there is none.",
           "$ref": "#/$defs/textCondition"
         },
         "isPartial": {
@@ -1663,7 +1663,7 @@
           "$ref": "#/$defs/booleanCondition"
         },
         "isFileLocal": {
-          "description": "Whether the class is written with the file keyword, as file class Helper: a class seen only in its own file, where C# allows no access modifier. Needs CommitFence 1.0.0.14 or newer.",
+          "description": "Whether the class is written with the file keyword, as file class Helper: a class seen only in its own file, where C# allows no access modifier.",
           "$ref": "#/$defs/booleanCondition"
         },
         "lines": {
@@ -1703,26 +1703,26 @@
           "$ref": "#/$defs/textCondition"
         },
         "writtenName": {
-          "description": "The simple name as written in source, without qualification or type arguments. For a type written with its C# keyword (int, string), the name is the keyword. Empty when the use has no simple name of its own. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The simple name as written in source, without qualification or type arguments. For a type written with its C# keyword (int, string), the name is the keyword. Empty when the use has no simple name of its own.",
           "$ref": "#/$defs/textCondition"
         },
         "isCall": {
-          "description": "Whether this place is a call: an invocation or an object creation. false for a reference to a type or a member. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether this place is a call: an invocation or an object creation. false for a reference to a type or a member.",
           "$ref": "#/$defs/booleanCondition"
         },
         "typeArguments": {
-          "description": "For a call, the type arguments of the constructed type that is created or of the generic method that is called, full names joined by a comma and a space (System.String, System.Int32). Empty when there are none and on a reference. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "For a call, the type arguments of the constructed type that is created or of the generic method that is called, full names joined by a comma and a space (System.String, System.Int32). Empty when there are none and on a reference.",
           "$ref": "#/$defs/textCondition"
         },
         "passedParameterTypes": {
-          "description": "For a call, the types of the parameters that receive an argument the code wrote (or a params array), in parameter order, full names joined by a comma and a space. An argument that is the constant null does not count, and neither does a parameter left to its default value. For an extension method called as a member, the first is the type of the receiver. Empty on a reference. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "For a call, the types of the parameters that receive an argument the code wrote (or a params array), in parameter order, full names joined by a comma and a space. An argument that is the constant null does not count, and neither does a parameter left to its default value. For an extension method called as a member, the first is the type of the receiver. Empty on a reference.",
           "$ref": "#/$defs/textCondition"
         }
       }
     },
     "conditions-file": {
       "type": "object",
-      "description": "A C# source file. A file rule applies when the file is added or renamed, or when any line in it changes. Rules for it need CommitFence 1.0.0.6 or newer.",
+      "description": "A C# source file. A file rule applies when the file is added or renamed, or when any line in it changes.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
@@ -1735,11 +1735,11 @@
           "$ref": "#/$defs/integerCondition"
         },
         "lines": {
-          "description": "How many lines the file has. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "How many lines the file has.",
           "$ref": "#/$defs/integerCondition"
         },
         "lineEndings": {
-          "description": "How lines end: LF, CRLF, CR, mixed ASCII endings, other if there is a Unicode line separator, or none. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "How lines end: LF, CRLF, CR, mixed ASCII endings, other if there is a Unicode line separator, or none.",
           "anyOf": [
             {
               "type": "string",
@@ -1814,19 +1814,19 @@
           ]
         },
         "hasTypeNamedLikeFile": {
-          "description": "Whether one of the file's top-level types of any kind, without type parameters, has the file's name before the first dot. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether one of the file's top-level types of any kind, without type parameters, has the file's name before the first dot.",
           "$ref": "#/$defs/booleanCondition"
         }
       }
     },
     "conditions-construct": {
       "type": "object",
-      "description": "A piece of C# syntax a team may forbid, one per place it is written. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "description": "A piece of C# syntax a team may forbid, one per place it is written.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
         "kind": {
-          "description": "The kind of C# syntax. conditional-access — Conditional member or element access (a?.b or a?[0]). coalesce — Null-coalescing (a ?? b). coalesce-assignment — Null-coalescing assignment (a ??= b). throw-expression — A throw used as an expression. switch-expression — A switch used as an expression. recursive-pattern — A property or positional pattern. relational-pattern — A comparison in a pattern (> 0). not-pattern — A negated pattern (not null). and-pattern — Two patterns joined by and. or-pattern — Two patterns joined by or. list-pattern — A list pattern ([1, ..]). constant-pattern — A constant used directly in an is pattern (x is null). index-from-end — An index counted from the end (^1). range — A range (a..b). lambda — A lambda, with or without parentheses around its parameters. anonymous-method — An anonymous method written with delegate. local-function — A function declared inside another function or a statement block. query-expression — A LINQ query written in query syntax (from x in items select x). target-typed-new — Object creation without a written type (new()). collection-expression — A bracketed collection expression ([1, 2]). primary-constructor — A parameter list on a type declaration. using-declaration — A local variable declaration with using and no enclosing using statement. tuple-type — A tuple type ((int, string)). tuple-literal — A tuple expression ((1, 2)). deconstruction — A parenthesized variable designation in a deconstruction (var (a, b)). multiple-variables — A local declaration with more than one variable. this-access — Member access qualified with this.. An extension method called on this inside a type is written in its static form or exempted; memberKind tells it from other members. null-comparison — A comparison with null written with == or != (x == null, null != x); operandKind says what the other side is. null-forgiving — A postfix ! that suppresses nullable warnings. nullable-directive — A #nullable directive. inline-attribute — A member or accessor attribute list whose closing bracket shares a line with the next token. doc-below-attribute — A member attribute list followed by a documentation comment before the next token. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The kind of C# syntax. conditional-access — Conditional member or element access (a?.b or a?[0]). coalesce — Null-coalescing (a ?? b). coalesce-assignment — Null-coalescing assignment (a ??= b). throw-expression — A throw used as an expression. switch-expression — A switch used as an expression. recursive-pattern — A property or positional pattern. relational-pattern — A comparison in a pattern (> 0). not-pattern — A negated pattern (not null). and-pattern — Two patterns joined by and. or-pattern — Two patterns joined by or. list-pattern — A list pattern ([1, ..]). constant-pattern — A constant used directly in an is pattern (x is null). index-from-end — An index counted from the end (^1). range — A range (a..b). lambda — A lambda, with or without parentheses around its parameters. anonymous-method — An anonymous method written with delegate. local-function — A function declared inside another function or a statement block. query-expression — A LINQ query written in query syntax (from x in items select x). target-typed-new — Object creation without a written type (new()). collection-expression — A bracketed collection expression ([1, 2]). primary-constructor — A parameter list on a type declaration. using-declaration — A local variable declaration with using and no enclosing using statement. tuple-type — A tuple type ((int, string)). tuple-literal — A tuple expression ((1, 2)). deconstruction — A parenthesized variable designation in a deconstruction (var (a, b)). multiple-variables — A local declaration with more than one variable. this-access — Member access qualified with this.. An extension method called on this inside a type is written in its static form or exempted; memberKind tells it from other members. null-comparison — A comparison with null written with == or != (x == null, null != x); operandKind says what the other side is. null-forgiving — A postfix ! that suppresses nullable warnings. nullable-directive — A #nullable directive. inline-attribute — A member or accessor attribute list whose closing bracket shares a line with the next token. doc-below-attribute — A member attribute list followed by a documentation comment before the next token.",
           "anyOf": [
             {
               "type": "string",
@@ -2005,11 +2005,11 @@
           ]
         },
         "lines": {
-          "description": "How many lines the construct's own syntax occupies. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "How many lines the construct's own syntax occupies.",
           "$ref": "#/$defs/integerCondition"
         },
         "operandKind": {
-          "description": "For a null-comparison, what the other side of the comparison is, as the compiler says: nullable-value (a Nullable<T>, such as int?), reference, type-parameter, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "For a null-comparison, what the other side of the comparison is, as the compiler says: nullable-value (a Nullable<T>, such as int?), reference, type-parameter, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged.",
           "anyOf": [
             {
               "type": "string",
@@ -2080,7 +2080,7 @@
           ]
         },
         "memberKind": {
-          "description": "For a this-access, what the member reached is, as the compiler says: field, property, method, extension-method (an extension method called as if it were a member, where C# requires this.), event, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "For a this-access, what the member reached is, as the compiler says: field, property, method, extension-method (an extension method called as if it were a member, where C# requires this.), event, or other. none on every other kind of construct. Code that no build compiled (switched off by #if) is not judged.",
           "anyOf": [
             {
               "type": "string",
@@ -2162,12 +2162,12 @@
     },
     "conditions-loop": {
       "type": "object",
-      "description": "A for, foreach, while or do loop. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "description": "A for, foreach, while or do loop.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
         "kind": {
-          "description": "The loop keyword: for, foreach, while or do. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The loop keyword: for, foreach, while or do.",
           "anyOf": [
             {
               "type": "string",
@@ -2234,39 +2234,39 @@
           ]
         },
         "braces": {
-          "description": "Whether the body is written inside braces. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether the body is written inside braces.",
           "$ref": "#/$defs/booleanCondition"
         },
         "counter": {
-          "description": "For a for loop, the name of its first declared variable; empty otherwise or when it declares none. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "For a for loop, the name of its first declared variable; empty otherwise or when it declares none.",
           "$ref": "#/$defs/textCondition"
         },
         "startsAtZero": {
-          "description": "For a for loop, whether its first declared variable starts at the integer literal 0 or 0L. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "For a for loop, whether its first declared variable starts at the integer literal 0 or 0L.",
           "$ref": "#/$defs/booleanCondition"
         },
         "forDepth": {
-          "description": "How many for loops that declare a variable surround this loop in the same method, starting again inside a lambda or local function. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "How many for loops that declare a variable surround this loop in the same method, starting again inside a lambda or local function.",
           "$ref": "#/$defs/integerCondition"
         },
         "lines": {
-          "description": "How many lines the loop takes, from its first keyword (await included) to its end. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "How many lines the loop takes, from its first keyword (await included) to its end.",
           "$ref": "#/$defs/integerCondition"
         }
       }
     },
     "conditions-field": {
       "type": "object",
-      "description": "A field of a class, struct, record or interface. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "description": "A field of a class, struct, record or interface.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
         "name": {
-          "description": "The name of the first variable declared by the field. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The name of the first variable declared by the field.",
           "$ref": "#/$defs/textCondition"
         },
         "writtenAccess": {
-          "description": "The access keyword written in the file, or none. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The access keyword written in the file, or none.",
           "anyOf": [
             {
               "type": "string",
@@ -2345,27 +2345,27 @@
           ]
         },
         "modifiers": {
-          "description": "Every modifier keyword written, in the order written, separated by a space. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Every modifier keyword written, in the order written, separated by a space.",
           "$ref": "#/$defs/textCondition"
         },
         "isConst": {
-          "description": "Whether the field is declared const. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether the field is declared const.",
           "$ref": "#/$defs/booleanCondition"
         },
         "isStatic": {
-          "description": "Whether the field is declared static. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether the field is declared static.",
           "$ref": "#/$defs/booleanCondition"
         },
         "isReadonly": {
-          "description": "Whether the field is declared readonly. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether the field is declared readonly.",
           "$ref": "#/$defs/booleanCondition"
         },
         "variables": {
-          "description": "How many variables the field declaration declares. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "How many variables the field declaration declares.",
           "$ref": "#/$defs/integerCondition"
         },
         "containingType": {
-          "description": "The kind of type the field is immediately declared in, or none. A record struct is a record. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The kind of type the field is immediately declared in, or none. A record struct is a record.",
           "anyOf": [
             {
               "type": "string",
@@ -2436,7 +2436,7 @@
           ]
         },
         "containingTypeWrittenAccess": {
-          "description": "The access keyword written on that type, or none. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The access keyword written on that type, or none.",
           "anyOf": [
             {
               "type": "string",
@@ -2515,27 +2515,27 @@
           ]
         },
         "documentationPresent": {
-          "description": "Whether a documentation comment comes right before the field. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether a documentation comment comes right before the field.",
           "$ref": "#/$defs/booleanCondition"
         },
         "neededAsConstant": {
-          "description": "For a const field: whether the language needs it to be a constant, as the compiler says. That is when it is named in an attribute argument, a case label or a constant pattern, a goto case, the default value of a parameter, the value of an enum member, the size of a fixed-size buffer, or the initializer of another const field that is needed itself. A name inside nameof or typeof does not count. false on a field that is not const. Known limit: only uses in the same compilation are seen, so a const used only from another project reads false. Code that no build compiled (switched off by #if) is not judged. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "For a const field: whether the language needs it to be a constant, as the compiler says. That is when it is named in an attribute argument, a case label or a constant pattern, a goto case, the default value of a parameter, the value of an enum member, the size of a fixed-size buffer, or the initializer of another const field that is needed itself. A name inside nameof or typeof does not count. false on a field that is not const. Known limit: only uses in the same compilation are seen, so a const used only from another project reads false. Code that no build compiled (switched off by #if) is not judged.",
           "$ref": "#/$defs/booleanCondition"
         }
       }
     },
     "conditions-constructor": {
       "type": "object",
-      "description": "A constructor of a class, struct, record or interface. A primary constructor is not one. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "description": "A constructor of a class, struct, record or interface. A primary constructor is not one.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
         "parameterCount": {
-          "description": "How many parameters the constructor has. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "How many parameters the constructor has.",
           "$ref": "#/$defs/integerCondition"
         },
         "writtenAccess": {
-          "description": "The access keyword written in the file, or none. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The access keyword written in the file, or none.",
           "anyOf": [
             {
               "type": "string",
@@ -2614,11 +2614,11 @@
           ]
         },
         "isStatic": {
-          "description": "Whether the constructor is declared static. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether the constructor is declared static.",
           "$ref": "#/$defs/booleanCondition"
         },
         "containingType": {
-          "description": "The kind of type the constructor is immediately declared in, or none. A record struct is a record. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The kind of type the constructor is immediately declared in, or none. A record struct is a record.",
           "anyOf": [
             {
               "type": "string",
@@ -2689,11 +2689,11 @@
           ]
         },
         "containingTypeName": {
-          "description": "The name of that type, or empty. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The name of that type, or empty.",
           "$ref": "#/$defs/textCondition"
         },
         "containingTypeWrittenAccess": {
-          "description": "The access keyword written on that type, or none. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The access keyword written on that type, or none.",
           "anyOf": [
             {
               "type": "string",
@@ -2772,31 +2772,31 @@
           ]
         },
         "documentationPresent": {
-          "description": "Whether a documentation comment comes right before the constructor. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether a documentation comment comes right before the constructor.",
           "$ref": "#/$defs/booleanCondition"
         },
         "documentationComplete": {
-          "description": "Whether the documentation comment is complete: an inheritdoc element, or a summary and a param for every parameter. False when there is no documentation comment. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether the documentation comment is complete: an inheritdoc element, or a summary and a param for every parameter. False when there is no documentation comment.",
           "$ref": "#/$defs/booleanCondition"
         },
         "lines": {
-          "description": "How many lines the constructor takes, attributes included, documentation comment not. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "How many lines the constructor takes, attributes included, documentation comment not.",
           "$ref": "#/$defs/integerCondition"
         }
       }
     },
     "conditions-switch-statement": {
       "type": "object",
-      "description": "A switch statement. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "description": "A switch statement.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
         "sections": {
-          "description": "How many sections the switch contains. A section can have several labels. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "How many sections the switch contains. A section can have several labels.",
           "$ref": "#/$defs/integerCondition"
         },
         "governingKind": {
-          "description": "The kind of expression type switched on: enum, integer (including native integers), string, char, boolean, or other. Nullable types count as their underlying type. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The kind of expression type switched on: enum, integer (including native integers), string, char, boolean, or other. Nullable types count as their underlying type.",
           "anyOf": [
             {
               "type": "string",
@@ -2874,92 +2874,92 @@
     },
     "conditions-project": {
       "type": "object",
-      "description": "A project file (.csproj). Rules for it need CommitFence 1.0.0.8 or newer.",
+      "description": "A project file (.csproj).",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
         "name": {
-          "description": "The file name, including its .csproj extension and without its directory. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The file name, including its .csproj extension and without its directory.",
           "$ref": "#/$defs/textCondition"
         },
         "sdk": {
-          "description": "The Sdk attribute of the Project element, or empty when none is written. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The Sdk attribute of the Project element, or empty when none is written.",
           "$ref": "#/$defs/textCondition"
         },
         "targetFramework": {
-          "description": "The evaluated TargetFramework, or TargetFrameworks joined as written when the project targets more than one, or empty when not set. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated TargetFramework, or TargetFrameworks joined as written when the project targets more than one, or empty when not set.",
           "$ref": "#/$defs/textCondition"
         },
         "nullable": {
-          "description": "The evaluated Nullable property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated Nullable property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.",
           "$ref": "#/$defs/textCondition"
         },
         "implicitUsings": {
-          "description": "The evaluated ImplicitUsings property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated ImplicitUsings property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.",
           "$ref": "#/$defs/textCondition"
         },
         "generateDocumentationFile": {
-          "description": "The evaluated GenerateDocumentationFile property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated GenerateDocumentationFile property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.",
           "$ref": "#/$defs/textCondition"
         },
         "enforceCodeStyleInBuild": {
-          "description": "The evaluated EnforceCodeStyleInBuild property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated EnforceCodeStyleInBuild property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.",
           "$ref": "#/$defs/textCondition"
         },
         "rootNamespace": {
-          "description": "The evaluated RootNamespace property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated RootNamespace property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.",
           "$ref": "#/$defs/textCondition"
         },
         "satelliteResourceLanguages": {
-          "description": "The evaluated SatelliteResourceLanguages property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated SatelliteResourceLanguages property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.",
           "$ref": "#/$defs/textCondition"
         },
         "resourceLanguages": {
-          "description": "The evaluated ResourceLanguages property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated ResourceLanguages property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.",
           "$ref": "#/$defs/textCondition"
         },
         "outputType": {
-          "description": "The evaluated OutputType property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated OutputType property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.",
           "$ref": "#/$defs/textCondition"
         },
         "isTestProject": {
-          "description": "The evaluated IsTestProject property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated IsTestProject property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.",
           "$ref": "#/$defs/textCondition"
         },
         "restorePackagesWithLockFile": {
-          "description": "The evaluated RestorePackagesWithLockFile property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The evaluated RestorePackagesWithLockFile property, or empty when not set; when target frameworks differ, their values are joined by ; in the order of TargetFrameworks.",
           "$ref": "#/$defs/textCondition"
         },
         "packages": {
-          "description": "The PackageReference names, sorted and separated by a comma and a space, or empty when none. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The PackageReference names, sorted and separated by a comma and a space, or empty when none.",
           "$ref": "#/$defs/textCondition"
         },
         "pinnedVersions": {
-          "description": "Whether any PackageReference or referenced PackageVersion is an exact [x] range. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether any PackageReference or referenced PackageVersion is an exact [x] range.",
           "$ref": "#/$defs/booleanCondition"
         },
         "useWPF": {
-          "description": "Whether any target framework evaluates UseWPF to true. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether any target framework evaluates UseWPF to true.",
           "$ref": "#/$defs/booleanCondition"
         },
         "useWindowsForms": {
-          "description": "Whether any target framework evaluates UseWindowsForms to true. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether any target framework evaluates UseWindowsForms to true.",
           "$ref": "#/$defs/booleanCondition"
         },
         "useMaui": {
-          "description": "Whether any target framework evaluates UseMaui to true. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether any target framework evaluates UseMaui to true.",
           "$ref": "#/$defs/booleanCondition"
         }
       }
     },
     "conditions-solution": {
       "type": "object",
-      "description": "A solution file. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "description": "A solution file.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
         "format": {
-          "description": "The solution file format, read from the file name: slnx or sln. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The solution file format, read from the file name: slnx or sln.",
           "anyOf": [
             {
               "type": "string",
@@ -3021,12 +3021,12 @@
     },
     "conditions-statement": {
       "type": "object",
-      "description": "A C# statement directly inside a block or switch section. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "description": "A C# statement directly inside a block or switch section.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
         "kind": {
-          "description": "The statement's syntax kind. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The statement's syntax kind.",
           "anyOf": [
             {
               "type": "string",
@@ -3177,11 +3177,11 @@
           ]
         },
         "blankLineBefore": {
-          "description": "Whether a whitespace-only line separates the statement from its predecessor, the opening brace, or the last switch label. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether a whitespace-only line separates the statement from its predecessor, the opening brace, or the last switch label.",
           "$ref": "#/$defs/booleanCondition"
         },
         "follows": {
-          "description": "What precedes the statement in its block or switch section: none when it is the first, early-exit after an if without else whose body is only a return, continue, break or throw, opening-declaration after a local declaration with only local declarations before it, declaration after any other local declaration, or other. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "What precedes the statement in its block or switch section: none when it is the first, early-exit after an if without else whose body is only a return, continue, break or throw, opening-declaration after a local declaration with only local declarations before it, declaration after any other local declaration, or other.",
           "anyOf": [
             {
               "type": "string",
@@ -3252,31 +3252,31 @@
           ]
         },
         "guardsPrevious": {
-          "description": "Whether this is an if whose condition reads a local declared by the preceding statement. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether this is an if whose condition reads a local declared by the preceding statement.",
           "$ref": "#/$defs/booleanCondition"
         },
         "firstAssert": {
-          "description": "Whether this is the first statement of an xUnit test method to contain an Assert call, after an earlier statement. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether this is the first statement of an xUnit test method to contain an Assert call, after an earlier statement.",
           "$ref": "#/$defs/booleanCondition"
         },
         "lines": {
-          "description": "How many lines the statement occupies, including its first and last lines. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "How many lines the statement occupies, including its first and last lines.",
           "$ref": "#/$defs/integerCondition"
         }
       }
     },
     "conditions-property": {
       "type": "object",
-      "description": "A property or indexer of a class, struct, record or interface. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "description": "A property or indexer of a class, struct, record or interface.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
         "name": {
-          "description": "The name of the property, or this for an indexer. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The name of the property, or this for an indexer.",
           "$ref": "#/$defs/textCondition"
         },
         "writtenAccess": {
-          "description": "The access keyword written in the file, or none. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The access keyword written in the file, or none.",
           "anyOf": [
             {
               "type": "string",
@@ -3355,23 +3355,23 @@
           ]
         },
         "modifiers": {
-          "description": "Every modifier keyword written, in the order written, separated by a space. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Every modifier keyword written, in the order written, separated by a space.",
           "$ref": "#/$defs/textCondition"
         },
         "isStatic": {
-          "description": "Whether the property is declared static. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether the property is declared static.",
           "$ref": "#/$defs/booleanCondition"
         },
         "isOverride": {
-          "description": "Whether the property is written with the override keyword. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether the property is written with the override keyword.",
           "$ref": "#/$defs/booleanCondition"
         },
         "isExplicitInterfaceImplementation": {
-          "description": "Whether the property or indexer is written with the name of its interface before its own, as int IGauge.Value { get; }: an explicit interface implementation, where C# allows no access modifier. Needs CommitFence 1.0.0.14 or newer.",
+          "description": "Whether the property or indexer is written with the name of its interface before its own, as int IGauge.Value { get; }: an explicit interface implementation, where C# allows no access modifier.",
           "$ref": "#/$defs/booleanCondition"
         },
         "containingType": {
-          "description": "The kind of type the property is immediately declared in, or none. A record struct is a record. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The kind of type the property is immediately declared in, or none. A record struct is a record.",
           "anyOf": [
             {
               "type": "string",
@@ -3442,7 +3442,7 @@
           ]
         },
         "containingTypeWrittenAccess": {
-          "description": "The access keyword written on that type, or none. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The access keyword written on that type, or none.",
           "anyOf": [
             {
               "type": "string",
@@ -3521,11 +3521,11 @@
           ]
         },
         "documentationPresent": {
-          "description": "Whether a documentation comment comes right before the property. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether a documentation comment comes right before the property.",
           "$ref": "#/$defs/booleanCondition"
         },
         "setterAccess": {
-          "description": "The access of the set or init accessor, or none when there is neither. When the accessor writes no access, it inherits the property's access (public in an interface, private otherwise when unwritten). Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The access of the set or init accessor, or none when there is neither. When the accessor writes no access, it inherits the property's access (public in an interface, private otherwise when unwritten).",
           "anyOf": [
             {
               "type": "string",
@@ -3604,27 +3604,27 @@
           ]
         },
         "hasInit": {
-          "description": "Whether the property has an init accessor. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "Whether the property has an init accessor.",
           "$ref": "#/$defs/booleanCondition"
         },
         "lines": {
-          "description": "How many lines the property takes, attributes included, documentation comment not. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "How many lines the property takes, attributes included, documentation comment not.",
           "$ref": "#/$defs/integerCondition"
         }
       }
     },
     "conditions-compiler-warning": {
       "type": "object",
-      "description": "A C# compiler warning on a source file of the review. CommitFence does not judge it. Rules for it need CommitFence 1.0.0.8 or newer.",
+      "description": "A C# compiler warning on a source file of the review. CommitFence does not judge it.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
         "id": {
-          "description": "The compiler diagnostic identifier, such as CS0162. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The compiler diagnostic identifier, such as CS0162.",
           "$ref": "#/$defs/textCondition"
         },
         "message": {
-          "description": "The compiler diagnostic message. Needs CommitFence 1.0.0.8 or newer.",
+          "description": "The compiler diagnostic message.",
           "$ref": "#/$defs/textCondition"
         }
       }

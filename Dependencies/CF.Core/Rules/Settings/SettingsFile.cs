@@ -143,34 +143,9 @@ public sealed class SettingsFile
     }
 
     /// <summary>
-    /// The requires key of the file, read leniently. Nothing when the file is missing or cannot be read, or has no such
-    /// key.
-    /// </summary>
-    /// <param name="settingsPath">The repository settings file to inspect.</param>
-    /// <returns>The version as written, or null when unavailable.</returns>
-    public string ReadRequires(string settingsPath)
-    {
-        if(!_fileSystem.FileExists(settingsPath))
-            return null;
-
-        try
-        {
-            return SettingsReader.ReadRequires(_fileSystem.ReadAllText(settingsPath));
-        }
-        catch(IOException)
-        {
-            return null;
-        }
-        catch(UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
     /// The highest requires of the file and of the shared files it extends, read leniently like
-    /// <see cref="ReadRequires" />: nothing when no file states one. A shared file that is missing or cannot be read says
-    /// nothing here; the strict read of the settings names it.
+    /// <see cref="SettingsReader.ReadRequires" />: nothing when no file states one. A shared file that is missing or
+    /// cannot be read says nothing here; the strict read of the settings names it.
     /// </summary>
     /// <param name="settingsPath">The repository settings file to inspect.</param>
     /// <param name="workFolder">The work folder used as a fallback for shared paths.</param>
@@ -250,10 +225,5 @@ public sealed class SettingsFile
     public RuleSettings Parse(string text)
     {
         return _reader.Read(text);
-    }
-
-    internal string HigherFeatureVersion(RuleSettings settings)
-    {
-        return _reader.HigherFeatureVersion(settings);
     }
 }

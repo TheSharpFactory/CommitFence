@@ -207,7 +207,7 @@ public sealed class FolderExclusionCommandTests
 
     /// <summary>
     /// Excluding and including keep the strictness, structure, the repository's own rules, extends and the shared rule file
-    /// it names. Excluding raises requires to the first release that reads the key; including does not lower it again.
+    /// it names. The requires the file declares stays as written after excluding and after including.
     /// </summary>
     [Fact]
     public void ChangesKeepTheOtherSettingsAndTheSharedLayer()
@@ -224,7 +224,8 @@ public sealed class FolderExclusionCommandTests
             var excluded = ReadAt(fixture.SettingsPath);
 
             Assert.Equal(_anyDepth, excluded.ExcludeFolders);
-            Assert.Equal(FolderExclusionSettingsTests.FoldersRequire, excluded.Requires);
+            Assert.Equal("1.0.0.8", excluded.Requires);
+            Assert.Contains("\"requires\": \"1.0.0.8\"", fixture.SettingsText(), StringComparison.Ordinal);
             AssertKept(before, excluded);
             Assert.Equal(SharedFile, File.ReadAllText(Path.Combine(fixture.Folder, Shared)));
 
@@ -238,7 +239,8 @@ public sealed class FolderExclusionCommandTests
             var included = ReadAt(fixture.SettingsPath);
 
             Assert.Empty(included.ExcludeFolders);
-            Assert.Equal(FolderExclusionSettingsTests.FoldersRequire, included.Requires);
+            Assert.Equal("1.0.0.8", included.Requires);
+            Assert.Contains("\"requires\": \"1.0.0.8\"", fixture.SettingsText(), StringComparison.Ordinal);
             AssertKept(before, included);
             Assert.DoesNotContain("excludeFolders", fixture.SettingsText(), StringComparison.Ordinal);
         }

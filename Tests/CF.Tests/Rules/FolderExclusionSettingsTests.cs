@@ -5,8 +5,6 @@ using CF.Core.Code;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
-using CF.Core.Services;
-using CF.Core.Setup;
 using CF.Core.Structure;
 using CF.Languages.CSharp;
 using CF.Tests.Rules.Support;
@@ -23,13 +21,6 @@ public sealed class FolderExclusionSettingsTests
 {
     private static string Shared { get; } = "shared.json";
     private static string Structure { get; } = "\"structure\": {\"modules\":{\"core\":[]},\"directions\":{}}";
-    private static string FirstRelease { get; } = "1.0.0.22";
-
-    /// <summary>
-    /// What a save of excluded folders requires from this build: 1.0.0.22, the first release that reads the key, or the
-    /// build's own version while the source is still numbered as the release before it.
-    /// </summary>
-    internal static string FoldersRequire { get; } = RequiredFromThisBuild();
 
     private static readonly string[] _normalized = new string[] { "generated/code", "**/bin", "src/Old" };
     private static readonly string[] _saved = new string[] { "generated/code", "**/bin" };
@@ -194,11 +185,11 @@ public sealed class FolderExclusionSettingsTests
         {
             Assert.Equal(ExitCode.Passed, fixture.Commands.Run("settings", "set", "strictness", "strict").ExitCode);
             Assert.Contains(written, fixture.SettingsText(), StringComparison.Ordinal);
-            Assert.Equal(FoldersRequire, fixture.Settings().Requires);
+            Assert.DoesNotContain("requires", fixture.SettingsText(), StringComparison.Ordinal);
             Assert.Equal(ExitCode.Passed, fixture.Commands.Run("structure", "set", "add-module", "web").ExitCode);
             Assert.Contains(written, fixture.SettingsText(), StringComparison.Ordinal);
+            Assert.DoesNotContain("requires", fixture.SettingsText(), StringComparison.Ordinal);
             Assert.Equal(_saved, fixture.Settings().ExcludeFolders);
-            Assert.Equal(FoldersRequire, fixture.Settings().Requires);
 
             Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "set", "TEAM010", "--title", "Changed title").ExitCode);
             var saved = fixture.Settings();
@@ -207,27 +198,28 @@ public sealed class FolderExclusionSettingsTests
             Assert.Equal(_saved, saved.ExcludeFolders);
             Assert.Equal(StrictnessPreset.Strict, saved.Strictness.Preset);
             Assert.Equal(2, saved.Structure.Modules.Count);
-            Assert.Equal(FoldersRequire, saved.Requires);
+            Assert.DoesNotContain("requires", fixture.SettingsText(), StringComparison.Ordinal);
+            Assert.Null(saved.Requires);
         }
     }
 
     /// <summary>
-    /// A list of folders requires the first release that reads the key; no list or an empty one requires nothing, and a
-    /// higher requires is kept as it is.
+    /// The writer puts a list of folders in the text without adding a requires key, and writes a requires key only when
+    /// the settings carry one.
     /// </summary>
     [Fact]
-    public void AListOfFoldersRequiresTheFirstReleaseThatReadsIt()
+    public void AListOfFoldersAddsNoRequiresToWhatTheWriterWrites()
     {
-        var reader = new SettingsReader(Languages());
-        var none = RulesFixture.Parse(/*lang=json,strict*/ "{ \"rules\": [] }");
-        var higher = RulesFixture.Parse(/*lang=json,strict*/ "{ \"requires\": \"1.0.0.99\", \"rules\": [] }").WithExcludeFolders(_saved);
-        var written = new SettingsWriter("\n").Write(higher, reader.HigherFeatureVersion(higher));
+        var none = RulesFixture.Parse(/*lang=json,strict*/ "{ \"rules\": [] }").WithExcludeFolders(_saved);
+        var given = RulesFixture.Parse(/*lang=json,strict*/ "{ \"requires\": \"1.0.0.99\", \"rules\": [] }").WithExcludeFolders(_saved);
+        var withoutKey = new SettingsWriter("\n").Write(none);
+        var withKey = new SettingsWriter("\n").Write(given);
 
-        Assert.Null(reader.HigherFeatureVersion(none));
-        Assert.Null(reader.HigherFeatureVersion(none.WithExcludeFolders(Array.Empty<string>())));
-        Assert.Equal(FoldersRequire, reader.HigherFeatureVersion(none.WithExcludeFolders(_saved)));
-        Assert.Null(reader.HigherFeatureVersion(higher));
-        Assert.Equal("1.0.0.99", RulesFixture.Parse(written).Requires);
+        Assert.DoesNotContain("requires", withoutKey, StringComparison.Ordinal);
+        Assert.Equal(_saved, RulesFixture.Parse(withoutKey).ExcludeFolders);
+        Assert.Null(RulesFixture.Parse(withoutKey).Requires);
+        Assert.Contains("\"requires\": \"1.0.0.99\"", withKey, StringComparison.Ordinal);
+        Assert.Equal("1.0.0.99", RulesFixture.Parse(withKey).Requires);
     }
 
     /// <summary>
@@ -254,13 +246,6 @@ public sealed class FolderExclusionSettingsTests
             Assert.NotNull(thrown);
             Assert.Contains("'excludeFolders' belongs in the repository's commitfence.json", thrown.Message, StringComparison.Ordinal);
         }
-    }
-
-    private static string RequiredFromThisBuild()
-    {
-        var own = ProductVersion.TryParseOwn(new ProductInfoService().Version);
-
-        return own.CompareTo(ProductVersion.TryParse(FirstRelease)) < 0 ? own.ToString() : FirstRelease;
     }
 
     private static List<ILanguage> Languages()

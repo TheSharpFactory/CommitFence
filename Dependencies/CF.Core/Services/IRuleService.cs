@@ -30,26 +30,6 @@ public interface IRuleService
     RuleSettings ReadSettings(string settingsPath);
 
     /// <summary>
-    /// The version the file asks for, read before the rest of the file is interpreted: the highest requires key across the
-    /// file and the shared files it extends.
-    /// </summary>
-    /// <remarks>
-    /// Nothing when the file is missing, cannot be read, is broken or has no readable value: the strict read of the
-    /// file says what is wrong.
-    /// </remarks>
-    /// <param name="settingsPath">The path of the repository settings file.</param>
-    /// <returns>The highest readable required version as text, or null when it cannot be read.</returns>
-    string ReadRequires(string settingsPath);
-
-    /// <summary>
-    /// Everything the text of a settings file holds, without reading the shared files it extends: its rules in effect are
-    /// then its own whole rules. Throws a <see cref="SettingsException" /> when the text is wrong.
-    /// </summary>
-    /// <param name="text">The settings file contents.</param>
-    /// <returns>The parsed settings with the file's own whole rules in effect.</returns>
-    RuleSettings ParseSettings(string text);
-
-    /// <summary>
     /// The rule with this identifier, or nothing when the file has none. Throws a <see cref="SettingsException" /> when
     /// the file is missing or wrong.
     /// </summary>

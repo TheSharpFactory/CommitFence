@@ -63,20 +63,10 @@ internal sealed class HookProgramDoctorCheck : DoctorCheck
             if(VersionRequirement.Refusal(requires, version) != null)
                 return Fail(found, new DoctorText("Update ", CodeText("CommitFence"), ", then run ", CodeText("commitfence install"), " from the updated copy."), DoctorImpact.Program);
 
-            if(text == null)
-                return Pass(found);
+            if(text != null)
+                _settings.Parse(text);
 
-            var higher = _settings.HigherFeatureVersion(_settings.Parse(text));
-
-            if(higher == null)
-                return Pass(found);
-
-            var actions = new List<DoctorAction> { new DoctorAction(DoctorActionKind.OpenFile, "Open commitfence.json", path, null) };
-
-            return Fail(new DoctorText(CodeText(SettingsFileName.Default), " uses rule features that require CommitFence ", CodeText(higher),
-                requires == null ? ". The file has no requires setting." : $". The file requires only {requires}."),
-                new DoctorFix(new DoctorText("Set the minimum version in ", CodeText(SettingsFileName.Default), " to ", CodeText($"\"requires\": \"{higher}\""), "."), actions),
-                DoctorImpact.Program);
+            return Pass(found);
         }
         catch(SettingsException exception)
         {

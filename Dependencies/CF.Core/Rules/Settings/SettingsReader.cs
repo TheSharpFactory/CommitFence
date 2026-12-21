@@ -1,6 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using CF.Core.Code;
@@ -14,22 +12,6 @@ namespace CF.Core.Rules.Settings;
 /// </summary>
 public sealed class SettingsReader
 {
-    // the first version that accepts the $schema key
-    private static string SchemaKeyVersion { get; } = "1.0.0.7";
-
-    // the first version that accepts a shared rule file named by extends, and an on/off entry for a shared rule
-    private static string SharedFileVersion { get; } = "1.0.0.8";
-
-    private static string ComparisonObjectVersion { get; } = "1.0.0.6";
-
-    // the first release that accepts the excludeFolders key: the release after 1.0.0.21, which rejects it as unknown
-    private static string ExcludeFoldersRelease { get; } = "1.0.0.22";
-
-    // what a file with excluded folders requires: the first release that reads the key, or, for a build of the source
-    // made before that release and still numbered as the release before it, this build's own version, so that such a
-    // build never refuses the files it saves
-    private static string ExcludeFoldersVersion { get; } = RequiredByThisBuild(ExcludeFoldersRelease);
-
     private readonly IReadOnlyList<ILanguage> _languages;
 
     /// <summary>
@@ -156,91 +138,6 @@ public sealed class SettingsReader
         catch(JsonException)
         {
             return null;
-        }
-    }
-
-    internal string HigherFeatureVersion(RuleSettings settings)
-    {
-        var minimum = settings.Requires == null ? null : ProductVersion.TryParse(settings.Requires);
-        var raised = (string)null;
-
-        foreach(var required in FeatureVersions(settings))
-        {
-            var version = ProductVersion.TryParse(required);
-
-            if(minimum != null && minimum.CompareTo(version) >= 0)
-                continue;
-
-            minimum = version;
-            raised = required;
-        }
-
-        return raised;
-    }
-
-    private IEnumerable<string> FeatureVersions(RuleSettings settings)
-    {
-        if(settings.Schema != null)
-            yield return SchemaKeyVersion;
-
-        if(settings.Extends.Count > 0 || ContainsSwitch(settings.Entries))
-            yield return SharedFileVersion;
-
-        if(settings.ExcludeFolders.Count > 0)
-            yield return ExcludeFoldersVersion;
-
-        // the shared files' rules are the shared files' own business: each says what it requires
-        foreach(var entry in settings.Entries)
-        {
-            if(entry.IsSwitch)
-                continue;
-
-            foreach(var version in FeatureVersions(entry.Rule))
-            {
-                yield return version;
-            }
-        }
-    }
-
-    private static string RequiredByThisBuild(string release)
-    {
-        var attribute = typeof(SettingsReader).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
-        var own = attribute == null ? null : ProductVersion.TryParseOwn(attribute.InformationalVersion);
-
-        if(own == null || own.CompareTo(ProductVersion.TryParse(release)) >= 0)
-            return release;
-
-        return own.ToString();
-    }
-
-    private static bool ContainsSwitch(IReadOnlyList<RuleEntry> entries)
-    {
-        foreach(var entry in entries)
-        {
-            if(entry.IsSwitch)
-                return true;
-        }
-
-        return false;
-    }
-
-    private IEnumerable<string> FeatureVersions(RuleDefinition rule)
-    {
-        var language = RuleLanguages.Find(_languages, rule.Language);
-        var artifact = language == null ? null : language.Catalog.FindArtifactType(rule.ArtifactType);
-
-        if(artifact != null && artifact.RuleVersion != null)
-            yield return artifact.RuleVersion;
-
-        foreach(var condition in rule.Where.Concat(rule.Require))
-        {
-            if(RuleComparisons.ObjectKey(condition.Comparison) != null)
-                yield return ComparisonObjectVersion;
-
-            var property = artifact == null ? null : artifact.FindProperty(condition.PropertyName);
-
-            if(property != null && property.RuleVersion != null)
-                yield return property.RuleVersion;
         }
     }
 

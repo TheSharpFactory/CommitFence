@@ -47,22 +47,17 @@ internal sealed class SettingsSaver
     /// </summary>
     public void CheckWouldSave(string settingsPath, RuleSettings settings, string newline)
     {
-        CheckReadsBack(settingsPath, new SettingsWriter(newline).Write(settings, _reader.HigherFeatureVersion(settings)), settings);
+        CheckReadsBack(settingsPath, new SettingsWriter(newline).Write(settings), settings);
     }
 
     public void Save(string settingsPath, string textRead, RuleSettings settings)
     {
-        SaveText(settingsPath, new SettingsVersion(textRead, null), WriterFor(textRead).Write(settings, _reader.HigherFeatureVersion(settings)), settings);
+        SaveText(settingsPath, new SettingsVersion(textRead, null), WriterFor(textRead).Write(settings), settings);
     }
 
     public string SaveStructure(string settingsPath, string textRead, RuleSettings settings)
     {
-        var writer = WriterFor(textRead);
-        var text = writer.ReplaceStructure(textRead, settings.Structure);
-        var featureVersion = _reader.HigherFeatureVersion(settings);
-
-        if(featureVersion != null)
-            text = writer.SetRequires(text, featureVersion);
+        var text = WriterFor(textRead).ReplaceStructure(textRead, settings.Structure);
 
         SaveText(settingsPath, new SettingsVersion(textRead, null), text, settings);
         return text;
@@ -73,12 +68,7 @@ internal sealed class SettingsSaver
         if(_fileSystem.IsReadOnly(settingsPath))
             throw new RuleChangeException("Could not write commitfence.json: the file is read-only.");
 
-        var writer = WriterFor(textRead);
-        var text = writer.SetStrictness(textRead, settings.Strictness);
-        var featureVersion = _reader.HigherFeatureVersion(settings);
-
-        if(featureVersion != null)
-            text = writer.SetRequires(text, featureVersion);
+        var text = WriterFor(textRead).SetStrictness(textRead, settings.Strictness);
 
         SaveText(settingsPath, new SettingsVersion(textRead, revisionRead), text, settings);
         return text;

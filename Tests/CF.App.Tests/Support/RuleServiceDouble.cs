@@ -89,16 +89,6 @@ internal sealed class RuleServiceDouble : IRuleService
         return _inner.ReadSettings(settingsPath);
     }
 
-    public string ReadRequires(string settingsPath)
-    {
-        return _inner.ReadRequires(settingsPath);
-    }
-
-    public RuleSettings ParseSettings(string text)
-    {
-        return _inner.ParseSettings(text);
-    }
-
     public RuleDefinition ShowRule(string settingsPath, string ruleId)
     {
         return _inner.ShowRule(settingsPath, ruleId);

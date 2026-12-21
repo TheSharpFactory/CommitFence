@@ -80,18 +80,6 @@ public sealed class RuleService : IRuleService
     }
 
     /// <inheritdoc />
-    public string ReadRequires(string settingsPath)
-    {
-        return _settingsFile.ReadHighestRequires(settingsPath);
-    }
-
-    /// <inheritdoc />
-    public RuleSettings ParseSettings(string text)
-    {
-        return _settingsFile.Parse(text);
-    }
-
-    /// <inheritdoc />
     public IReadOnlyList<LanguageCatalog> ListCatalogs(string languageId, string artifactTypeName)
     {
         var languages = new List<ILanguage>();

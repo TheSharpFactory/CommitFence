@@ -74,7 +74,7 @@ public sealed class SharedRulesTests
     }
 
     /// <summary>
-    /// Adding a repository rule preserves <c>extends</c>, writes only the repository's own rules, and raises <c>requires</c>.
+    /// Adding a repository rule preserves <c>extends</c>, writes only the repository's own rules, and adds no <c>requires</c>.
     /// </summary>
     [Fact]
     public void SavingAfterAddingARuleWritesOnlyTheRepositorysOwnEntries()
@@ -88,7 +88,7 @@ public sealed class SharedRulesTests
             {
                 Assert.Equal(_sharedIds, ArrayTexts(saved.RootElement.GetProperty("extends")));
                 Assert.Equal(_ownRuleIds, ArrayPropertyTexts(saved.RootElement.GetProperty("rules"), "id"));
-                Assert.Equal("1.0.0.8", saved.RootElement.GetProperty("requires").GetString());
+                Assert.False(saved.RootElement.TryGetProperty("requires", out _));
                 Assert.Equal(_mergedRuleIds, RuleIds(ReadAt(fixture.SettingsPath).Rules));
             }
         }

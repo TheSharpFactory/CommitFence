@@ -25,17 +25,15 @@ internal sealed class SettingsWriter
         _newline = newline;
     }
 
-    public string Write(RuleSettings settings, string featureVersion = null)
+    public string Write(RuleSettings settings)
     {
         var parts = new List<string>();
 
         if(settings.Schema != null)
             parts.Add(Indent + "\"$schema\": " + JsonText.Quote(settings.Schema));
 
-        var requires = featureVersion == null ? settings.Requires : featureVersion;
-
-        if(requires != null)
-            parts.Add(Indent + "\"requires\": " + JsonText.Quote(requires));
+        if(settings.Requires != null)
+            parts.Add(Indent + "\"requires\": " + JsonText.Quote(settings.Requires));
 
         if(settings.ConfiguredStrictness != null)
             parts.Add(Indent + "\"strictness\": " + WriteStrictness(settings.ConfiguredStrictness));
@@ -277,14 +275,9 @@ internal sealed class SettingsWriter
     }
 
     /// <summary>
-    /// The text with the requires key set to the version: its value replaced where the key is, otherwise a new line
-    /// after the $schema line or first in the file. The rest of the text is not touched.
+    /// The text with the strictness key set: its value replaced where the key is, otherwise a new line after the $schema
+    /// line or first in the file. The rest of the text is not touched.
     /// </summary>
-    public string SetRequires(string settingsText, string version)
-    {
-        return SetProperty(settingsText, "requires", JsonText.Quote(version));
-    }
-
     public string SetStrictness(string settingsText, Strictness strictness)
     {
         return SetProperty(settingsText, "strictness", WriteStrictness(strictness));

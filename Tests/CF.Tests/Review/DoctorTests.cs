@@ -101,6 +101,69 @@ public sealed class DoctorTests
     }
 
     /// <summary>
+    /// The hook program check accepts a valid local root settings file with <c>extends</c>, a rule switch, and no <c>requires</c> minimum.
+    /// </summary>
+    [Fact]
+    public void PassesLocalRootWithExtendsAndRuleSwitchWithoutRequires()
+    {
+        using(var folder = new TestFolder())
+        {
+            var program = Path.Combine(folder.Path, "commitfence");
+            var settingsPath = Path.Combine(folder.Path, SettingsFileName.Default);
+            var settingsJson = /*lang=json,strict*/ "{\n  \"extends\": [\n    \"team/commitfence.json\"\n  ],\n  \"rules\": [\n    {\n      \"id\": \"CR39-7\",\n      \"enabled\": false\n    }\n  ]\n}\n";
+
+            DoctorFixtures.Write(program, "");
+            DoctorFixtures.Write(settingsPath, settingsJson);
+
+            var git = new DoctorGitStub(folder.Path) { ProgramSetting = program };
+            var check = new HookProgramDoctorCheck(git, _files, new SettingsFile(_files, new SettingsReader(Array.Empty<ILanguage>())));
+            var result = check.Run(DoctorFixtures.Context(git.Repository, "1.2.3.0"));
+
+            Assert.Equal(DoctorOutcome.Passes, result.Outcome);
+            Assert.Equal($"commitfence.path is {program}, version 1.2.3.0. The repository accepts any version.", result.Found.ToString());
+            Assert.Null(result.Fix);
+        }
+    }
+
+    /// <summary>
+    /// The hook program check reports a bad local rule without <c>requires</c> along with its line number, open-file action, and source excerpt.
+    /// </summary>
+    [Fact]
+    public void FailsOnBadLocalRuleWithoutRequiresWithLineAndExcerpt()
+    {
+        using(var folder = new TestFolder())
+        {
+            var program = Path.Combine(folder.Path, "commitfence");
+            var settingsPath = Path.Combine(folder.Path, SettingsFileName.Default);
+            var settingsJson = /*lang=json,strict*/ "{\n  \"rules\": [\n    {\n      \"id\": \"LOCAL1\",\n      \"language\": \"csharp\",\n      \"for\": \"class\",\n      \"title\": \"Local rule\",\n      \"severity\": \"error\",\n      \"forbid\": true\n    }\n  ]\n}\n";
+
+            DoctorFixtures.Write(program, "");
+            DoctorFixtures.Write(settingsPath, settingsJson);
+
+            var git = new DoctorGitStub(folder.Path) { ProgramSetting = program };
+            var languages = new ILanguage[] { new CSharpLanguage(new ScriptedProcessRunner(), _files) };
+            var check = new HookProgramDoctorCheck(git, _files, new SettingsFile(_files, new SettingsReader(languages)));
+            var result = check.Run(DoctorFixtures.Context(git.Repository, "1.2.3.0"));
+
+            Assert.Equal(DoctorOutcome.Fails, result.Outcome);
+            Assert.Contains("The repository settings could not be read: commitfence.json:", result.Found.ToString(), StringComparison.Ordinal);
+            Assert.Contains("'error' is not a severity. Use block or warn.", result.Found.ToString(), StringComparison.Ordinal);
+
+            var fix = Assert.IsType<DoctorFix>(result.Fix);
+            var action = DoctorFixtures.SingleActionOfKind(fix.Actions, DoctorActionKind.OpenFile);
+            var excerpt = Assert.IsType<DoctorExcerpt>(fix.Excerpt);
+
+            Assert.Equal("Correct commitfence.json, then check again.", fix.Text.ToString());
+            Assert.Equal(settingsPath, action.Value);
+            Assert.Equal(8, action.Line);
+            Assert.Equal(settingsPath, excerpt.Path);
+            Assert.Equal(8, excerpt.Line);
+            Assert.Equal(new List<int> { 8 }, DoctorFixtures.MarkedLineNumbers(excerpt));
+            Assert.Equal("      \"severity\": \"error\",", ExcerptLineText(excerpt, 8));
+        }
+    }
+
+    /// <summary>
     /// The C# SDK doctor check explains whether dotnet matches <c>global.json</c> or picks the newest installed SDK.
     /// </summary>
     /// <param name="caseName">The name of the SDK selection case to run.</param>
@@ -262,6 +325,17 @@ public sealed class DoctorTests
             Assert.StartsWith("Ready for pushes", ready.Output, StringComparison.Ordinal);
             Assert.Equal(ExitCode.BadSettingsOrUsage, RunCommand(repo.Folder, service, "doctor", "--fix").ExitCode);
         }
+    }
+
+    private static string ExcerptLineText(DoctorExcerpt excerpt, int lineNumber)
+    {
+        foreach(var line in excerpt.Lines)
+        {
+            if(line.Number == lineNumber)
+                return line.Text;
+        }
+
+        return string.Empty;
     }
 
     private static string LineAt(string text, int oneBasedLine)

@@ -12,10 +12,11 @@ public sealed class SettingsMetadataTests
     private static string Address { get; } = "https://commitfence.com/schema/commitfence.schema.json";
 
     /// <summary>
-    /// Top-level <c>$schema</c> keys are preserved first in the file and raise <c>requires</c> to 1.0.0.7.
+    /// A top-level <c>$schema</c> key is read and kept first in the file when a rule is added, with no line inserted after
+    /// it. A file without the key and without <c>requires</c> gains neither.
     /// </summary>
     [Fact]
-    public void ASchemaKeyIsReadKeptFirstAndAsksForTheVersionThatReadsIt()
+    public void ASchemaKeyIsReadAndKeptFirstWithNoLineInsertedAfterIt()
     {
         using(var named = new RulesFixture($$"""{ "$schema": "{{Address}}", "rules": [] }"""))
         {
@@ -31,43 +32,56 @@ public sealed class SettingsMetadataTests
                 var lines = TextPieces.PiecesOf(named.SettingsText(), '\n');
 
                 Assert.Equal($"    \"$schema\": \"{Address}\",", lines[1]);
-                Assert.Equal("1.0.0.7", named.Settings().Requires);
+                Assert.Equal("    \"rules\": [", lines[2]);
+                Assert.DoesNotContain("requires", named.SettingsText(), StringComparison.Ordinal);
+                Assert.Null(named.Settings().Requires);
                 Assert.Equal(Address, named.Settings().Schema);
+                Assert.Equal("R", named.Settings().FindRule("R").Id);
                 Assert.Null(plain.Settings().Schema);
                 Assert.Null(plain.Settings().Requires);
+                Assert.DoesNotContain("requires", plain.SettingsText(), StringComparison.Ordinal);
+            }
+        }
+    }
 
-                // a save of the structure alone raises the version in the same way, and leaves the rest of the text as it was
-                using(var structured = new RulesFixture($$"""
+    /// <summary>
+    /// A save of the structure alone leaves the rest of the text as it was: <c>$schema</c> stays first with no line
+    /// inserted after it, and a <c>requires</c> the file declares keeps its value and its rule text.
+    /// </summary>
+    [Fact]
+    public void ASaveOfTheStructureLeavesTheSchemaAndAnExplicitRequiresAsTheyWere()
+    {
+        using(var structured = new RulesFixture($$"""
             {
                 "$schema": "{{Address}}",
                 "rules": []
             }
             """))
-                {
-                    using(var ranged = new RulesFixture(/*lang=json,strict*/ """
+        {
+            using(var ranged = new RulesFixture(/*lang=json,strict*/ """
             {
                 "requires": "1.0.0.1",
                 "rules": [ { "id": "A", "language": "csharp", "for": "method", "severity": "block", "title": "T", "where": { "parameterCount": { "atLeast": 1 } }, "forbid": true } ]
             }
             """))
-                    {
-                        foreach(var fixture in new RulesFixture[] { structured, ranged })
-                        {
-                            Assert.Equal(ExitCode.Passed, fixture.Commands.Run("structure", "set", "add-module", "web").ExitCode);
-                        }
-
-                        var structuredLines = TextPieces.PiecesOf(structured.SettingsText(), '\n');
-
-                        Assert.Equal($"    \"$schema\": \"{Address}\",", structuredLines[1]);
-                        Assert.Equal("    \"requires\": \"1.0.0.7\",", structuredLines[2]);
-                        Assert.Equal("    \"rules\": [],", structuredLines[3]);
-
-                        var rangedLines = TextPieces.PiecesOf(ranged.SettingsText(), '\n');
-
-                        Assert.Equal("    \"requires\": \"1.0.0.6\",", rangedLines[1]);
-                        Assert.Contains("\"parameterCount\": { \"atLeast\": 1 }", rangedLines[2], StringComparison.Ordinal);
-                    }
+            {
+                foreach(var fixture in new RulesFixture[] { structured, ranged })
+                {
+                    Assert.Equal(ExitCode.Passed, fixture.Commands.Run("structure", "set", "add-module", "web").ExitCode);
                 }
+
+                var structuredLines = TextPieces.PiecesOf(structured.SettingsText(), '\n');
+
+                Assert.Equal($"    \"$schema\": \"{Address}\",", structuredLines[1]);
+                Assert.Equal("    \"rules\": [],", structuredLines[2]);
+                Assert.DoesNotContain("requires", structured.SettingsText(), StringComparison.Ordinal);
+                Assert.Null(structured.Settings().Requires);
+
+                var rangedLines = TextPieces.PiecesOf(ranged.SettingsText(), '\n');
+
+                Assert.Equal("    \"requires\": \"1.0.0.1\",", rangedLines[1]);
+                Assert.Contains("\"parameterCount\": { \"atLeast\": 1 }", rangedLines[2], StringComparison.Ordinal);
+                Assert.Equal("1.0.0.1", ranged.Settings().Requires);
             }
         }
     }

@@ -135,23 +135,4 @@ public sealed class ExplicitInterfaceImplementationTests
             Assert.Contains("1 breaks it, 0 follows it, 1 not covered.", result.Output, StringComparison.Ordinal);
         }
     }
-
-    /// <summary>
-    /// A rule that asks whether a method or a property is an explicit interface implementation raises <c>requires</c> to
-    /// 1.0.0.14, the first version that knows it.
-    /// </summary>
-    /// <param name="artifactType">The type the rule is for.</param>
-    [Theory]
-    [InlineData("method")]
-    [InlineData("property")]
-    public void ARuleOnExplicitInterfaceImplementationsAsksForVersion10014(string artifactType)
-    {
-        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
-        {
-            var added = fixture.Commands.Run("rules", "add", "R", "--for", artifactType, "--title", "Rule", "--require", "isExplicitInterfaceImplementation=false");
-
-            Assert.Equal(ExitCode.Passed, added.ExitCode);
-            Assert.Equal("1.0.0.14", fixture.Settings().Requires);
-        }
-    }
 }

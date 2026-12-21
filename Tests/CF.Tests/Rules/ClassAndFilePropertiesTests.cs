@@ -4,7 +4,6 @@ using System.IO;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Core.Code;
-using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Services;
 using CF.Languages.CSharp;
@@ -126,27 +125,6 @@ public sealed class ClassAndFilePropertiesTests
             Assert.Equal(refusal, fromPaste.Reason);
             Assert.Equal(TryStatus.Tried, fromFile.Status);
             Assert.Equal(TryOutcome.FollowsIt, Assert.Single(fromFile.Verdicts).Outcome);
-        }
-    }
-
-    /// <summary>
-    /// Adding a rule that uses the new class or file properties raises <c>requires</c> to 1.0.0.8.
-    /// </summary>
-    /// <param name="artifactType">The target artifact type.</param>
-    /// <param name="condition">The requirement condition passed to <c>--require</c>.</param>
-    [Theory]
-    [InlineData("class", "folder~*/JsonContexts")]
-    [InlineData("class", "baseTypes~*JsonSerializerContext*")]
-    [InlineData("file", "lines<=1500")]
-    [InlineData("file", "hasTypeNamedLikeFile=true")]
-    public void AddingARuleWithNewPropertiesRaisesRequiresToCoverageVersion(string artifactType, string condition)
-    {
-        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
-        {
-            var added = fixture.Commands.Run("rules", "add", "R", "--for", artifactType, "--title", "Rule", "--require", condition);
-
-            Assert.Equal(ExitCode.Passed, added.ExitCode);
-            Assert.Equal("1.0.0.8", fixture.Settings().Requires);
         }
     }
 

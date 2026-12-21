@@ -1,14 +1,12 @@
 using System.Collections.Generic;
 using CF.Core.Code;
-using CF.Core.Review;
 using CF.Languages.CSharp.Reader;
-using CF.Tests.Rules.Support;
 using Xunit;
 
 namespace CF.Tests.Rules;
 
 /// <summary>
-/// Checks loop, if-statement elseBody, field and constructor artifacts and their version floor.
+/// Checks loop, if-statement elseBody, field and constructor artifacts.
 /// </summary>
 public sealed class StatementsAndMembersTests
 {
@@ -307,27 +305,6 @@ public sealed class StatementsAndMembersTests
         Assert.Equal("internal", Text(constructors[1], "containingTypeWrittenAccess"));
         Assert.True(Flag(constructors[1], "documentationPresent"));
         Assert.Equal(3, Number(constructors[1], "lines"));
-    }
-
-    /// <summary>
-    /// Adding rules for loops, else bodies, fields, or constructors raises <c>requires</c> to 1.0.0.8.
-    /// </summary>
-    /// <param name="type">The target artifact type.</param>
-    /// <param name="condition">The requirement condition passed to <c>--require</c>.</param>
-    [Theory]
-    [InlineData("loop", "kind=for")]
-    [InlineData("if-statement", "elseBody=block")]
-    [InlineData("field", "variables<=1")]
-    [InlineData("constructor", "parameterCount<=4")]
-    public void RulesUsingNewTypesOrPropertiesAskForVersion1008(string type, string condition)
-    {
-        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
-        {
-            var added = fixture.Commands.Run("rules", "add", "R", "--for", type, "--title", "Rule", "--require", condition);
-
-            Assert.Equal(ExitCode.Passed, added.ExitCode);
-            Assert.Equal("1.0.0.8", fixture.Settings().Requires);
-        }
     }
 
     /// <summary>

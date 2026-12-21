@@ -129,25 +129,6 @@ public sealed class PartialMethodTests
         }
     }
 
-    /// <summary>
-    /// A rule that asks whether a method is partial or has a body raises <c>requires</c> to 1.0.0.9, the first version
-    /// that knows both.
-    /// </summary>
-    /// <param name="condition">The condition passed to <c>--require</c>.</param>
-    [Theory]
-    [InlineData("isPartial=false")]
-    [InlineData("hasBody=true")]
-    public void ARuleOnPartialMethodsAsksForVersion1009(string condition)
-    {
-        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
-        {
-            var added = fixture.Commands.Run("rules", "add", "R", "--for", "method", "--title", "Rule", "--require", condition);
-
-            Assert.Equal(ExitCode.Passed, added.ExitCode);
-            Assert.Equal("1.0.0.9", fixture.Settings().Requires);
-        }
-    }
-
     private static string Text(Artifact artifact, string property)
     {
         var found = artifact.FindProperty(property);

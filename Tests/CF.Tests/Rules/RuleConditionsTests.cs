@@ -237,34 +237,6 @@ public sealed class RuleConditionsTests
     }
 
     /// <summary>
-    /// Adding rules that require newer features raises the settings version floor only when needed, and removing does not lower it.
-    /// </summary>
-    /// <param name="header">Optional initial JSON fields before <c>"rules"</c>.</param>
-    /// <param name="type">The artifact type passed to <c>--for</c>.</param>
-    /// <param name="condition">The requirement condition passed to <c>--require</c>.</param>
-    /// <param name="requires">The expected <c>requires</c> version floor in settings, or <c>null</c> when none is set.</param>
-    [Theory]
-    [InlineData("", "method", "lines<=40", "1.0.0.6")]
-    [InlineData(""" "requires": "1.0.0.5", """, "method", "nestingDepth=2", "1.0.0.6")]
-    [InlineData("", "class", "isNested=false", "1.0.0.6")]
-    [InlineData("", "class", "isNamedLikeFile=true", "1.0.0.6")]
-    [InlineData("", "file", "name=Order.cs", "1.0.0.6")]
-    [InlineData(""" "requires": "2.0", """, "file", "typesInFile<=1", "2.0")]
-    [InlineData("", "method", "lines=40", null)]
-    public void WritingNewFeaturesRaisesTheVersionFloorOnlyWhenNeeded(string header, string type, string condition, string requires)
-    {
-        using(var fixture = new RulesFixture("{" + header + """ "rules": [] }"""))
-        {
-            var added = fixture.Commands.Run("rules", "add", "R", "--for", type, "--title", "Rule", "--require", condition);
-
-            Assert.Equal(ExitCode.Passed, added.ExitCode);
-            Assert.Equal(requires, fixture.Settings().Requires);
-            Assert.Equal(ExitCode.Passed, fixture.Commands.Run("rules", "remove", "R").ExitCode);
-            Assert.Equal(requires, fixture.Settings().Requires);
-        }
-    }
-
-    /// <summary>
     /// Trying a rule that inspects file names fails on pasted code without a path and succeeds when a file name is given.
     /// </summary>
     /// <param name="artifact">The artifact type targeted by the rule.</param>

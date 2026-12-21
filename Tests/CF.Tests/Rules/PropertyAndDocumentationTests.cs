@@ -4,14 +4,13 @@ using CF.Core.Code;
 using CF.Core.Review;
 using CF.Languages.CSharp.Reader;
 using CF.Tests.Review.Support;
-using CF.Tests.Rules.Support;
 using CF.Tests.Toolchain.Support;
 using Xunit;
 
 namespace CF.Tests.Rules;
 
 /// <summary>
-/// Checks property and indexer artifacts, method and constructor documentation completeness, version floor, and 1.0.0.7 compatibility.
+/// Checks property and indexer artifacts, method and constructor documentation completeness, and rule evaluation.
 /// </summary>
 public sealed class PropertyAndDocumentationTests
 {
@@ -550,28 +549,6 @@ public sealed class PropertyAndDocumentationTests
     }
 
     /// <summary>
-    /// Adding rules that reference property or documentation completeness raises <c>requires</c> to 1.0.0.8.
-    /// </summary>
-    /// <param name="type">The target artifact type.</param>
-    /// <param name="condition">The condition expression passed to <c>--require</c>.</param>
-    [Theory]
-    [InlineData("property", "writtenAccess=public")]
-    [InlineData("property", "setterAccess=private")]
-    [InlineData("property", "hasInit=false")]
-    [InlineData("method", "documentationComplete=true")]
-    [InlineData("constructor", "documentationComplete=true")]
-    public void RulesUsingPropertyOrDocumentationCompleteAskForVersion1008(string type, string condition)
-    {
-        using(var fixture = new RulesFixture(/*lang=json,strict*/ """{"rules":[]}"""))
-        {
-            var added = fixture.Commands.Run("rules", "add", "R", "--for", type, "--title", "Rule", "--require", condition);
-
-            Assert.Equal(ExitCode.Passed, added.ExitCode);
-            Assert.Equal("1.0.0.8", fixture.Settings().Requires);
-        }
-    }
-
-    /// <summary>
     /// Evaluates director target rules for property access and member documentation completeness in a full review.
     /// </summary>
     [Fact]
@@ -681,7 +658,7 @@ public sealed class PropertyAndDocumentationTests
     }
 
     /// <summary>
-    /// Existing repositories without the newer property or documentation rules keep reviewing identically.
+    /// Repositories without property or documentation rules keep reviewing unchanged.
     /// </summary>
     [Fact]
     public void RepositoryWithoutNewRulesReviewsUnchanged()

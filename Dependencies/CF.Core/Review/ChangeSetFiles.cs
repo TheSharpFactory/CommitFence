@@ -19,4 +19,7 @@ internal sealed class ChangeSetFiles
     public IReadOnlyList<ChangedFile> Files { get; }
 
     public RuleSettings Settings { get; }
+
+    /// <summary>The folders the review of a whole folder leaves out; null when it leaves out none.</summary>
+    public FolderExclusions Exclusions { get; init; }
 }

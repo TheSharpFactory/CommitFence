@@ -20,6 +20,9 @@ public sealed class RuleSettings
     // condition, a path, the severity, the words) describe differently.
     private static char Separator { get; } = '\u001f';
 
+    // the prefix that lets an excluded folder's literal path stand at any depth, the root included
+    private static string AnyDepthPrefix { get; } = "**/";
+
     private readonly RuleLayers _layers;
 
     /// <summary>
@@ -119,6 +122,126 @@ public sealed class RuleSettings
     public StructureRules Structure { get; init; }
 
     /// <summary>
+    /// The folders of the repository that <c>review --all</c> and the app's folder reviews leave out, normalized: forward
+    /// slashes, no trailing slash, each a literal path relative to the repository or <c>**/</c> before one for that path at
+    /// any depth. <c>review --files</c>, <c>--staged</c>, <c>--unstaged</c>, <c>--push</c>, <c>--base</c> and the hooks
+    /// review every file they are given. Empty when the file names none.
+    /// </summary>
+    public IReadOnlyList<string> ExcludeFolders { get; internal init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// The folder written as it is kept: backslashes become forward slashes and one trailing slash is dropped. Throws an
+    /// <see cref="ArgumentException" /> when the folder is empty, rooted, names a drive, has an empty, <c>.</c> or
+    /// <c>..</c> segment, or holds a wildcard other than a leading <c>**/</c>.
+    /// </summary>
+    /// <param name="folder">The folder as a person or the file wrote it.</param>
+    /// <returns>The normalized folder.</returns>
+    public static string NormalizeExcludedFolder(string folder)
+    {
+        if(folder == null)
+            throw new ArgumentException("The excluded folder is missing; give a folder path relative to the repository.");
+
+        var normalized = folder.Replace('\\', '/');
+
+        if(normalized.EndsWith('/'))
+            normalized = normalized.AsSpan(0, normalized.Length - 1).ToString();
+
+        var problem = FolderProblem(normalized.AsSpan());
+
+        if(problem != null)
+            throw new ArgumentException($"The excluded folder '{folder}' {problem}");
+
+        return normalized;
+    }
+
+    private static string FolderProblem(ReadOnlySpan<char> folder)
+    {
+        if(folder.IsWhiteSpace())
+            return "is empty; give a folder path relative to the repository.";
+
+        if(folder[0] == '/')
+            return "is rooted; give a folder path relative to the repository.";
+
+        if(folder.Length > 1 && folder[1] == ':')
+            return "names a drive; give a folder path relative to the repository.";
+
+        var literal = folder;
+
+        if(folder.SequenceEqual(AnyDepthPrefix.AsSpan(0, 2)))
+            return "has no folder after '**/'.";
+
+        if(folder.StartsWith(AnyDepthPrefix.AsSpan(), StringComparison.Ordinal))
+            literal = folder.Slice(AnyDepthPrefix.Length);
+
+        if(literal.IsWhiteSpace())
+            return "has no folder after '**/'.";
+
+        if(literal.IndexOfAny('*', '?') >= 0)
+            return "holds a wildcard; only a leading '**/' is allowed, before a literal path.";
+
+        return SegmentProblem(literal);
+    }
+
+    private static string SegmentProblem(ReadOnlySpan<char> literal)
+    {
+        while(true)
+        {
+            var slash = literal.IndexOf('/');
+            var segment = slash < 0 ? literal : literal.Slice(0, slash);
+
+            if(segment.Length == 0)
+                return "has an empty segment.";
+
+            if(segment.SequenceEqual(".".AsSpan()) || segment.SequenceEqual("..".AsSpan()))
+                return "has a '.' or '..' segment; give the path without it.";
+
+            if(slash < 0)
+                return null;
+
+            literal = literal.Slice(slash + 1);
+        }
+    }
+
+    /// <summary>
+    /// The same settings with other excluded folders, each normalized as <see cref="NormalizeExcludedFolder" /> does.
+    /// Throws an <see cref="ArgumentException" /> for a folder that is not valid or a folder named twice.
+    /// </summary>
+    /// <param name="folders">The folders to exclude, in order; empty to exclude none.</param>
+    /// <returns>A copy of the settings with the excluded folders replaced.</returns>
+    public RuleSettings WithExcludeFolders(IReadOnlyList<string> folders)
+    {
+        if(folders == null)
+            throw new ArgumentException("The excluded folders must be a list; give an empty one to exclude none.");
+
+        return new RuleSettings(_layers)
+        {
+            Requires = Requires,
+            Structure = Structure,
+            ConfiguredStrictness = ConfiguredStrictness,
+            Schema = Schema,
+            ExcludeFolders = NormalizeExcludedFolders(folders)
+        };
+    }
+
+    private static List<string> NormalizeExcludedFolders(IReadOnlyList<string> folders)
+    {
+        var normalized = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach(var folder in folders)
+        {
+            var kept = NormalizeExcludedFolder(folder);
+
+            if(!seen.Add(kept))
+                throw new ArgumentException($"The excluded folder '{kept}' is named twice.");
+
+            normalized.Add(kept);
+        }
+
+        return normalized;
+    }
+
+    /// <summary>
     /// The rule in effect with this identifier, or nothing.
     /// </summary>
     /// <param name="id">The identifier of the rule.</param>
@@ -146,7 +269,8 @@ public sealed class RuleSettings
             Requires = Requires,
             Structure = Structure,
             ConfiguredStrictness = ConfiguredStrictness,
-            Schema = Schema
+            Schema = Schema,
+            ExcludeFolders = ExcludeFolders
         };
     }
 
@@ -162,7 +286,8 @@ public sealed class RuleSettings
             Requires = Requires,
             Structure = structure,
             ConfiguredStrictness = ConfiguredStrictness,
-            Schema = Schema
+            Schema = Schema,
+            ExcludeFolders = ExcludeFolders
         };
     }
 
@@ -178,7 +303,8 @@ public sealed class RuleSettings
             Requires = Requires,
             Structure = Structure,
             ConfiguredStrictness = strictness,
-            Schema = Schema
+            Schema = Schema,
+            ExcludeFolders = ExcludeFolders
         };
     }
 
@@ -186,7 +312,22 @@ public sealed class RuleSettings
     {
         return Extends.SequenceEqual(other.Extends, StringComparer.Ordinal)
             && string.CompareOrdinal(Describe(Entries), Describe(other.Entries)) == 0
-            && string.CompareOrdinal(Describe(Rules), Describe(other.Rules)) == 0;
+            && string.CompareOrdinal(Describe(Rules), Describe(other.Rules)) == 0
+            && SameFolders(ExcludeFolders, other.ExcludeFolders);
+    }
+
+    private static bool SameFolders(IReadOnlyList<string> left, IReadOnlyList<string> right)
+    {
+        if(left.Count != right.Count)
+            return false;
+
+        for(var i = 0; i < left.Count; i++)
+        {
+            if(string.CompareOrdinal(left[i], right[i]) != 0)
+                return false;
+        }
+
+        return true;
     }
 
     private static string Describe(IReadOnlyList<RuleEntry> entries)

@@ -86,7 +86,8 @@ be reviewed, each with how to fix it.
 | `commitfence install [--print] [--no-path]` | Sets the program up for your user |
 | `commitfence init [--hook pre-push\|pre-commit] [--print]` | Starts `commitfence.json` and adds the line to a supported hook. `--print` previews the changes. |
 | `commitfence doctor` | Checks whether pushes from this repository will be reviewed and explains how to fix failed checks |
-| `commitfence settings show`, `set strictness <quiet\|standard\|strict>` | Shows or changes how the severity words in `.editorconfig` mark its rules: block, warn or off |
+| `commitfence settings show`, `set strictness <quiet\|standard\|strict>` | Shows or changes how the severity words in `.editorconfig` mark its rules: block, warn or off. `show` also lists the excluded folders |
+| `commitfence settings exclude-folder <pattern>`, `include-folder <pattern>` | Saves a folder that `review --all` and the app's folder reviews leave out, or removes that saved pattern again ([excluded folders](#excluded-folders)) |
 | `commitfence stats [--all]` | Shows the push reviews on this machine from the last 30 days, from the hook, the command line and the app's Review: the rules they found and how long they took. Use `--all` to list every rule that never fired |
 | `commitfence structure show`, `structure set` | Shows modules and allowed directions, or edits a module, part or direction |
 | `commitfence exemptions list [--rule <id>]` | Lists the lines of the last commit that set a rule aside, by file, with the reason each one gives |
@@ -383,6 +384,33 @@ The repository's `commitfence.json` extends it, switches a rule off if needed, a
   marks a rule as block, and `warning` and `suggestion` as warn. "Your own" on Settings maps the three words to `block`,
   `warn` or `off`, and is saved as, for example, `{ "error": "block", "warning": "block", "suggestion": "off" }`.
 - The product never writes `.editorconfig`.
+
+## Excluded folders
+
+`review --all` and the app's folder reviews can leave out folders such as generated code. The list is empty until you
+add to it. From the repository root, use these commands to manage `excludeFolders` in `commitfence.json`. They preserve
+other settings and use the standard file layout. Quote each pattern to prevent the shell from expanding it.
+
+```
+commitfence settings exclude-folder "**/Generated"
+commitfence settings exclude-folder "src/Generated"
+commitfence settings show
+commitfence settings include-folder "src/Generated"
+```
+
+- `**/Generated` leaves out every folder named `Generated`, at any depth, the repository's top included.
+- `src/Generated` is a literal path from the repository's top: that one folder and everything under it.
+- Back slashes count as forward slashes and a trailing slash is dropped. A rooted path, a drive, a `.` or `..` part, or
+  any other wildcard is refused with the reason, and nothing is written.
+- `include-folder` removes the pattern exactly as it was saved; another saved pattern that covers the same folder stays.
+  Adding a pattern already saved, or removing one that is not, changes nothing and says so.
+- `settings show` lists the saved patterns under the strictness; with none it prints what it always did.
+- Only `review --all` and the app's folder reviews use the list. `review --files`, `--staged`, `--unstaged`, `--push`,
+  `--base` and the hooks review every file they are given.
+- CommitFence 1.0.0.22 is the first version that reads `excludeFolders`; 1.0.0.21 and older refuse the file because
+  they do not know the key. Saving a list writes `"requires": "1.0.0.22"` (a higher `requires` stays), so an older
+  program asks to be updated instead. Removing every pattern keeps `requires` as it is. Update CommitFence on every
+  machine and in CI that uses the repository before you commit a file with `excludeFolders`.
 
 ## Building
 

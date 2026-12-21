@@ -22,6 +22,9 @@ internal sealed class SettingsFileDto
     [JsonPropertyName("extends")]
     public List<string> Extends { get; set; }
 
+    [JsonPropertyName("excludeFolders")]
+    public List<string> ExcludeFolders { get; set; }
+
     [JsonPropertyName("rules")]
     public List<RuleDto> Rules { get; set; }
 

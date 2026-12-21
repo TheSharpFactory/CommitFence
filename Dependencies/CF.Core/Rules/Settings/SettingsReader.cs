@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using CF.Core.Code;
@@ -20,6 +21,14 @@ public sealed class SettingsReader
     private static string SharedFileVersion { get; } = "1.0.0.8";
 
     private static string ComparisonObjectVersion { get; } = "1.0.0.6";
+
+    // the first release that accepts the excludeFolders key: the release after 1.0.0.21, which rejects it as unknown
+    private static string ExcludeFoldersRelease { get; } = "1.0.0.22";
+
+    // what a file with excluded folders requires: the first release that reads the key, or, for a build of the source
+    // made before that release and still numbered as the release before it, this build's own version, so that such a
+    // build never refuses the files it saves
+    private static string ExcludeFoldersVersion { get; } = RequiredByThisBuild(ExcludeFoldersRelease);
 
     private readonly IReadOnlyList<ILanguage> _languages;
 
@@ -177,6 +186,9 @@ public sealed class SettingsReader
         if(settings.Extends.Count > 0 || ContainsSwitch(settings.Entries))
             yield return SharedFileVersion;
 
+        if(settings.ExcludeFolders.Count > 0)
+            yield return ExcludeFoldersVersion;
+
         // the shared files' rules are the shared files' own business: each says what it requires
         foreach(var entry in settings.Entries)
         {
@@ -188,6 +200,17 @@ public sealed class SettingsReader
                 yield return version;
             }
         }
+    }
+
+    private static string RequiredByThisBuild(string release)
+    {
+        var attribute = typeof(SettingsReader).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+        var own = attribute == null ? null : ProductVersion.TryParseOwn(attribute.InformationalVersion);
+
+        if(own == null || own.CompareTo(ProductVersion.TryParse(release)) >= 0)
+            return release;
+
+        return own.ToString();
     }
 
     private static bool ContainsSwitch(IReadOnlyList<RuleEntry> entries)
@@ -279,6 +302,9 @@ public sealed class SettingsReader
 
         if(file.Strictness.ValueKind != JsonValueKind.Undefined)
             throw positions.ErrorAt("strictness", "A shared rule file holds rules only; 'strictness' belongs in the repository's commitfence.json.");
+
+        if(file.ExcludeFolders != null)
+            throw positions.ErrorAt("excludeFolders", "A shared rule file holds rules only; 'excludeFolders' belongs in the repository's commitfence.json.");
     }
 
     private static void CheckRequires(SettingsFileDto file, JsonPositions positions)
@@ -311,8 +337,44 @@ public sealed class SettingsReader
             Requires = file.Requires,
             Structure = structure,
             ConfiguredStrictness = new StrictnessReader(positions).Read(file.Strictness),
-            Schema = file.Schema
+            Schema = file.Schema,
+            ExcludeFolders = ReadExcludeFolders(file, positions)
         };
+    }
+
+    private static List<string> ReadExcludeFolders(SettingsFileDto file, JsonPositions positions)
+    {
+        var folders = new List<string>();
+
+        if(file.ExcludeFolders == null)
+            return folders;
+
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
+
+        for(var i = 0; i < file.ExcludeFolders.Count; i++)
+        {
+            var path = "excludeFolders[" + i + "]";
+            var folder = NormalizedFolderAt(file.ExcludeFolders[i], path, positions);
+
+            if(!seen.Add(folder))
+                throw positions.ErrorAt(path, $"The excluded folder '{folder}' is named twice.");
+
+            folders.Add(folder);
+        }
+
+        return folders;
+    }
+
+    private static string NormalizedFolderAt(string folder, string path, JsonPositions positions)
+    {
+        try
+        {
+            return RuleSettings.NormalizeExcludedFolder(folder);
+        }
+        catch(System.ArgumentException exception)
+        {
+            throw positions.ErrorAt(path, exception.Message);
+        }
     }
 
     private static List<string> ReadExtendsKey(SettingsFileDto file, JsonPositions positions)

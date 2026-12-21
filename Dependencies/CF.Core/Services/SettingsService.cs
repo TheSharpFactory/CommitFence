@@ -101,6 +101,77 @@ public sealed class SettingsService : ISettingsService
         }
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<string> ExcludedFolders(string folder)
+    {
+        return _file.Read(SettingsFileName.PathIn(folder)).ExcludeFolders;
+    }
+
+    /// <inheritdoc />
+    public bool ExcludeFolder(string folder, string pattern)
+    {
+        return ChangeExcludedFolders(folder, pattern, true);
+    }
+
+    /// <inheritdoc />
+    public bool IncludeFolder(string folder, string pattern)
+    {
+        return ChangeExcludedFolders(folder, pattern, false);
+    }
+
+    private bool ChangeExcludedFolders(string folder, string pattern, bool exclude)
+    {
+        var normalized = NormalizedPattern(pattern);
+        var path = SettingsFileName.PathIn(folder);
+
+        using(var held = SettingsSaver.TakeLock(_settingsLock, path))
+        {
+            var text = _file.ReadText(path);
+            var settings = _file.ParseAt(path, text);
+            var folders = new List<string>(settings.ExcludeFolders);
+            var index = IndexOfPattern(folders, normalized);
+            var saved = index >= 0;
+
+            if(saved == exclude)
+                return false;
+
+            if(exclude)
+            {
+                folders.Add(normalized);
+            }
+            else
+            {
+                folders.RemoveAt(index);
+            }
+
+            _saver.Save(path, text, settings.WithExcludeFolders(folders));
+            return true;
+        }
+    }
+
+    private static string NormalizedPattern(string pattern)
+    {
+        try
+        {
+            return RuleSettings.NormalizeExcludedFolder(pattern);
+        }
+        catch(ArgumentException exception)
+        {
+            throw new RuleChangeException(exception.Message);
+        }
+    }
+
+    private static int IndexOfPattern(List<string> folders, string pattern)
+    {
+        for(var i = 0; i < folders.Count; i++)
+        {
+            if(string.CompareOrdinal(folders[i], pattern) == 0)
+                return i;
+        }
+
+        return -1;
+    }
+
     private List<FileRulePlace> ListedPlaces(string path, Strictness strictness)
     {
         var places = new List<FileRulePlace>();

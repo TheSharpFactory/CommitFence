@@ -105,7 +105,7 @@ internal sealed class FolderReviewer
 
         try
         {
-            var answer = analysis.AnalyzeFolder(folder, project, above, rules);
+            var answer = analysis.AnalyzeFolder(folder, LeavingOut(project, request.Exclusions), above, rules);
             var whole = new List<ListedCode>();
             var leftOut = new List<ListedCode>();
 
@@ -134,6 +134,18 @@ internal sealed class FolderReviewer
         }
 
         NoteWhatWasRead(analysis, readable, read, request);
+    }
+
+    /// <summary>
+    /// The project with the folders the analysis leaves out: a copy, so the project every other review of the run is given
+    /// stays as it was read.
+    /// </summary>
+    private static ProjectContext LeavingOut(ProjectContext project, FolderExclusions exclusions)
+    {
+        if(exclusions == null || project == null)
+            return project;
+
+        return project.WithExclusions(exclusions);
     }
 
     /// <summary>

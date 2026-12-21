@@ -49,4 +49,20 @@ public sealed class ProjectContext
     /// What the reading could not tell, and what the analysis did instead.
     /// </summary>
     public IReadOnlyList<ProjectNote> Notes { get; }
+
+    /// <summary>
+    /// The folders the analysis of a folder leaves out: none of their files is read, project files and shared build files
+    /// included. Null, as it is when the project is read, leaves nothing out. Only the analysis of a folder reads it.
+    /// </summary>
+    public FolderExclusions Exclusions { get; private init; }
+
+    /// <summary>
+    /// A copy of this project that leaves out the folders given, with the same folder, files, directives and notes.
+    /// </summary>
+    /// <param name="exclusions">The folders to leave out; null leaves nothing out.</param>
+    /// <returns>The new project; this one is not changed.</returns>
+    public ProjectContext WithExclusions(FolderExclusions exclusions)
+    {
+        return new ProjectContext(Folder, Files, Directives, Notes) { Exclusions = exclusions };
+    }
 }

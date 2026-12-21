@@ -20,6 +20,8 @@ internal static class UsageText
         "  commitfence stats [--all]",
         "  commitfence settings show",
         "  commitfence settings set strictness <quiet|standard|strict>",
+        "  commitfence settings exclude-folder <pattern>    (saves a folder that review --all and folder reviews in the app leave out: \"src/Generated\" from the repository's top, \"**/Generated\" at any depth, the top included)",
+        "  commitfence settings include-folder <pattern>    (removes that saved pattern, exactly as saved; settings show lists them)",
         "  commitfence structure show",
         "  commitfence structure set add-module <name>",
         "  commitfence structure set rename-module <name> <new name>",
@@ -52,6 +54,7 @@ internal static class UsageText
         "  commitfence review --all [<folder or project file>]",
         "Put this first in the pre-push hook:",
         "  " + HookLine.PrePush,
+        "Excluded folders apply to review --all and the app's folder reviews only; review --files, --staged, --unstaged, --hook, --push and --base read every file they are given.",
         "rules list and rules show also cover the rules that .editorconfig sets; the product never changes that file.",
         "Every rules command takes [--settings <path>]; review takes [--settings <path>], [--format text|prompt|sarif] and [--output <file>]    (prompt prints what was found as text to hand to an AI coding agent; sarif prints a SARIF 2.1.0 log for build servers; --output writes that report to a file and keeps the plain text on the console)."
     };

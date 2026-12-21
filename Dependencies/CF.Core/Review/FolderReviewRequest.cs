@@ -24,4 +24,9 @@ internal sealed class FolderReviewRequest
 
     /// <summary>The run that collects the findings, the coverage and the notes.</summary>
     public ReviewRun Run { get; init; }
+
+    /// <summary>
+    /// The folders of the repository the analysis of the folder neither opens nor lists; null when it leaves out none.
+    /// </summary>
+    public FolderExclusions Exclusions { get; init; }
 }

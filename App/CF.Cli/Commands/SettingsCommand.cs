@@ -8,9 +8,12 @@ using CF.Core.Services;
 
 namespace CF.Cli.Commands;
 
-/// <summary>Shows the settings or saves a named strictness preset.</summary>
+/// <summary>Shows the settings, saves a named strictness preset, or saves and removes an excluded folder.</summary>
 internal sealed class SettingsCommand
 {
+    private static string ExcludeFolderWord { get; } = "exclude-folder";
+    private static string IncludeFolderWord { get; } = "include-folder";
+
     private readonly ISettingsService _settings;
     private readonly CommandEnvironment _environment;
 
@@ -29,6 +32,15 @@ internal sealed class SettingsCommand
             if(args.Length == 2 && args[1] == "show")
             {
                 Show(_settings.Show(folder));
+                ShowExcludedFolders(_settings.ExcludedFolders(folder));
+            }
+            else if(NamesFolder(args, ExcludeFolderWord))
+            {
+                ExcludeFolder(folder, args[2]);
+            }
+            else if(NamesFolder(args, IncludeFolderWord))
+            {
+                IncludeFolder(folder, args[2]);
             }
             else if(NamesStrictness(args) && Strictness.ReadPreset(args[3]).HasValue)
             {
@@ -56,6 +68,51 @@ internal sealed class SettingsCommand
     private static bool NamesStrictness(string[] args)
     {
         return args.Length == 4 && args[1] == "set" && args[2] == "strictness";
+    }
+
+    private static bool NamesFolder(string[] args, string word)
+    {
+        return args.Length == 3 && string.CompareOrdinal(args[1], word) == 0;
+    }
+
+    private void ExcludeFolder(string folder, string pattern)
+    {
+        var saved = _settings.ExcludeFolder(folder, pattern);
+        var normalized = RuleSettings.NormalizeExcludedFolder(pattern);
+
+        if(saved)
+        {
+            _environment.Output.WriteLine($"Excluded folder '{normalized}': review --all and folder reviews in the app now leave it out.");
+            return;
+        }
+
+        _environment.Output.WriteLine($"The folder '{normalized}' is already excluded. Nothing changed.");
+    }
+
+    private void IncludeFolder(string folder, string pattern)
+    {
+        var removed = _settings.IncludeFolder(folder, pattern);
+        var normalized = RuleSettings.NormalizeExcludedFolder(pattern);
+
+        if(removed)
+        {
+            _environment.Output.WriteLine($"Removed the exclusion '{normalized}'. Other saved exclusions still apply.");
+            return;
+        }
+
+        _environment.Output.WriteLine($"The folder '{normalized}' is not a saved exclusion. Nothing changed.");
+    }
+
+    private void ShowExcludedFolders(IReadOnlyList<string> folders)
+    {
+        if(folders.Count == 0)
+            return;
+
+        _environment.Output.WriteLine("Excluded folders (review --all and folder reviews in the app leave them out):");
+        foreach(var excluded in folders)
+        {
+            _environment.Output.WriteLine("  " + excluded);
+        }
     }
 
     private void Show(StrictnessReport report)

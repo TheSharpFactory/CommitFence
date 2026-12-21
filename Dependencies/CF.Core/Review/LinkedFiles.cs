@@ -4,6 +4,7 @@ using System.IO;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Ports;
+using CF.Core.Rules;
 
 namespace CF.Core.Review;
 
@@ -66,9 +67,14 @@ internal sealed class LinkedFiles
     /// or whose end cannot be read, is said as not judged. An entry behind a link that ends inside: in a whole review, whose
     /// content is the working folder, it is judged once under its real path, left out when that path is judged already;
     /// in any other review it is left out when the entry of its own path is in the change set with the same content and
-    /// the same changed lines, and judged as its own entry otherwise.
+    /// the same changed lines, and judged as its own entry otherwise. An entry behind a link that ends inside, in a folder
+    /// the exclusions leave out, is not judged; only how many are is said.
     /// </summary>
-    public List<ChangedFile> ToJudge(TreeUnderReview tree, IReadOnlyList<ChangedFile> files, ReviewRun run)
+    /// <param name="tree">The tree under review.</param>
+    /// <param name="files">The files to judge, those of the folders left out already dropped.</param>
+    /// <param name="run">The run that is told what is not judged.</param>
+    /// <param name="exclusions">The folders whose files are not judged, compared with the real path; null for none.</param>
+    public List<ChangedFile> ToJudge(TreeUnderReview tree, IReadOnlyList<ChangedFile> files, ReviewRun run, FolderExclusions exclusions)
     {
         var judged = new List<ChangedFile>(files.Count);
 
@@ -86,6 +92,7 @@ internal sealed class LinkedFiles
         var byPath = ByPath(files);
         var takenRealPaths = new HashSet<string>(PathComparer());
         var throughLink = false;
+        var excluded = 0;
 
         for(var i = 0; i < files.Count; i++)
         {
@@ -105,6 +112,13 @@ internal sealed class LinkedFiles
             }
 
             var realPath = reviewedFolder + answer.RealPath;
+
+            // the file the link leads to lies in a folder the review leaves out: it is not judged under either path
+            if(exclusions != null && exclusions.ExcludesFile(realPath))
+            {
+                excluded++;
+                continue;
+            }
 
             if(tree.ChangeSet.IsWholeReview)
             {
@@ -132,7 +146,18 @@ internal sealed class LinkedFiles
         if(throughLink)
             run.AddNote(JudgedOnceNote);
 
+        if(excluded > 0)
+            run.AddNote(DescribeExcludedThroughLinks(excluded));
+
         return judged;
+    }
+
+    private static string DescribeExcludedThroughLinks(int count)
+    {
+        if(count == 1)
+            return "1 file excluded through a link to an excluded folder.";
+
+        return $"{count} files excluded through links to excluded folders.";
     }
 
     private static ChangedFile UnderRealPath(ChangedFile file, string realPath)

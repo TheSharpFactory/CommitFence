@@ -71,6 +71,16 @@
         "pattern": "\\S"
       }
     },
+    "excludeFolders": {
+      "type": "array",
+      "description": "Folders of the repository that review --all and the app's folder reviews leave out, as paths relative to the repository; review --files, --staged, --unstaged, --push, --base and the hooks review every file they are given. Each is a literal folder path, such as generated/code, or **/ before one for that folder at any depth, the root included, such as **/bin. Backslashes and one trailing slash are accepted; rooted paths, drives, empty, . or .. segments and other wildcards are refused, and no folder may be named twice. Only the repository's commitfence.json has it; a shared rule file refuses it.",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "description": "One excluded folder: a literal repository-relative path, or **/ before one.",
+        "pattern": "\\S"
+      }
+    },
     "rules": {
       "type": "array",
       "description": "The code rules, in the order they are shown: whole rules, and entries that switch a shared rule on or off.",

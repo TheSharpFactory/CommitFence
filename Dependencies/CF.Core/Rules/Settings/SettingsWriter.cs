@@ -43,6 +43,9 @@ internal sealed class SettingsWriter
         if(settings.Extends.Count > 0)
             parts.Add(Indent + "\"extends\": " + WriteStrings(settings.Extends));
 
+        if(settings.ExcludeFolders.Count > 0)
+            parts.Add(Indent + "\"excludeFolders\": " + WriteStrings(settings.ExcludeFolders));
+
         parts.Add(WriteRules(settings.Entries));
         if(settings.Structure != StructureRules.None)
             parts.Add(Indent + "\"structure\": " + WriteStructure(settings.Structure));

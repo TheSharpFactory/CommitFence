@@ -226,10 +226,13 @@ public static class CodeAnalyzer
     /// in the global namespace, the name an alias of the group gives is left out of that group's compilation: beside the alias
     /// the name would resolve to neither. Each file is walked once, in its own group's compilation, and whether a const field
     /// is needed as a constant is told from all of them. With no project folder, a file with no project file inside the folder
-    /// has no folder inside a project, and a rule that asks about it is not judged.
+    /// has no folder inside a project, and a rule that asks about it is not judged. A folder the project's
+    /// <see cref="ProjectContext.Exclusions" /> leave out, the folder given included, is neither opened nor listed: none of
+    /// its C# files, project files or shared build files is read, and when every folder is left out nothing is read and
+    /// nothing is found.
     /// </remarks>
     /// <param name="folder">The folder; a folder named bin or obj below it is left out.</param>
-    /// <param name="project">The project of the folder itself, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it; null when nothing is known.</param>
+    /// <param name="project">The project of the folder itself, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it, with the folders to leave out; null when nothing is known.</param>
     /// <param name="above">The texts of the nearest Directory.Build.props and Directory.Build.targets at or above the folder, never above the repository's folder; null for none.</param>
     /// <param name="rules">The rules to judge, all of them, whatever their enabled flag: the caller passes the ones it wants.</param>
     /// <returns>
@@ -247,7 +250,7 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(rules);
 
-        var met = SourceFolder.Walk(folder);
+        var met = SourceFolder.Walk(folder, ExclusionsOf(project));
         var paths = met.Code;
         var projectFolders = new ProjectFolderMap(folder, met.Projects, FolderOf(project)).Of(paths);
         var projects = new FolderProjects(folder, met, project, above);
@@ -605,6 +608,11 @@ public static class CodeAnalyzer
     private static string FolderOf(ProjectContext project)
     {
         return project == null ? null : project.Folder;
+    }
+
+    private static FolderExclusions ExclusionsOf(ProjectContext project)
+    {
+        return project == null ? null : project.Exclusions;
     }
 
     private static IReadOnlyList<string> GlobalUsingsOf(ProjectContext project)

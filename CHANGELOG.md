@@ -1,5 +1,95 @@
 # Changelog
 
+## 1.0.0.22 - 2026-12-21
+- Check current review behavior without requiring obsolete or broken output
+  Remove tests that pinned private enum numbers, invented a review kind,
+  duplicated folder setting checks or required defects in generated C#.
+  Keep the actual keyboard order, scope defaults, per-review state, settings
+  round trips and CLI finding locations covered.
+  Use a normal team rule ID for insert and copy and name the surviving tests
+  for what they verify in the CLI and desktop.
+- Leave custom review hooks untouched and use one prompt API across the CLI and desktop
+  Recognize the hook command installed by CommitFence. When a custom command
+  already reviews the same hook, ask for manual setup so the review does not
+  run twice. Check the exit guard and Git LFS directly without regexes.
+  Require prompt callers to supply the review scope. Remove the three
+  superseded overloads, the dictionary lookup and the boolean condition API.
+  Check prompt text and clipboard contents independently, including unnamed
+  scopes, and exercise setup with active and commented hook commands.
+- Require link checks and staged and unstaged services in every review setup
+  Remove the constructors and null paths that let reviews treat links as
+  ordinary files without asking the file system. Require the unstaged
+  reviewer and staged finder, and return the finder’s own Git diagnostics.
+  Use the same file system for analysis and link checks in review tests.
+  Share folder exclusion setup and exercise the real command composition.
+  Remove the missing-service simulation while retaining direct coverage
+  of the tree resolver rejecting unstaged changes.
+- Require review and settings services to implement every current operation
+  Make named source analysis and folder exclusions mandatory so an incomplete
+  implementation fails to compile. Require file system, language, toolchain,
+  clock and product information operations at the same boundary. Production
+  already supplies each operation.
+  Update the test services to describe what they support explicitly, including
+  link answers, file access observations and folder exclusion changes. Remove
+  the test that simulated an analysis service missing the required operation.
+- Remove release history from the rule catalog and settings reference
+  Use the ordinary syntax and semantic property factories across the
+  C# catalog. Remove RuleVersion and the unused feature version constants
+  and factories. Preserve current rule names, descriptions, allowed values
+  and file, project and build requirements.
+  Update the README examples and schema descriptions to match settings
+  saves. Explain the optional minimum a team supplies, including how a
+  review applies the highest requirement across shared files. Leave the
+  published schema constraints unchanged.
+- Keep the repository's chosen version requirement when saving settings
+  Stop inferring minimum releases from rules, shared settings, schema
+  metadata and folder exclusions. Full writes preserve an explicit
+  requirement. Strictness and structure edits touch just their own keys.
+  Remove the unused version calculation and rule service methods.
+  Doctor still checks the installed program against the declared minimum
+  and reports local settings errors with their line and excerpt.
+  Reviews still enforce explicit requirements in shared files.
+  Exercise these behaviors through settings commands and Doctor.
+- Verify the conditions saved by current rule commands
+  Check the target, comparison and stored value when the CLI creates rules
+  for C# properties, layout and project settings. Check the compiler
+  warning rule's action after the settings are read back.
+  Remove tests that checked only which release introduced a feature.
+  Keep the rule evaluation and editing checks in place before changing
+  the settings writer. This commit changes tests only.
+- Exclude generated folders from whole-repository and desktop folder reviews
+  Save repository-relative folder exclusions with settings exclude-folder,
+  list them with settings show and remove individual patterns with
+  settings include-folder. Support both exact paths and any-depth folder
+  matches. Keep explicit files, change reviews and Git hooks unchanged.
+  Filter listed and resolved paths before review and prune C# source
+  discovery so excluded code stays out of folder analysis. Report the
+  exclusion count separately from links in text and SARIF.
+  Preserve exclusions across settings saves and require the first supporting
+  release for nonempty lists. Document the commands and schema and cover
+  matching, persistence, other review scopes and CLI and desktop parity.
+- Keep Lefthook diagnostics working without YAML regular expressions
+  Read top-level extends and remotes keys directly. Count plain and quoted
+  use_stdin keys in block and inline entries, skipping comments and quoted
+  values. Continue to allow the one input key owned by CommitFence.
+  Cover the supported forms, escaped quotes, comments, CRLF, lookalike
+  keys and competing input with 35 focused test cases. Leave shell hook
+  detection and SARIF path handling unchanged.
+- Keep the published settings schema for external tools and remove schema validation
+  Remove the test-only JSON Schema interpreter and its positive and negative
+  fixtures. Retire the catalog comparison, the test-only generator and the
+  CF_WRITE_SCHEMA switch so test runs never generate or check the published file.
+  Keep the existing settings metadata round-trip test separate. The app and CLI
+  continue to check settings through their normal reader and preserve $schema
+  and requires when saving. Leave the published JSON Schema unchanged.
+  Show how to manage rules through the Rules screen or the CLI and illustrate
+  the two additional rule commands with the settings they actually save.
+- Block C# regular expression usage in the shared team rules
+  Add NO-REGEX to team/commitfence.json. Match resolved types in
+  System.Text.RegularExpressions so constructors, members, aliases
+  and generated regex attributes are covered. Keep all previous rules
+  and project overrides unchanged.
+
 ## 1.0.0.21 — 2026-12-12
 
 ### Smaller Linux x64 command line

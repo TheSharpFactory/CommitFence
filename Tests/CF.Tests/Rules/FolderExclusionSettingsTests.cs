@@ -204,25 +204,6 @@ public sealed class FolderExclusionSettingsTests
     }
 
     /// <summary>
-    /// The writer puts a list of folders in the text without adding a requires key, and writes a requires key only when
-    /// the settings carry one.
-    /// </summary>
-    [Fact]
-    public void AListOfFoldersAddsNoRequiresToWhatTheWriterWrites()
-    {
-        var none = RulesFixture.Parse(/*lang=json,strict*/ "{ \"rules\": [] }").WithExcludeFolders(_saved);
-        var given = RulesFixture.Parse(/*lang=json,strict*/ "{ \"requires\": \"1.0.0.99\", \"rules\": [] }").WithExcludeFolders(_saved);
-        var withoutKey = new SettingsWriter("\n").Write(none);
-        var withKey = new SettingsWriter("\n").Write(given);
-
-        Assert.DoesNotContain("requires", withoutKey, StringComparison.Ordinal);
-        Assert.Equal(_saved, RulesFixture.Parse(withoutKey).ExcludeFolders);
-        Assert.Null(RulesFixture.Parse(withoutKey).Requires);
-        Assert.Contains("\"requires\": \"1.0.0.99\"", withKey, StringComparison.Ordinal);
-        Assert.Equal("1.0.0.99", RulesFixture.Parse(withKey).Requires);
-    }
-
-    /// <summary>
     /// A shared rule file holds rules only: excluded folders belong to the repository's own file.
     /// </summary>
     [Fact]

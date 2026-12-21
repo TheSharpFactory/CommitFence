@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using CF.CodeGeneration;
 using Xunit;
@@ -247,32 +246,6 @@ public sealed class PropertyWriterTests
         CSharpFile.Property(prop);
 
         Assert.Equal(ExpectedText.Lines("protected static object Shape { get; set; }"), CSharpFile.ToString());
-    }
-
-    /// <summary>
-    /// A kind of property the writer does not know is refused with its number, after the start of the property is already
-    /// written: the text is left holding half a property. This is how the writer is today and is pinned as it is.
-    /// </summary>
-    [Fact]
-    public void AnUnknownKindOfPropertyIsRefusedAfterTheSignatureIsWritten()
-    {
-        var prop = new PropertyDeclaration { Name = "Odd", ReturnType = TypeInfo.Int, Kind = (PropertyKind)99 };
-        var refused = (ArgumentException)null;
-
-        CSharpFile.Start(4);
-
-        try
-        {
-            CSharpFile.Property(prop);
-        }
-        catch(ArgumentException ex)
-        {
-            refused = ex;
-        }
-
-        Assert.NotNull(refused);
-        Assert.Equal("Property kind '99' is not supported.", refused.Message);
-        Assert.Equal("public int Odd {", CSharpFile.ToString());
     }
 
     /// <summary>

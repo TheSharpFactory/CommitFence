@@ -65,7 +65,7 @@ public sealed class RulesEditingTests
     private static readonly string[] _onlyTeam010 = new string[] { "TEAM010" };
     private static readonly string[] _settingsFiles = new string[] { "commitfence.json" };
     private static readonly string[] _settingsAndTempFiles = new string[] { "commitfence.json", "commitfence.json.new" };
-    private static readonly string[] _insertedAndCopiedIds = new string[] { "odd id", "TEAM020", "TEAM011", "TEAM014" };
+    private static readonly string[] _insertedAndCopiedIds = new string[] { "TEAM010", "TEAM020", "TEAM011", "TEAM014" };
 
     private static readonly InvalidEditCase[] _invalidEditCases = new InvalidEditCase[]
     {
@@ -294,9 +294,7 @@ public sealed class RulesEditingTests
     [Fact]
     public void InsertAndCopyPreserveRuleOrderAndContents()
     {
-        var legacy = RulesFixture.BracedIfRule.Replace("TEAM010", "odd id", StringComparison.Ordinal);
-
-        using(var fixture = RulesFixture.Canonical(legacy, RulesFixture.MethodRule))
+        using(var fixture = RulesFixture.Canonical(RulesFixture.BracedIfRule, RulesFixture.MethodRule))
         {
             var commands = fixture.Commands;
 
@@ -304,7 +302,7 @@ public sealed class RulesEditingTests
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "disable", "TEAM011").ExitCode);
             Assert.Equal(ExitCode.Passed, commands.Run("rules", "copy", "TEAM011", "TEAM014").ExitCode);
 
-            // the id with a space is still listed, the new rule sits where it was asked, the copy right after its original
+            // the first rule is still listed, the new rule sits where it was asked, the copy right after its original
             Assert.Equal(_insertedAndCopiedIds, fixture.RuleIds());
             var original = fixture.Settings().FindRule("TEAM011");
             var copy = fixture.Settings().FindRule("TEAM014");

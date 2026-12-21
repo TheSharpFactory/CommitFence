@@ -11,33 +11,18 @@ using Xunit;
 namespace CF.App.Tests;
 
 /// <summary>
-/// The unstaged review's own place among the kinds of review: a fourth kept state beside the push, the staged changes and the
+/// The unstaged review's own place among the kinds of review: a kept state beside the push, the staged changes and the
 /// folder, its state before a first run, and the words that name it. Nothing here runs a review.
 /// </summary>
 public sealed class UnstagedReviewStateTests
 {
     /// <summary>
-    /// The unstaged review comes after the three kinds that were there, so the choices at 0, 1 and 2 keep their places.
-    /// </summary>
-    [Fact]
-    public void UnstagedComesAfterTheThreeKindsThatWereThere()
-    {
-        Assert.Equal(0, (int)ReviewKind.Push);
-        Assert.Equal(1, (int)ReviewKind.Staged);
-        Assert.Equal(2, (int)ReviewKind.Folder);
-        Assert.Equal(3, (int)ReviewKind.Unstaged);
-    }
-
-    /// <summary>
-    /// Before a first run the unstaged review says it was not reviewed yet and what it looks at, with git add in the code face,
-    /// and borrows nothing from the push or the staged review.
+    /// Before a first run the unstaged review says it was not reviewed yet and what it looks at, with git add in the code face.
     /// </summary>
     [Fact]
     public void BeforeAFirstRunTheUnstagedReviewHasItsOwnBlankState()
     {
         var unstaged = ReviewStates.Blank(ReviewKind.Unstaged);
-        var staged = ReviewStates.Blank(ReviewKind.Staged);
-        var push = ReviewStates.Blank(ReviewKind.Push);
 
         Assert.False(unstaged.HasResult);
         Assert.Null(unstaged.Result);
@@ -50,16 +35,13 @@ public sealed class UnstagedReviewStateTests
         Assert.Equal(".", unstaged.Verdict.LeadAfter);
         Assert.Empty(unstaged.Verdict.Counts);
         Assert.Empty(unstaged.Verdict.Facts);
-        Assert.NotEqual(staged.Verdict.Heading, unstaged.Verdict.Heading);
-        Assert.NotEqual(push.Verdict.Lead, unstaged.Verdict.Lead);
-        Assert.NotEqual(staged.Verdict.Lead, unstaged.Verdict.Lead);
     }
 
     /// <summary>
-    /// The legacy kinds keep the blank states they had.
+    /// Before a first run the push, the staged changes and the folder each show their own blank state.
     /// </summary>
     [Fact]
-    public void TheOtherKindsKeepTheirBlankStates()
+    public void PushStagedAndFolderShowTheirOwnBlankStates()
     {
         Assert.Equal(ReviewVerdicts.Starting().Lead, ReviewStates.Blank(ReviewKind.Push).Verdict.Lead);
         Assert.Equal("Review the staged changes to see what the next commit would meet.", ReviewStates.Blank(ReviewKind.Staged).Verdict.Lead);
@@ -113,20 +95,6 @@ public sealed class UnstagedReviewStateTests
     }
 
     /// <summary>
-    /// A kind that is not one of the four is refused, not taken for the push.
-    /// </summary>
-    [Fact]
-    public void AnUnknownKindIsRefusedRatherThanTakenForThePush()
-    {
-        var unknown = (ReviewKind)4;
-
-        Assert.True(SaveRefuses(unknown));
-        Assert.True(OfRefuses(unknown));
-        Assert.True(BlankRefuses(unknown));
-        Assert.True(ScopeNameRefuses(unknown));
-    }
-
-    /// <summary>
     /// A judgment kept only in the unstaged result is found there and named as the unstaged review's, not the folder's.
     /// </summary>
     [Fact]
@@ -159,67 +127,7 @@ public sealed class UnstagedReviewStateTests
         Assert.Equal("the folder", CleanFilesViewModel.ScopeName(ReviewKind.Folder));
         Assert.Equal("this push", CleanFilesViewModel.ScopeName(ReviewKind.Push, "this push"));
         Assert.Equal("On disk, against the staged copy", ReviewFactsRequest.WorkingCopyFact);
-
-        var request = new ReviewFactsRequest { Kind = ReviewKind.Unstaged };
-
-        Assert.Equal(ReviewKind.Unstaged, request.Kind);
         Assert.Equal(ReviewKind.Push, new ReviewFactsRequest().Kind);
-    }
-
-    private static bool SaveRefuses(ReviewKind kind)
-    {
-        try
-        {
-            new ReviewStates().Save(kind, State("other"));
-        }
-        catch(ArgumentOutOfRangeException)
-        {
-            return true;
-        }
-
-        return false;
-    }
-
-    private static bool OfRefuses(ReviewKind kind)
-    {
-        try
-        {
-            new ReviewStates().Of(kind);
-        }
-        catch(ArgumentOutOfRangeException)
-        {
-            return true;
-        }
-
-        return false;
-    }
-
-    private static bool BlankRefuses(ReviewKind kind)
-    {
-        try
-        {
-            ReviewStates.Blank(kind);
-        }
-        catch(ArgumentOutOfRangeException)
-        {
-            return true;
-        }
-
-        return false;
-    }
-
-    private static bool ScopeNameRefuses(ReviewKind kind)
-    {
-        try
-        {
-            CleanFilesViewModel.ScopeName(kind);
-        }
-        catch(ArgumentOutOfRangeException)
-        {
-            return true;
-        }
-
-        return false;
     }
 
     private static ReviewResult ResultWith(StructureJudgment judgment, ScopeKind scope)

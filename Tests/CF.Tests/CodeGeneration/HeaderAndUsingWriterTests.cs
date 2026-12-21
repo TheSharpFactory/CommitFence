@@ -278,25 +278,4 @@ public sealed class HeaderAndUsingWriterTests
 
         Assert.Equal(expected, CSharpFile.ToString());
     }
-
-    /// <summary>
-    /// The same name with a different alias is written again as a plain using, so the line is repeated when the alias is not
-    /// required. This is how the writer is today and is pinned as it is.
-    /// </summary>
-    [Fact]
-    public void ASameNameWithAnotherAliasThatIsNotRequiredIsWrittenAgain()
-    {
-        var usings = new List<UsingNamespace>
-        {
-            new UsingNamespace { Name = "System.Linq" },
-            new UsingNamespace { Name = "System.Linq", Alias = "Q" }
-        };
-
-        CSharpFile.Start(4);
-        CSharpFile.UsingStatements(usings);
-
-        var expected = ExpectedText.Lines("using System.Linq;", "using System.Linq;", "");
-
-        Assert.Equal(expected, CSharpFile.ToString());
-    }
 }

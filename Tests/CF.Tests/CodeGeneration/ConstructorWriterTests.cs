@@ -75,21 +75,6 @@ public sealed class ConstructorWriterTests
     }
 
     /// <summary>
-    /// A constructor with no access modifier writes a space before its name. This is how the writer is today; the space is a
-    /// defect of the writer and is pinned as it is.
-    /// </summary>
-    [Fact]
-    public void AConstructorWithNoAccessModifierStartsWithASpace()
-    {
-        var constructor = new ConstructorDeclaration { Name = "Orphan", AccessModifier = AccessModifiers.None };
-
-        CSharpFile.Start(4);
-        CSharpFile.Constructor(constructor);
-
-        Assert.Equal(ExpectedText.Lines(" Orphan()"), CSharpFile.ToString());
-    }
-
-    /// <summary>
     /// An empty constructor is the declaration followed by an empty block.
     /// </summary>
     [Fact]

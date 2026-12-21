@@ -97,19 +97,22 @@ public sealed class LayoutReviewTests
         }
     }
 
-    /// <summary>Checks the original result for a repository that uses only a pre-existing syntax rule.</summary>
+    /// <summary>
+    /// Checks that a review of all files with a syntax-only brace rule reports exactly the braced single-line if, at its
+    /// line and column, with the matching exit code and no incomplete notice.
+    /// </summary>
     /// <param name="statement">A braced or unbraced if before the final return.</param>
-    /// <param name="expectedExit">The exit code for the original brace rule.</param>
+    /// <param name="expectedExit">The exit code: 1 for the braced if that the rule forbids, 0 for the unbraced one.</param>
     [Theory]
     [InlineData("if(x > 0)\n        {\n            return 1;\n        }", 1)]
     [InlineData("if(x > 0)\n            return 1;", 0)]
-    public void LegacyRulesKeepTheirFindingsAndCompleteness(string statement, int expectedExit)
+    public void ReviewAllReportsTheBracedIfExactlyAndCompletely(string statement, int expectedExit)
     {
         using(var sandbox = new GitSandbox())
         {
-            var repository = sandbox.CreateRepository("legacy-rules");
+            var repository = sandbox.CreateRepository("brace-rule");
             var source = $"public class Sample\n{{\n    public int Sign(int x)\n    {{\n        {statement}\n        return 0;\n    }}\n}}\n";
-            var oldFinding = $"Sample.cs({ReviewSources.LineOf(source, "if(x > 0)")},9): error TEAM010:";
+            var expectedFinding = $"Sample.cs({ReviewSources.LineOf(source, "if(x > 0)")},9): error TEAM010:";
 
             WriteProject(repository, ReviewSources.Team010);
             repository.Write(SourcePath, source);
@@ -126,7 +129,7 @@ public sealed class LayoutReviewTests
                 if(!line.Contains(": error ", StringComparison.Ordinal) && !line.Contains(": warning ", StringComparison.Ordinal))
                     continue;
 
-                Assert.True(line.StartsWith(oldFinding, StringComparison.Ordinal), line.ToString());
+                Assert.True(line.StartsWith(expectedFinding, StringComparison.Ordinal), line.ToString());
                 findings++;
             }
 

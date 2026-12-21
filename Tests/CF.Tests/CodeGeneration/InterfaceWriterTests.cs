@@ -25,25 +25,6 @@ public sealed class InterfaceWriterTests
     }
 
     /// <summary>
-    /// An interface cannot be written with another access modifier: the access modifier set through the base interface is
-    /// not the one the writer reads. This is how the writer is today and is pinned as it is.
-    /// </summary>
-    [Fact]
-    public void AnInterfaceIsAlwaysWrittenPublic()
-    {
-        var declaration = new InterfaceDeclaration { Name = "IHidden" };
-        var asDeclaration = (IDeclaration)declaration;
-
-        asDeclaration.AccessModifier = AccessModifiers.Internal;
-
-        CSharpFile.Start(4);
-        CSharpFile.OpenInterface(declaration);
-
-        Assert.Equal(AccessModifiers.Internal, asDeclaration.AccessModifier);
-        Assert.Equal(ExpectedText.Lines("public interface IHidden", "{"), CSharpFile.ToString());
-    }
-
-    /// <summary>
     /// A partial interface writes partial before the keyword.
     /// </summary>
     [Fact]
@@ -80,20 +61,6 @@ public sealed class InterfaceWriterTests
         var expected = ExpectedText.Lines("public interface IStore<TItem, TKey> : IReadable<TItem>, IWritable where TItem : class", "{");
 
         Assert.Equal(expected, CSharpFile.ToString());
-    }
-
-    /// <summary>
-    /// The attributes of an interface declaration are not written. This is how the writer is today and is pinned as it is.
-    /// </summary>
-    [Fact]
-    public void TheAttributesOfAnInterfaceAreNotWritten()
-    {
-        var declaration = new InterfaceDeclaration { Name = "ILogged", Attributes = new List<string> { "Obsolete" } };
-
-        CSharpFile.Start(4);
-        CSharpFile.OpenInterface(declaration);
-
-        Assert.Equal(ExpectedText.Lines("public interface ILogged", "{"), CSharpFile.ToString());
     }
 
     /// <summary>

@@ -156,11 +156,11 @@ public sealed class UnstagedReviewLayoutTests
     }
 
     /// <summary>
-    /// In one pane the push and the staged changes keep their files where they were: the head's line of the other panel, and the
-    /// result's list in the tail after the last finding; the head lists no result.
+    /// In one pane a push or staged review lists the files after the last finding. The header shows the
+    /// other panel without repeating the list.
     /// </summary>
     [AvaloniaFact]
-    public async Task TheOlderModesKeepTheirFilesInTheTail()
+    public async Task PushAndStagedResultsListTheirFilesBelowTheFindings()
     {
         foreach(var scope in new ScopeKind[] { ScopeKind.Staged, ScopeKind.Push })
         {

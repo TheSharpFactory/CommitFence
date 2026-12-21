@@ -165,10 +165,11 @@ public sealed class UnstagedCoverageModelTests
     }
 
     /// <summary>
-    /// The other reviews keep their words: "Not reviewed", the count of reasons, and the scope's entry where it always was.
+    /// A staged review labels the unchecked file "Not reviewed" and counts both reasons. The scope entry
+    /// stays among the file paths.
     /// </summary>
     [Fact]
-    public void TheOtherReviewsKeepTheirWords()
+    public void AStagedReviewLabelsItsUncheckedFileAndCountsItsReasons()
     {
         var result = new ReviewResult
         {

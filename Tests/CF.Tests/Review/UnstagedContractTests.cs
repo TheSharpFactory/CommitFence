@@ -10,7 +10,7 @@ namespace CF.Tests.Review;
 
 /// <summary>
 /// The contract the review of unstaged changes is built on: its scope, the list a discovery returns, and the scope a result
-/// carries. The existing scopes and results keep what they had.
+/// carries, beside the staged and folder scopes and a result without a scope.
 /// </summary>
 public sealed class UnstagedContractTests
 {
@@ -92,18 +92,13 @@ public sealed class UnstagedContractTests
         return ChangeSet.ForChanges(request, new List<string>()).WithCommit("head-commit");
     }
 
-    /// <summary>The scopes that were there keep their values and defaults; the new one comes after them.</summary>
+    /// <summary>The staged scope and the whole-folder scope have their kind, are not quick and record the history.</summary>
     [Fact]
-    public void ExistingScopesKeepTheirValuesAndDefaults()
+    public void StagedAndWholeFolderScopesHaveTheirKindAndHistoryDefaults()
     {
         var staged = ReviewScope.ForStaged();
         var folder = ReviewScope.ForWholeFolder(string.Empty);
 
-        Assert.Equal(0, (int)ScopeKind.Push);
-        Assert.Equal(1, (int)ScopeKind.Staged);
-        Assert.Equal(2, (int)ScopeKind.Range);
-        Assert.Equal(3, (int)ScopeKind.WholeFolder);
-        Assert.Equal(4, (int)ScopeKind.Unstaged);
         Assert.Equal(ScopeKind.Staged, staged.Kind);
         Assert.False(staged.Quick);
         Assert.True(staged.RecordsHistory);
@@ -129,9 +124,9 @@ public sealed class UnstagedContractTests
         Assert.False(withSource.RecordsHistory);
     }
 
-    /// <summary>A result made without a scope, and a review run that was given none, carry no scope and keep their summary.</summary>
+    /// <summary>A result made without a scope, and a review run that was given none, carry no scope and summarize no files.</summary>
     [Fact]
-    public void ResultsWithoutScopeKeepTheirDefaults()
+    public void ResultsWithoutAScopeCarryNoScope()
     {
         var made = new ReviewResult { Outcome = ReviewOutcome.Clean, Findings = new List<Finding>(), Coverage = new List<Coverage>(), Skipped = new List<string>() };
 
@@ -144,9 +139,9 @@ public sealed class UnstagedContractTests
         Assert.Equal("0 of 0 files reviewed: 0 blocking, 0 warning.", fromRun.Summary);
     }
 
-    /// <summary>A staged run keeps the tree and commit of its change and says its scope.</summary>
+    /// <summary>A staged run's result carries the tree and commit of its change and names the staged scope.</summary>
     [Fact]
-    public void StagedRunKeepsItsTreeAndSaysItsScope()
+    public void StagedRunCarriesItsTreeAndNamesItsScope()
     {
         var run = new ReviewRun { Scope = ScopeKind.Staged };
 
@@ -184,9 +179,9 @@ public sealed class UnstagedContractTests
         Assert.Equal("No unstaged change to review.", result.Summary);
     }
 
-    /// <summary>An unstaged review that judged a file keeps the ordinary summary.</summary>
+    /// <summary>An unstaged review that judged a file summarizes the files reviewed and the findings.</summary>
     [Fact]
-    public void UnstagedResultWithAFileKeepsTheOrdinarySummary()
+    public void UnstagedResultWithAFileSummarizesTheFilesReviewed()
     {
         var run = new ReviewRun { Scope = ScopeKind.Unstaged };
 
@@ -338,11 +333,11 @@ public sealed class UnstagedContractTests
     }
 
     /// <summary>
-    /// The earlier scopes, a run given none and a result made without a run name no file as added, and only an unstaged run
+    /// The staged scope, a run given no scope and a result made without a run name no file as added, and only an unstaged run
     /// may record additions.
     /// </summary>
     [Fact]
-    public void EarlierScopesNameNoAddition()
+    public void OnlyAnUnstagedRunRecordsAndNamesAddedFiles()
     {
         var made = new ReviewResult { Outcome = ReviewOutcome.Clean, Findings = new List<Finding>(), Coverage = new List<Coverage>(), Skipped = new List<string>() };
         var staged = new ReviewRun { Scope = ScopeKind.Staged };

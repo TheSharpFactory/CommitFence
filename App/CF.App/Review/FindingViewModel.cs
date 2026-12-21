@@ -227,10 +227,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     /// </summary>
     private string PromptText()
     {
-        if(_scope.HasValue)
-            return AgentPrompt.ForFinding(_finding, _rule.Prompt, _promptContent, _scope.Value);
-
-        return AgentPrompt.ForFinding(_finding, _rule.Prompt, _promptContent);
+        return AgentPrompt.ForFinding(_finding, _rule.Prompt, _promptContent, _scope);
     }
 
     public bool IsBlock

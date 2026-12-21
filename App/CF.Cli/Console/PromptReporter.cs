@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using CF.Core.Changes;
 using CF.Core.Prompts;
 using CF.Core.Review;
 
@@ -28,19 +27,10 @@ internal sealed class PromptReporter
             RuleOf = new PromptRuleLookup(result).Describe,
             IsIncomplete = result.Outcome == ReviewOutcome.Incomplete,
             Coverage = result.Coverage,
-            Scope = ScopeOf(result)
+            Scope = result.Scope
         };
         var prompt = AgentPrompt.ForReview(request);
 
         _output.Write(prompt.Replace("\n", Environment.NewLine) + Environment.NewLine);
-    }
-
-    // a result that names no scope is worded as the prompt always was: for a review before a push
-    private static ScopeKind ScopeOf(ReviewResult result)
-    {
-        if(!result.Scope.HasValue)
-            return ScopeKind.Push;
-
-        return result.Scope.Value;
     }
 }

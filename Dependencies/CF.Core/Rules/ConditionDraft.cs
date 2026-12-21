@@ -8,17 +8,6 @@ namespace CF.Core.Rules;
 /// </summary>
 public sealed class ConditionDraft
 {
-    /// <summary>
-    /// Creates a draft. With isOneOf the property may have any of the values; otherwise it must be the one value.
-    /// </summary>
-    /// <param name="propertyName">The name of the property to compare.</param>
-    /// <param name="values">The expected values as typed.</param>
-    /// <param name="isOneOf">Whether to match any one of those values.</param>
-    public ConditionDraft(string propertyName, IReadOnlyList<string> values, bool isOneOf)
-        : this(propertyName, values, isOneOf ? Comparison.IsOneOf : Comparison.Is, isOneOf)
-    {
-    }
-
     /// <summary>Creates a draft with an explicit comparison and list form.</summary>
     /// <param name="propertyName">The name of the property to compare.</param>
     /// <param name="values">The expected values as typed.</param>
@@ -41,14 +30,6 @@ public sealed class ConditionDraft
     /// The values, as typed.
     /// </summary>
     public IReadOnlyList<string> Values { get; }
-
-    /// <summary>
-    /// Whether the property may have any of the values.
-    /// </summary>
-    public bool IsOneOf
-    {
-        get { return Comparison == Comparison.IsOneOf; }
-    }
 
     /// <summary>How the property is compared.</summary>
     public Comparison Comparison { get; }

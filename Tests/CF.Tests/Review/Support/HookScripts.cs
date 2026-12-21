@@ -13,5 +13,5 @@ internal static class HookScripts
 
     public static string LateShellHookScript { get; } = "#!/bin/sh\n# Local checks\n./check\n" + HookLine.PrePush + "\n";
 
-    public static string NoStopHookScript { get; } = "#!/bin/sh\n\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\"\nexit 0\n";
+    public static string NoStopHookScript { get; } = "#!/bin/sh\n" + HookLine.PrePushCommand + "\nexit 0\n";
 }

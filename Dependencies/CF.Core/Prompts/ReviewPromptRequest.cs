@@ -28,8 +28,8 @@ public sealed class ReviewPromptRequest
 
     /// <summary>
     /// What the review was asked to look at. <see cref="ScopeKind.Unstaged"/> names the unstaged changes of the working
-    /// folder in the prompt; every other kind keeps the wording of a review before a push. A request that does not set it
-    /// keeps that wording.
+    /// folder in the prompt; every other kind keeps the wording of a review before a push. Null when the review does not
+    /// say what it looked at, as for named files or an early result, and is worded as a review before a push.
     /// </summary>
-    public ScopeKind Scope { get; init; } = ScopeKind.Push;
+    public required ScopeKind? Scope { get; init; }
 }

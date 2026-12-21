@@ -1,11 +1,10 @@
+using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using CF.App.Tests.Support;
 using CF.App.Tests.Support.Review;
 using CF.Core.Findings;
-using CF.Core.Prompts;
 using CF.Core.Review;
 using Xunit;
 
@@ -19,6 +18,34 @@ public sealed class CopyAsPromptTests
 {
     private static string ReviewedFile { get; } = "src/Billing/InvoiceTotals.cs";
     private static string Source { get; } = "namespace Billing;\n\npublic sealed class InvoiceTotals\n{\n    public int Total(int[] lines)\n    {\n        var sum = 0;\n        foreach(var line in lines)\n            if(line > 0) { sum += line; }\n\n        return sum;\n    }\n}\n";
+    private static string Opening { get; } = "CommitFence, the code review that runs before a push in this repository, found ";
+    private static string Closing { get; } = "Change the code so that it follows the rule, and change nothing else. Do not silence the rule: no pragma, no allow comment, no change to .editorconfig or commitfence.json.";
+
+    private static string FirstFindingBlock { get; } =
+        "TEAM001: No braces around a single-line if\n"
+        + "The rule: For if statement, where statements in body is 1 and body fits on one line is true, require braces is false.\n"
+        + "It blocks a push.\n"
+        + "Where: src/Billing/InvoiceTotals.cs, line 9\n"
+        + "What was found: No braces around a single-line if\n\n"
+        + "The code (the line is marked):\n"
+        + "     7 |         var sum = 0;\n"
+        + "     8 |         foreach(var line in lines)\n"
+        + ">    9 |             if(line > 0) { sum += line; }\n"
+        + "    10 | \n"
+        + "    11 |         return sum;";
+
+    private static string SecondFindingBlock { get; } =
+        "TEAM002: Methods are documented\n"
+        + "The rule: For method, require documentation present is true.\n"
+        + "It only warns.\n"
+        + "Where: src/Billing/InvoiceTotals.cs, line 5\n"
+        + "What was found: A method needs a documentation comment.\n\n"
+        + "The code (the line is marked):\n"
+        + "    3 | public sealed class InvoiceTotals\n"
+        + "    4 | {\n"
+        + ">   5 |     public int Total(int[] lines)\n"
+        + "    6 |     {\n"
+        + "    7 |         var sum = 0;";
 
     /// <summary>
     /// Copy as a prompt puts the writer's text for that finding on the clipboard, says "Copied", and goes back to its own name when the time is up.
@@ -47,8 +74,9 @@ public sealed class CopyAsPromptTests
             var finding = Assert.Single(group.Findings);
 
             await finding.Copy.CopyCommand.ExecuteAsync(null);
+            var expected = Opening + "this. Fix it.\n\n" + FirstFindingBlock + "\n\n" + Closing;
 
-            Assert.Equal(AgentPrompt.ForFinding(result.Findings[0], RuleOf(host, "TEAM001"), Source), clipboard.Text);
+            Assert.Equal(expected, clipboard.Text);
             Assert.Equal("Copied", finding.Copy.SpokenName);
             finding.Copy.EndCopied();
             Assert.Equal("Copy as a prompt", finding.Copy.SpokenName);
@@ -91,11 +119,10 @@ public sealed class CopyAsPromptTests
             host.Review.Result = new FixedReviewResult(result).Answer;
             await host.RunAsync();
             await host.Model.CopyAll.CopyCommand.ExecuteAsync(null);
-
-            var rules = new Dictionary<string, PromptRule>(System.StringComparer.Ordinal) { ["TEAM001"] = RuleOf(host, "TEAM001"), ["TEAM002"] = RuleOf(host, "TEAM002") };
+            var expected = Opening + "2 things in 1 file. Fix them.\n\n1 of 2\n" + FirstFindingBlock + "\n\n2 of 2\n" + SecondFindingBlock + "\n\n" + Closing;
 
             Assert.True(host.Model.CanCopyAll);
-            Assert.Equal(AgentPrompt.ForReview(result.Findings, result.Sources, rules, false), clipboard.Text);
+            Assert.Equal(expected, clipboard.Text);
             Assert.Equal("Copied", host.Model.CopyAll.SpokenName);
         }
     }
@@ -107,12 +134,7 @@ public sealed class CopyAsPromptTests
             Outcome = ReviewOutcome.Blocked,
             Findings = findings,
             Coverage = new Coverage[] { Samples.Reviewed(ReviewedFile) },
-            Sources = new Dictionary<string, string>(System.StringComparer.Ordinal) { [ReviewedFile] = Source }
+            Sources = new Dictionary<string, string>(StringComparer.Ordinal) { [ReviewedFile] = Source }
         });
-    }
-
-    private static PromptRule RuleOf(ReviewHost host, string id)
-    {
-        return PromptRule.Of(host.Rules.ShowRule(Path.Combine(host.RepositoryPath, "commitfence.json"), id));
     }
 }

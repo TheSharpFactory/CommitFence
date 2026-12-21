@@ -15,6 +15,8 @@ public sealed class UnstagedPromptTests
 {
     private static string Opening { get; } = "CommitFence, reviewing the unstaged changes in this repository's working folder, found ";
     private static string Closing { get; } = "Change the code so that it follows the rule, and change nothing else. Do not silence the rule: no pragma, no allow comment, no change to .editorconfig or commitfence.json. Then review the unstaged changes again before you stage them.";
+    private static string PushOpening { get; } = "CommitFence, the code review that runs before a push in this repository, found ";
+    private static string PushClosing { get; } = "Change the code so that it follows the rule, and change nothing else. Do not silence the rule: no pragma, no allow comment, no change to .editorconfig or commitfence.json.";
     private static string Source { get; } = "line 1\nline 2\nline 3\nline 4\nline 5\n";
 
     /// <summary>
@@ -85,8 +87,7 @@ public sealed class UnstagedPromptTests
     }
 
     /// <summary>
-    /// Every scope other than the unstaged changes, and a caller that names no scope, gets the wording of a review before
-    /// a push, word for word.
+    /// Every scope other than the unstaged changes gets the wording of a review before a push.
     /// </summary>
     /// <param name="scope">A scope that is not the unstaged changes.</param>
     [Theory]
@@ -99,39 +100,104 @@ public sealed class UnstagedPromptTests
         var finding = Finding("src/Totals.cs", Severity.Block);
         var rule = new PromptRule("No braces", null);
         var findings = new List<Finding> { finding, Finding("src/B.cs", Severity.Warn) };
-        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { { "src/Totals.cs", Source } };
-        var rules = new Dictionary<string, PromptRule>(StringComparer.Ordinal) { { "TEAM010", rule } };
-        var lookup = new DictionaryPromptLookup(sources, rules);
-        var scoped = new ReviewPromptRequest { Findings = findings, SourceOf = lookup.SourceOf, RuleOf = lookup.RuleOf, IsIncomplete = true, Scope = scope };
-        var empty = new ReviewPromptRequest { Findings = new List<Finding>(), SourceOf = lookup.SourceOf, RuleOf = lookup.RuleOf, IsIncomplete = true, Scope = scope };
+        var scoped = new ReviewPromptRequest
+        {
+            Findings = findings,
+            SourceOf = TotalsSourceOf,
+            RuleOf = NoBracesRuleOf,
+            IsIncomplete = true,
+            Scope = scope
+        };
+        var emptyClean = new ReviewPromptRequest
+        {
+            Findings = new List<Finding>(),
+            SourceOf = TotalsSourceOf,
+            RuleOf = NoBracesRuleOf,
+            IsIncomplete = false,
+            Scope = scope
+        };
+        var emptyIncomplete = new ReviewPromptRequest
+        {
+            Findings = new List<Finding>(),
+            SourceOf = TotalsSourceOf,
+            RuleOf = NoBracesRuleOf,
+            IsIncomplete = true,
+            Scope = scope
+        };
+        var expectedBlock =
+            "TEAM010: No braces\n"
+            + "It blocks a push.\n"
+            + "Where: src/Totals.cs, line 3\n"
+            + "What was found: No braces here\n\n"
+            + "The code (the line is marked):\n"
+            + "    1 | line 1\n"
+            + "    2 | line 2\n"
+            + ">   3 | line 3\n"
+            + "    4 | line 4\n"
+            + "    5 | line 5";
+        var expectedSingle = PushOpening + "this. Fix it.\n\n" + expectedBlock + "\n\n" + PushClosing;
+        var expectedReview =
+            PushOpening + "2 things in 2 files. Fix them.\n\n"
+            + "1 of 2\n"
+            + expectedBlock + "\n\n"
+            + "2 of 2\n"
+            + "TEAM010: No braces\n"
+            + "It only warns.\n"
+            + "Where: src/B.cs, line 3\n"
+            + "What was found: No braces here\n\n"
+            + PushClosing;
 
+        var block = AgentPrompt.Block(finding, rule, Source, scope);
         var single = AgentPrompt.ForFinding(finding, rule, Source, scope);
         var review = AgentPrompt.ForReview(scoped);
 
-        Assert.Equal(AgentPrompt.ForFinding(finding, rule, Source), single);
-        Assert.Equal(AgentPrompt.Block(finding, rule, Source), AgentPrompt.Block(finding, rule, Source, scope));
-        Assert.StartsWith("CommitFence, the code review that runs before a push in this repository, found this. Fix it.\n\nTEAM010: No braces\nIt blocks a push.\n", single, StringComparison.Ordinal);
-        Assert.Contains("\nThe code (the line is marked):\n", single, StringComparison.Ordinal);
-        Assert.Equal(AgentPrompt.ForReview(findings, sources, rules, true), review);
-        Assert.Contains("It only warns.\n", review, StringComparison.Ordinal);
-        Assert.EndsWith("change to .editorconfig or commitfence.json.", review, StringComparison.Ordinal);
-        Assert.Equal("CommitFence found nothing to fix, but it could not check everything.", AgentPrompt.ForReview(empty));
+        Assert.Equal(expectedBlock, block);
+        Assert.Equal(expectedSingle, single);
+        Assert.Equal(expectedReview, review);
+        Assert.Equal("CommitFence found nothing to fix.", AgentPrompt.ForReview(emptyClean));
+        Assert.Equal("CommitFence found nothing to fix, but it could not check everything.", AgentPrompt.ForReview(emptyIncomplete));
     }
 
     private static ReviewPromptRequest Request(IReadOnlyList<Finding> findings, bool isIncomplete, IReadOnlyList<Coverage> coverage)
     {
-        var sources = new Dictionary<string, string>(StringComparer.Ordinal) { { "src/A.cs", Source }, { "src/B.cs", Source } };
-        var lookup = new DictionaryPromptLookup(sources, new Dictionary<string, PromptRule>(StringComparer.Ordinal));
-
         return new ReviewPromptRequest
         {
             Findings = findings,
-            SourceOf = lookup.SourceOf,
-            RuleOf = lookup.RuleOf,
+            SourceOf = UnstagedSourceOf,
+            RuleOf = NoRule,
             IsIncomplete = isIncomplete,
             Coverage = coverage,
             Scope = ScopeKind.Unstaged
         };
+    }
+
+    private static string UnstagedSourceOf(Finding finding)
+    {
+        if(string.CompareOrdinal(finding.File, "src/A.cs") == 0 || string.CompareOrdinal(finding.File, "src/B.cs") == 0)
+            return Source;
+
+        return null;
+    }
+
+    private static string TotalsSourceOf(Finding finding)
+    {
+        if(string.CompareOrdinal(finding.File, "src/Totals.cs") == 0)
+            return Source;
+
+        return null;
+    }
+
+    private static PromptRule NoRule(Finding finding)
+    {
+        return null;
+    }
+
+    private static PromptRule NoBracesRuleOf(Finding finding)
+    {
+        if(string.CompareOrdinal(finding.RuleId, "TEAM010") == 0)
+            return new PromptRule("No braces", null);
+
+        return null;
     }
 
     private static List<Coverage> FailedCoverage()

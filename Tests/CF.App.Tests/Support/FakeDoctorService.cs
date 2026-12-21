@@ -51,7 +51,7 @@ internal sealed class FakeDoctorService : IDoctorService
     /// </summary>
     public static string HookLine
     {
-        get { return "\"$(git config --get commitfence.path)\" review --hook pre-push \"$@\" || exit $?"; }
+        get { return Core.Setup.HookLine.PrePush; }
     }
 
     /// <summary>

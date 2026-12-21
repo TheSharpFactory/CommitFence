@@ -1,17 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using CF.Core.Ports;
 
 namespace CF.Core.Setup;
 
 /// <summary>Reads hooks and plans edits without executing their contents.</summary>
-internal sealed partial class HookScript
+internal sealed class HookScript
 {
     private static string GitLfsReason { get; } = "This hook also runs Git LFS, which reads the same input as CommitFence, so CommitFence does not change it.";
+    private static string ExistingReviewReason { get; } = "This hook already appears to run CommitFence in a different form, so CommitFence leaves it to you.";
     private static string OutsideReason { get; } = "This hooks folder is outside the repository, so CommitFence leaves it to you.";
     private static string WrapperReason { get; } = "The active hook is not a recognised Husky dispatcher, so CommitFence leaves it to you.";
     private static string LinkedReason { get; } = "The hook path goes through a link, so CommitFence leaves it to you.";
@@ -19,15 +18,6 @@ internal sealed partial class HookScript
     private static readonly UTF8Encoding _utf8 = new UTF8Encoding(false, true);
     private static readonly string[] _shells = new string[] { "#!/bin/sh", "#!/usr/bin/env sh", "#!/bin/bash", "#!/usr/bin/env bash" };
     private static readonly string[] _huskySources = new string[] { """. "$(dirname "$0")/_/husky.sh" """.TrimEnd(), """. "$(dirname "$0")/husky.sh" """.TrimEnd() };
-
-    [GeneratedRegex("""^"\$\(\s*git[ \t]+config[ \t]+--get[ \t]+commitfence\.path\s*\)"[ \t]+review[ \t]+--hook[ \t]+pre-push[ \t]+"\$@"(?=$|[ \t;&|<>])""")]
-    private static partial Regex EarlierPushLine();
-
-    [GeneratedRegex("""^[ \t]*\|\|[ \t]*exit[ \t]+\$\?(?:[ \t]+#.*)?$""")]
-    private static partial Regex Stop();
-
-    [GeneratedRegex("""(?<![\w.-])git(?:-lfs(?:\.exe)?["']?|(?:\.exe)?["']?[ \t]+(?:-[^;&|<>\r\n]*?[ \t]+)?["']?lfs["']?)(?=$|[\s;&|()<>])""")]
-    private static partial Regex GitLfs();
 
     private readonly IDoctorGit _git;
     private readonly IFileSystem _files;
@@ -130,7 +120,7 @@ internal sealed partial class HookScript
         {
             var lines = DoctorExcerpt.ReadLines(_utf8.GetString(ReadBytes(path)));
 
-            if(lines.Count == 0 || !_shells.Contains(lines[0], StringComparer.Ordinal))
+            if(lines.Count == 0 || Array.IndexOf(_shells, lines[0]) < 0)
                 return false;
 
             var command = FindLine(lines, IsCommand);
@@ -167,7 +157,8 @@ internal sealed partial class HookScript
         var lines = DoctorExcerpt.ReadLines(text);
         var review = FindReviewLine(lines, edit.Kind);
         var continued = text.Replace("\\\r\n", "", StringComparison.Ordinal).Replace("\\\n", "", StringComparison.Ordinal);
-        var runsLfs = FindGitLfsLine(DoctorExcerpt.ReadLines(continued)) >= 0;
+        var continuedLines = DoctorExcerpt.ReadLines(continued);
+        var runsLfs = FindGitLfsLine(continuedLines) >= 0;
 
         edit = edit with { Lines = lines, ReviewIndex = review, Manager = ManagerOf(lines), RunsGitLfs = runsLfs };
 
@@ -177,9 +168,15 @@ internal sealed partial class HookScript
         if(review >= 0 || edit.ManualReason != null || edit.Manager != null || original.AsSpan().ContainsAny("\0\u0085\u2028\u2029\f") || mark != 0)
             return edit;
 
-        var hasShell = lines.Count > 0 && _shells.Contains(lines[0], StringComparer.Ordinal);
+        return PlanInsertion(edit, original, continuedLines);
+    }
+
+    private static HookEdit PlanInsertion(HookEdit edit, string original, IReadOnlyList<string> continuedLines)
+    {
+        var lines = edit.Lines;
+        var hasShell = lines.Count > 0 && Array.IndexOf(_shells, lines[0]) >= 0;
         var first = FindLine(lines, IsCommand);
-        var hasHuskySource = first >= 0 && hasShell && _huskySources.Contains(lines[first].Trim(), StringComparer.Ordinal);
+        var hasHuskySource = first >= 0 && hasShell && Array.IndexOf(_huskySources, lines[first].Trim()) >= 0;
 
         if(!hasHuskySource && first >= 0 && lines[first].Contains("husky.sh", StringComparison.Ordinal))
             return edit;
@@ -197,6 +194,9 @@ internal sealed partial class HookScript
 
         if(HasHuskyDispatcher(lines))
             return edit;
+
+        if(FindAmbiguousReviewLine(continuedLines, edit.Kind) >= 0)
+            return edit with { ManualReason = ExistingReviewReason };
 
         return Insert(edit, original, first < 0 ? lines.Count : first);
     }
@@ -226,7 +226,20 @@ internal sealed partial class HookScript
         {
             var line = lines[i].Trim();
 
-            if(IsCommand(line) && GitLfs().IsMatch(line))
+            if(IsCommand(line) && HookScriptMatcher.RunsGitLfs(line.AsSpan()))
+                return i;
+        }
+
+        return -1;
+    }
+
+    private static int FindAmbiguousReviewLine(IReadOnlyList<string> lines, HookKind kind)
+    {
+        for(var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i].Trim();
+
+            if(IsCommand(line) && HookScriptMatcher.RunsCommitFenceForHook(line.AsSpan(), kind))
                 return i;
         }
 
@@ -287,7 +300,7 @@ internal sealed partial class HookScript
 
     public static bool StopsHook(string line, int argumentsEnd)
     {
-        return argumentsEnd > 0 && Stop().IsMatch(line.AsSpan(argumentsEnd));
+        return argumentsEnd > 0 && argumentsEnd <= line.Length && HookScriptMatcher.MatchesStop(line.AsSpan(argumentsEnd));
     }
 
     public static int ArgumentsEnd(string line, HookKind kind)
@@ -302,14 +315,14 @@ internal sealed partial class HookScript
                 return command.Length;
         }
 
-        return kind == HookKind.PrePush ? EarlierPushLine().Match(line).Length : 0;
+        return 0;
     }
 
     public static int FirstCommand(IReadOnlyList<string> lines)
     {
         var first = FindLine(lines, IsCommand);
 
-        return first >= 0 && _huskySources.Contains(lines[first].Trim(), StringComparer.Ordinal)
+        return first >= 0 && Array.IndexOf(_huskySources, lines[first].Trim()) >= 0
             ? FindLine(lines, IsCommand, first + 1) : first;
     }
 

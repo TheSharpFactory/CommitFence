@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Prompts;
 using CF.Core.Review;
@@ -47,19 +46,8 @@ internal sealed class ReviewPrompt
             RuleOf = RuleOf,
             IsIncomplete = _result != null && _result.Outcome == ReviewOutcome.Incomplete,
             Coverage = CoverageOf(),
-            Scope = ScopeOf()
+            Scope = _result == null ? null : _result.Scope
         });
-    }
-
-    /// <summary>
-    /// What the result says the review looked at; a push when there is no result or it does not say, as the prompt was worded before.
-    /// </summary>
-    private ScopeKind ScopeOf()
-    {
-        if(_result == null || !_result.Scope.HasValue)
-            return ScopeKind.Push;
-
-        return _result.Scope.Value;
     }
 
     /// <summary>

@@ -28,6 +28,42 @@ public sealed class UnstagedReviewFindingTests
 
     private static string ReviewedAt { get; } = "10:42";
 
+    private static string RegularOpening { get; } = "CommitFence, the code review that runs before a push in this repository, found ";
+
+    private static string RegularClosing { get; } = "Change the code so that it follows the rule, and change nothing else. Do not silence the rule: no pragma, no allow comment, no change to .editorconfig or commitfence.json.";
+
+    private static string UnstagedOpening { get; } = "CommitFence, reviewing the unstaged changes in this repository's working folder, found ";
+
+    private static string UnstagedClosing { get; } = RegularClosing + " Then review the unstaged changes again before you stage them.";
+
+    private static string UnstagedBlock { get; } =
+        "TEAM010: Methods have bodies\n"
+        + "The rule: Every method has a body.\n"
+        + "It blocks: the review of the unstaged changes fails until it is fixed.\n"
+        + "Where: Gateway.cs, line 5\n"
+        + "What was found: A method needs a body.\n\n"
+        + "Working-copy excerpt captured during review (the line is marked):\n"
+        + "    3 | class Gateway\n"
+        + "    4 | {\n"
+        + ">   5 |     void Pay()\n"
+        + "    6 |     {\n"
+        + "    7 |     }";
+
+    private static string RegularBlock { get; } =
+        "TEAM010: Methods have bodies\n"
+        + "The rule: Every method has a body.\n"
+        + "It blocks a push.\n"
+        + "Where: Gateway.cs, line 5\n"
+        + "What was found: A method needs a body.\n\n"
+        + "The code (the line is marked):\n"
+        + "    3 | class Gateway\n"
+        + "    4 | {\n"
+        + ">   5 |     void Pay()\n"
+        + "    6 |     {\n"
+        + "    7 |     }";
+
+    private FakeClipboard _clipboard;
+
     /// <summary>
     /// The code head of an unstaged finding names the working copy and the time the run read it, then says what the copy on disk did
     /// since: the same, moved with "Reviewed" over the first number column, or gone with the way back to a review. No word of it
@@ -112,25 +148,28 @@ public sealed class UnstagedReviewFindingTests
     {
         using(var folder = new TestFolder())
         {
-            var clipboard = new FakeClipboard();
-            var unstaged = Finding(folder.Path, ScopeKind.Unstaged, clipboard);
+            var expectedUnstaged = UnstagedOpening + "this. Fix it.\n\n" + UnstagedBlock + "\n\n" + UnstagedClosing;
+            var expectedRegular = RegularOpening + "this. Fix it.\n\n" + RegularBlock + "\n\n" + RegularClosing;
+            var unstagedClipboard = new FakeClipboard();
+            var unstaged = Finding(folder.Path, ScopeKind.Unstaged, unstagedClipboard);
 
             await unstaged.Copy.CopyCommand.ExecuteAsync(null);
 
-            Assert.Equal(AgentPrompt.ForFinding(unstaged.Finding, unstaged.Rule.Prompt, Content, ScopeKind.Unstaged), clipboard.Text);
-            Assert.Contains("reviewing the unstaged changes", clipboard.Text, StringComparison.Ordinal);
-            Assert.Contains("Working-copy excerpt captured during review", clipboard.Text, StringComparison.Ordinal);
-            Assert.DoesNotContain("push", clipboard.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(expectedUnstaged, unstagedClipboard.Text);
 
-            var staged = Finding(folder.Path, ScopeKind.Staged, clipboard);
+            var stagedClipboard = new FakeClipboard();
+            var staged = Finding(folder.Path, ScopeKind.Staged, stagedClipboard);
 
             await staged.Copy.CopyCommand.ExecuteAsync(null);
-            Assert.Equal(AgentPrompt.ForFinding(staged.Finding, staged.Rule.Prompt, Content), clipboard.Text);
 
-            var unsaid = Finding(folder.Path, null, clipboard);
+            Assert.Equal(expectedRegular, stagedClipboard.Text);
+
+            var unsaidClipboard = new FakeClipboard();
+            var unsaid = Finding(folder.Path, null, unsaidClipboard);
 
             await unsaid.Copy.CopyCommand.ExecuteAsync(null);
-            Assert.Equal(AgentPrompt.ForFinding(unsaid.Finding, unsaid.Rule.Prompt, Content), clipboard.Text);
+
+            Assert.Equal(expectedRegular, unsaidClipboard.Text);
         }
     }
 
@@ -143,17 +182,18 @@ public sealed class UnstagedReviewFindingTests
     {
         var finding = BlockingFinding();
         var rules = new Dictionary<Finding, RuleInfo> { [finding] = Rule() };
+        var expectedUnstaged = UnstagedOpening + "1 thing in 1 file. Fix it.\n\n1 of 1\n" + UnstagedBlock + "\n\n" + UnstagedClosing;
+        var expectedRegular = RegularOpening + "1 thing in 1 file. Fix it.\n\n1 of 1\n" + RegularBlock + "\n\n" + RegularClosing;
+
         var unstaged = new ReviewPrompt(Result(ScopeKind.Unstaged, finding), rules, null).Build();
 
-        Assert.StartsWith("CommitFence, reviewing the unstaged changes in this repository's working folder, found ", unstaged, StringComparison.Ordinal);
-        Assert.Contains("Working-copy excerpt captured during review", unstaged, StringComparison.Ordinal);
-        Assert.DoesNotContain("push", unstaged, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(expectedUnstaged, unstaged);
 
         var staged = new ReviewPrompt(Result(ScopeKind.Staged, finding), rules, null).Build();
         var unsaid = new ReviewPrompt(Result(null, finding), rules, null).Build();
 
-        Assert.Equal(unsaid, staged);
-        Assert.Contains("before a push", staged, StringComparison.Ordinal);
+        Assert.Equal(expectedRegular, staged);
+        Assert.Equal(expectedRegular, unsaid);
 
         var empty = new ReviewPrompt(Result(ScopeKind.Unstaged, null), new Dictionary<Finding, RuleInfo>(), null).Build();
 
@@ -327,11 +367,14 @@ public sealed class UnstagedReviewFindingTests
         };
     }
 
-    private static PromptedFinding Finding(string repository, ScopeKind? scope, FakeClipboard clipboard)
+    private FindingViewModel Finding(string repository, ScopeKind? scope, FakeClipboard clipboard)
     {
         var finding = BlockingFinding();
         var rule = Rule();
-        var model = new FindingViewModel(new FindingParts
+
+        _clipboard = clipboard;
+
+        return new FindingViewModel(new FindingParts
         {
             Finding = finding,
             FileFindings = new List<Finding> { finding },
@@ -339,11 +382,14 @@ public sealed class UnstagedReviewFindingTests
             Rule = rule,
             IsFolderReview = true,
             Scope = scope,
-            Clipboard = new ClipboardSource(clipboard).Current,
+            Clipboard = CurrentClipboard,
             Origin = new CodeOrigin(new CodeOriginParts { Kind = ReviewKind.Unstaged, RepositoryRoot = repository, EditorName = NoEditor })
         });
+    }
 
-        return new PromptedFinding(model, finding, rule);
+    private ITextClipboard CurrentClipboard()
+    {
+        return _clipboard;
     }
 
     private static Finding BlockingFinding()
@@ -400,47 +446,5 @@ public sealed class UnstagedReviewFindingTests
 
     private static void Ignore(FileGroupViewModel group)
     {
-    }
-
-    /// <summary>
-    /// A finding row with the finding and the rule it was made from, so a test can write the prompt it expects.
-    /// </summary>
-    private sealed class PromptedFinding
-    {
-        public PromptedFinding(FindingViewModel model, Finding finding, RuleInfo rule)
-        {
-            Model = model;
-            Finding = finding;
-            Rule = rule;
-        }
-
-        public FindingViewModel Model { get; }
-
-        public Finding Finding { get; }
-
-        public RuleInfo Rule { get; }
-
-        public CopyButtonViewModel Copy
-        {
-            get { return Model.Copy; }
-        }
-    }
-
-    /// <summary>
-    /// Hands the row the test's clipboard.
-    /// </summary>
-    private sealed class ClipboardSource
-    {
-        private readonly FakeClipboard _clipboard;
-
-        public ClipboardSource(FakeClipboard clipboard)
-        {
-            _clipboard = clipboard;
-        }
-
-        public ITextClipboard Current()
-        {
-            return _clipboard;
-        }
     }
 }

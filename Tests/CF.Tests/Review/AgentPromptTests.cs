@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Prompts;
 using CF.Core.Review;
@@ -35,11 +36,25 @@ public sealed class AgentPromptTests
         if(string.CompareOrdinal(kind, "nothing found") == 0)
         {
             var none = new List<Finding>();
-            var noSources = new Dictionary<string, string>(StringComparer.Ordinal);
-            var noRules = new Dictionary<string, PromptRule>(StringComparer.Ordinal);
+            var complete = new ReviewPromptRequest
+            {
+                Findings = none,
+                SourceOf = NoSource,
+                RuleOf = NoRule,
+                IsIncomplete = false,
+                Scope = ScopeKind.Push
+            };
+            var incomplete = new ReviewPromptRequest
+            {
+                Findings = none,
+                SourceOf = NoSource,
+                RuleOf = NoRule,
+                IsIncomplete = true,
+                Scope = ScopeKind.Push
+            };
 
-            Assert.Equal("CommitFence found nothing to fix.", AgentPrompt.ForReview(none, noSources, noRules, false));
-            Assert.Equal("CommitFence found nothing to fix, but it could not check everything.", AgentPrompt.ForReview(none, noSources, noRules, true));
+            Assert.Equal("CommitFence found nothing to fix.", AgentPrompt.ForReview(complete));
+            Assert.Equal("CommitFence found nothing to fix, but it could not check everything.", AgentPrompt.ForReview(incomplete));
             return;
         }
 
@@ -67,7 +82,7 @@ public sealed class AgentPromptTests
             ? new PromptRule("No braces", "For if-statement, require braces is false.")
             : new PromptRule("No braces", null);
 
-        var prompt = AgentPrompt.ForFinding(finding, rule, source);
+        var prompt = AgentPrompt.ForFinding(finding, rule, source, ScopeKind.Push);
 
         Assert.StartsWith(Opening + "this. Fix it.\n\nTEAM010: No braces\n", prompt, StringComparison.Ordinal);
         Assert.EndsWith("\n\n" + Closing, prompt, StringComparison.Ordinal);
@@ -140,5 +155,15 @@ public sealed class AgentPromptTests
             Assert.Contains("text", unknown.Error, StringComparison.Ordinal);
             Assert.Contains("prompt", unknown.Error, StringComparison.Ordinal);
         }
+    }
+
+    private static string NoSource(Finding finding)
+    {
+        return null;
+    }
+
+    private static PromptRule NoRule(Finding finding)
+    {
+        return null;
     }
 }

@@ -44,42 +44,17 @@ public static class AgentPrompt
     };
 
     /// <summary>
-    /// The block of one finding, worded for a review before a push: the rule, what it does to a push, where the finding is,
-    /// what was found and the code around it.
-    /// </summary>
-    /// <param name="finding">The finding.</param>
-    /// <param name="rule">What is known of its rule, or nothing.</param>
-    /// <param name="source">The text of the finding's file as the reviewed tree held it, or nothing when it is not at hand.</param>
-    /// <returns>The formatted block for the finding, with lines separated by line feeds.</returns>
-    public static string Block(Finding finding, PromptRule rule, string source)
-    {
-        return Block(finding, rule, source, PushWording);
-    }
-
-    /// <summary>
     /// The block of one finding, worded for what the review looked at: the rule, whether it blocks or only warns, where the
     /// finding is, what was found and the code around it.
     /// </summary>
     /// <param name="finding">The finding.</param>
     /// <param name="rule">What is known of its rule, or nothing.</param>
     /// <param name="source">The text of the finding's file as the review read it, or nothing when it is not at hand.</param>
-    /// <param name="scope">What the review was asked to look at.</param>
+    /// <param name="scope">What the review was asked to look at, or <c>null</c> when it does not say; <c>null</c> is worded as a review before a push.</param>
     /// <returns>The formatted block for the finding, with lines separated by line feeds.</returns>
-    public static string Block(Finding finding, PromptRule rule, string source, ScopeKind scope)
+    public static string Block(Finding finding, PromptRule rule, string source, ScopeKind? scope)
     {
         return Block(finding, rule, source, WordingOf(scope));
-    }
-
-    /// <summary>
-    /// The prompt for one finding, worded for a review before a push.
-    /// </summary>
-    /// <param name="finding">The finding to report.</param>
-    /// <param name="rule">What is known of its rule, or <c>null</c>.</param>
-    /// <param name="source">The text of the finding's file as the reviewed tree held it, or <c>null</c> when it is not at hand.</param>
-    /// <returns>The prompt for the single finding, with lines separated by line feeds.</returns>
-    public static string ForFinding(Finding finding, PromptRule rule, string source)
-    {
-        return ForFinding(finding, rule, source, PushWording);
     }
 
     /// <summary>
@@ -88,33 +63,11 @@ public static class AgentPrompt
     /// <param name="finding">The finding to report.</param>
     /// <param name="rule">What is known of its rule, or <c>null</c>.</param>
     /// <param name="source">The text of the finding's file as the review read it, or <c>null</c> when it is not at hand.</param>
-    /// <param name="scope">What the review was asked to look at.</param>
+    /// <param name="scope">What the review was asked to look at, or <c>null</c> when it does not say; <c>null</c> is worded as a review before a push.</param>
     /// <returns>The prompt for the single finding, with lines separated by line feeds.</returns>
-    public static string ForFinding(Finding finding, PromptRule rule, string source, ScopeKind scope)
+    public static string ForFinding(Finding finding, PromptRule rule, string source, ScopeKind? scope)
     {
         return ForFinding(finding, rule, source, WordingOf(scope));
-    }
-
-    /// <summary>
-    /// The prompt for a whole review before a push, the findings in the order given. Nothing found is one line, which says
-    /// so when the review could not check everything.
-    /// </summary>
-    /// <param name="findings">The findings.</param>
-    /// <param name="sources">The text of the files that have findings, by the path a finding names.</param>
-    /// <param name="rules">What is known of the rules, by rule id.</param>
-    /// <param name="isIncomplete">Whether the review could not check everything.</param>
-    /// <returns>The prompt, with lines that end in a line feed.</returns>
-    public static string ForReview(IReadOnlyList<Finding> findings, IReadOnlyDictionary<string, string> sources, IReadOnlyDictionary<string, PromptRule> rules, bool isIncomplete)
-    {
-        var lookup = new DictionaryPromptLookup(sources, rules);
-
-        return ForReview(new ReviewPromptRequest
-        {
-            Findings = findings,
-            SourceOf = lookup.SourceOf,
-            RuleOf = lookup.RuleOf,
-            IsIncomplete = isIncomplete
-        });
     }
 
     /// <summary>Writes the findings with the rule and source that each finding was judged with, worded for the request's scope.</summary>
@@ -149,7 +102,7 @@ public static class AgentPrompt
         return AddCoverage(builder, problems, wording);
     }
 
-    private static PromptWording WordingOf(ScopeKind scope)
+    private static PromptWording WordingOf(ScopeKind? scope)
     {
         return scope == ScopeKind.Unstaged ? UnstagedWording : PushWording;
     }

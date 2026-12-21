@@ -14,4 +14,10 @@ internal sealed class FixedClock : IClock
     }
 
     public DateTimeOffset Now { get; set; }
+
+    /// <inheritdoc />
+    public DateTimeOffset ToLocalTime(DateTimeOffset instant)
+    {
+        return instant.ToOffset(Now.Offset);
+    }
 }

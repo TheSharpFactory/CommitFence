@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using CF.Core.Setup;
 
@@ -52,48 +51,30 @@ public interface ILanguage
     /// <param name="path">The file path to inspect.</param>
     /// <param name="artifactType">The artifact type name from the catalog.</param>
     /// <returns><c>true</c> if <paramref name="path"/> can contain artifacts of <paramref name="artifactType"/>; otherwise, <c>false</c>.</returns>
-    bool CanHoldArtifact(string path, string artifactType)
-    {
-        return OwnsFile(path);
-    }
+    bool CanHoldArtifact(string path, string artifactType);
 
     /// <summary>
     /// Whether the file at this path is parsed only when at least one active rule can apply to it.
     /// </summary>
     /// <param name="path">The file path to inspect.</param>
     /// <returns><c>true</c> if parsing can be skipped when no active rule matches; otherwise, <c>false</c>.</returns>
-    bool ReadsOnlyWithApplicableRules(string path)
-    {
-        return false;
-    }
+    bool ReadsOnlyWithApplicableRules(string path);
 
     /// <summary>
     /// The endings of the file names the language owns, such as .cs, for the people who read what a build covers.
     /// </summary>
-    IReadOnlyList<string> FileEndings
-    {
-        get { return Array.Empty<string>(); }
-    }
+    IReadOnlyList<string> FileEndings { get; }
 
     /// <summary>
     /// One sentence about what a full review does with the language's files, or nothing when there is nothing to add.
     /// </summary>
-    string FullReviewNote
-    {
-        get { return null; }
-    }
+    string FullReviewNote { get; }
 
     /// <summary>Reads the source exemptions for one file, including forms handled by the language's tools.</summary>
     /// <param name="file">The source file to inspect for inline exemptions.</param>
     /// <returns>The source exemptions found in <paramref name="file"/>.</returns>
-    IReadOnlyList<SourceExemption> ReadExemptions(CodeFile file)
-    {
-        return Array.Empty<SourceExemption>();
-    }
+    IReadOnlyList<SourceExemption> ReadExemptions(CodeFile file);
 
     /// <summary>The language's readiness checks, in order.</summary>
-    IReadOnlyList<IDoctorCheck> DoctorChecks
-    {
-        get { return Array.Empty<IDoctorCheck>(); }
-    }
+    IReadOnlyList<IDoctorCheck> DoctorChecks { get; }
 }

@@ -22,6 +22,7 @@ internal sealed class FakeSettingsService : ISettingsService
         new StrictnessWordCount { Word = "silent, none", Count = 11 }
     };
 
+    private readonly List<string> _excludedFolders = new List<string>();
     private Strictness _current = Strictness.Standard;
     private int _revision;
 
@@ -106,6 +107,65 @@ internal sealed class FakeSettingsService : ISettingsService
         Custom = after.Preset == StrictnessPreset.Custom ? after : null;
 
         return new StrictnessChange(before, after, previousRevision, (++_revision).ToString(CultureInfo.InvariantCulture));
+    }
+
+    public IReadOnlyList<string> ExcludedFolders(string folder)
+    {
+        return Array.AsReadOnly(_excludedFolders.ToArray());
+    }
+
+    public bool ExcludeFolder(string folder, string pattern)
+    {
+        return ChangeExcludedFolders(pattern, true);
+    }
+
+    public bool IncludeFolder(string folder, string pattern)
+    {
+        return ChangeExcludedFolders(pattern, false);
+    }
+
+    private bool ChangeExcludedFolders(string pattern, bool exclude)
+    {
+        var normalized = NormalizedPattern(pattern);
+        var index = IndexOfPattern(_excludedFolders, normalized);
+        var saved = index >= 0;
+
+        if(saved == exclude)
+            return false;
+
+        if(exclude)
+        {
+            _excludedFolders.Add(normalized);
+        }
+        else
+        {
+            _excludedFolders.RemoveAt(index);
+        }
+
+        return true;
+    }
+
+    private static string NormalizedPattern(string pattern)
+    {
+        try
+        {
+            return RuleSettings.NormalizeExcludedFolder(pattern);
+        }
+        catch(ArgumentException exception)
+        {
+            throw new RuleChangeException(exception.Message);
+        }
+    }
+
+    private static int IndexOfPattern(List<string> folders, string pattern)
+    {
+        for(var i = 0; i < folders.Count; i++)
+        {
+            if(string.CompareOrdinal(folders[i], pattern) == 0)
+                return i;
+        }
+
+        return -1;
     }
 
     private static List<StrictnessPreset> PresetsOf(List<Strictness> mappings)

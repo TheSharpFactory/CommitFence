@@ -45,6 +45,21 @@ internal sealed class ObservedFileSystem : IFileSystem
         return _inner.FolderExists(path);
     }
 
+    public bool IsExecutable(string path)
+    {
+        return _inner.IsExecutable(path);
+    }
+
+    public bool IsReadOnly(string path)
+    {
+        return _inner.IsReadOnly(path);
+    }
+
+    public bool IsLink(string path)
+    {
+        return _inner.IsLink(path);
+    }
+
     public string ReadAllText(string path)
     {
         _beforeRead(path);
@@ -73,6 +88,11 @@ internal sealed class ObservedFileSystem : IFileSystem
     public void WriteNewFile(string path, ReadOnlySpan<byte> content)
     {
         _inner.WriteNewFile(path, content);
+    }
+
+    public void WriteHook(string path, byte[] original, byte[] content)
+    {
+        _inner.WriteHook(path, original, content);
     }
 
     public void ReplaceFile(string source, string destination)

@@ -18,7 +18,7 @@ namespace CF.Tests.Review;
 /// A changed file of the working folder whose text the caller read once: that text is what the analysis judges, as the file
 /// at its place in the working folder with its name, its folder and its project, what the allow comments are read from and
 /// what the quoted lines come from; the file is never opened again, and the findings are kept to the lines of the change
-/// under the file's own path. A file named on the command line and a file judged as git holds it are reviewed as before.
+/// under the file's own path. Separate tests cover files read directly from disk or from Git.
 /// </summary>
 public sealed class UnstagedCapturedSourceTests
 {
@@ -243,29 +243,6 @@ public sealed class UnstagedCapturedSourceTests
     }
 
     /// <summary>
-    /// An analysis that does not judge a file's text under the file's name refuses it: the file fails with that reason and
-    /// is never judged as code with no file.
-    /// </summary>
-    [Fact]
-    public void AnAnalysisWithoutTheNamedCaptureFailsTheFileAndNeverFallsBackToAFragment()
-    {
-        using(var workspace = new Workspace(ReviewSources.Team010, false))
-        {
-            var captured = ReviewSources.Class("Example", ReviewSources.Add, ReviewSources.SignBad);
-
-            var result = workspace.ReviewCaptured(ExamplePath, captured, SignChange(captured));
-
-            var failed = CoverageOf(result, ExamplePath);
-
-            Assert.Empty(result.Findings);
-            Assert.Equal(CoverageStatus.Failed, failed.Status);
-            Assert.StartsWith("not judged: ", failed.Reason, StringComparison.Ordinal);
-            Assert.Empty(workspace.Analysis.FragmentsAnalyzed);
-            Assert.Empty(workspace.Analysis.FilesAnalyzed);
-        }
-    }
-
-    /// <summary>
     /// The allow comment is in the text read earlier and not in the file on disk: the comment of that text sets the finding
     /// aside.
     /// </summary>
@@ -465,17 +442,12 @@ public sealed class UnstagedCapturedSourceTests
         private readonly IReadOnlyList<RuleDefinition> _rules;
 
         public Workspace(string rule)
-            : this(rule, true)
-        {
-        }
-
-        public Workspace(string rule, bool judgesNamedCaptures)
         {
             Folder = Path.Combine(TestPaths.Temp, "cf-captured-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Folder);
 
             FileSystem = new CountingFileSystem();
-            Analysis = new RecordingAnalysis(new CSharpCodeAnalysis(), judgesNamedCaptures);
+            Analysis = new RecordingAnalysis(new CSharpCodeAnalysis());
 
             var languages = new List<ILanguage> { new CSharpLanguage(new NoProcessRunner(), FileSystem) };
 
@@ -565,22 +537,20 @@ public sealed class UnstagedCapturedSourceTests
 
     /// <summary>
     /// The real C# analysis, recording the files, the fragments and the named captures it was asked to judge and the projects
-    /// it was given. Made to stand for an analysis written before named captures, it leaves them to the interface's answer.
+    /// it was given, and passing each to the real analysis.
     /// </summary>
     private sealed class RecordingAnalysis : ICodeAnalysis
     {
         private readonly ICodeAnalysis _inner;
-        private readonly bool _judgesNamedCaptures;
         private readonly List<string> _files = new List<string>();
         private readonly List<string> _fragments = new List<string>();
         private readonly List<string> _capturedFiles = new List<string>();
         private readonly List<string> _capturedTexts = new List<string>();
         private readonly List<ProjectContext> _projects = new List<ProjectContext>();
 
-        public RecordingAnalysis(ICodeAnalysis inner, bool judgesNamedCaptures)
+        public RecordingAnalysis(ICodeAnalysis inner)
         {
             _inner = inner;
-            _judgesNamedCaptures = judgesNamedCaptures;
         }
 
         public IReadOnlyList<string> FilesAnalyzed
@@ -648,9 +618,6 @@ public sealed class UnstagedCapturedSourceTests
 
         public IReadOnlyList<Finding> AnalyzeFile(string file, string text, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
         {
-            if(!_judgesNamedCaptures)
-                return DefaultNamedCapture(file, text, project, rules);
-
             _capturedFiles.Add(file);
             _capturedTexts.Add(text);
             _projects.Add(project);
@@ -684,80 +651,6 @@ public sealed class UnstagedCapturedSourceTests
         public FixedCode FixFile(CodeToFix code, RuleDefinition rule)
         {
             return _inner.FixFile(code, rule);
-        }
-
-        // what an analysis that does not implement the named capture answers: the interface's own body
-        private static IReadOnlyList<Finding> DefaultNamedCapture(string file, string text, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
-        {
-            var older = (ICodeAnalysis)new WithoutNamedCapture();
-
-            return older.AnalyzeFile(file, text, project, rules);
-        }
-    }
-
-    /// <summary>
-    /// An analysis written before the named capture: it answers nothing else in these tests.
-    /// </summary>
-    private sealed class WithoutNamedCapture : ICodeAnalysis
-    {
-        public string LanguageId
-        {
-            get { return "csharp"; }
-        }
-
-        public bool JudgesFile(string path)
-        {
-            throw new NotSupportedException();
-        }
-
-        public string WhyNotJudgedAlone(RuleDefinition rule)
-        {
-            throw new NotSupportedException();
-        }
-
-        public bool HasCodeSwitchedBySymbols(string code)
-        {
-            throw new NotSupportedException();
-        }
-
-        public ProjectContext ReadProject(string folder, IReadOnlyList<ProjectFileText> files)
-        {
-            throw new NotSupportedException();
-        }
-
-        public FolderAnalysis AnalyzeFolder(string folder, ProjectContext project, IReadOnlyList<ProjectFileText> above, IReadOnlyList<RuleDefinition> rules)
-        {
-            throw new NotSupportedException();
-        }
-
-        public IReadOnlyList<Finding> AnalyzeFile(string file, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
-        {
-            throw new NotSupportedException();
-        }
-
-        public IReadOnlyList<Finding> AnalyzeFragment(string code, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
-        {
-            throw new NotSupportedException();
-        }
-
-        public IReadOnlyList<ArtifactVerdict> JudgeFragment(string code, RuleDefinition rule)
-        {
-            throw new NotSupportedException();
-        }
-
-        public IReadOnlyList<ArtifactVerdict> JudgeFile(string file, ProjectContext project, RuleDefinition rule)
-        {
-            throw new NotSupportedException();
-        }
-
-        public bool CanFix(RuleDefinition rule)
-        {
-            throw new NotSupportedException();
-        }
-
-        public FixedCode FixFile(CodeToFix code, RuleDefinition rule)
-        {
-            throw new NotSupportedException();
         }
     }
 }

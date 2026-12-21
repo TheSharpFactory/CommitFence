@@ -21,8 +21,5 @@ public interface IToolchain
     /// </summary>
     /// <param name="path">The path of a file.</param>
     /// <returns><c>true</c> if the build of the projects below the file's folder reads it; otherwise, <c>false</c>.</returns>
-    bool IsSharedBuildFile(string path)
-    {
-        return false;
-    }
+    bool IsSharedBuildFile(string path);
 }

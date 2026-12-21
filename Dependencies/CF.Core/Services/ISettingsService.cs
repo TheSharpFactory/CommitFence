@@ -32,10 +32,7 @@ public interface ISettingsService
     /// </summary>
     /// <param name="folder">The folder containing the settings.</param>
     /// <returns>The saved patterns; empty when the file names none.</returns>
-    IReadOnlyList<string> ExcludedFolders(string folder)
-    {
-        throw new NotSupportedException("This settings service does not read excluded folders.");
-    }
+    IReadOnlyList<string> ExcludedFolders(string folder);
 
     /// <summary>
     /// Saves a folder pattern that whole-folder reviews leave out, after the patterns already saved. Throws a
@@ -46,10 +43,7 @@ public interface ISettingsService
     /// <param name="folder">The folder containing the settings.</param>
     /// <param name="pattern">A folder path relative to the repository, or <c>**/</c> before one for that folder at any depth.</param>
     /// <returns><see langword="true" /> when the pattern was saved; <see langword="false" /> when it was already saved.</returns>
-    bool ExcludeFolder(string folder, string pattern)
-    {
-        throw new NotSupportedException("This settings service does not change excluded folders.");
-    }
+    bool ExcludeFolder(string folder, string pattern);
 
     /// <summary>
     /// Removes a saved folder pattern, matched exactly after normalization; other patterns that cover the same folder stay.
@@ -58,8 +52,5 @@ public interface ISettingsService
     /// <param name="folder">The folder containing the settings.</param>
     /// <param name="pattern">The pattern as it was saved, or a spelling that normalizes to it.</param>
     /// <returns><see langword="true" /> when the pattern was removed; <see langword="false" /> when it was not saved.</returns>
-    bool IncludeFolder(string folder, string pattern)
-    {
-        throw new NotSupportedException("This settings service does not change excluded folders.");
-    }
+    bool IncludeFolder(string folder, string pattern);
 }

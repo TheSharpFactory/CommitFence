@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CF.Core.Code;
+using CF.Core.Setup;
 using CF.Languages.CSharp.Catalog;
 using CF.Languages.CSharp.Reader;
 
@@ -39,9 +40,26 @@ internal sealed class TestLanguage : ILanguage
 
     public IReadOnlyList<string> FileEndings { get; } = new string[] { ".cs" };
 
+    public string FullReviewNote
+    {
+        get { return null; }
+    }
+
+    public IReadOnlyList<IDoctorCheck> DoctorChecks { get; } = Array.Empty<IDoctorCheck>();
+
     public bool OwnsFile(string path)
     {
         return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public bool CanHoldArtifact(string path, string artifactType)
+    {
+        return OwnsFile(path);
+    }
+
+    public bool ReadsOnlyWithApplicableRules(string path)
+    {
+        return false;
     }
 
     public IReadOnlyList<SourceExemption> ReadExemptions(CodeFile file)

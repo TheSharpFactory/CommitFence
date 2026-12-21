@@ -7,6 +7,7 @@ using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
+using CF.Core.Setup;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -390,9 +391,26 @@ public sealed class UnstagedPolicyTests
 
         public IRepositoryRules RepositoryRules { get; }
 
+        public IReadOnlyList<string> FileEndings { get; } = new string[] { ".cs", ".csproj" };
+
+        public string FullReviewNote
+        {
+            get { return _language.FullReviewNote; }
+        }
+
+        public IReadOnlyList<IDoctorCheck> DoctorChecks
+        {
+            get { return _language.DoctorChecks; }
+        }
+
         public bool OwnsFile(string path)
         {
             return _language.OwnsFile(path) || path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public bool CanHoldArtifact(string path, string artifactType)
+        {
+            return OwnsFile(path);
         }
 
         public bool ReadsOnlyWithApplicableRules(string path)

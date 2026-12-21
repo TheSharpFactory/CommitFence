@@ -80,8 +80,7 @@ public interface ICodeAnalysis
     /// judges the file it reads, and the file is never opened.
     /// </summary>
     /// <remarks>
-    /// An analysis that does not answer this way refuses: the text is never judged as code with no file, where the rules that
-    /// read a file's name or folder would go unjudged without a word.
+    /// The supplied path lets rules check the file name and folder even if the file has since moved or changed.
     /// </remarks>
     /// <param name="file">The path of the file the text is the text of; it is not opened.</param>
     /// <param name="text">The text of the file, as the caller read it.</param>
@@ -89,11 +88,8 @@ public interface ICodeAnalysis
     /// <param name="rules">The rules to judge.</param>
     /// <returns>The findings, each with the full path of the file.</returns>
     /// <exception cref="CodeReadException">The text has a syntax error.</exception>
-    /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine, or does not judge a file's text it is given.</exception>
-    IReadOnlyList<Finding> AnalyzeFile(string file, string text, ProjectContext project, IReadOnlyList<RuleDefinition> rules)
-    {
-        throw new AnalysisNotReadyException("this analysis does not judge a file's text it is given under the file's name");
-    }
+    /// <exception cref="AnalysisNotReadyException">The analysis cannot run on this machine.</exception>
+    IReadOnlyList<Finding> AnalyzeFile(string file, string text, ProjectContext project, IReadOnlyList<RuleDefinition> rules);
 
     /// <summary>
     /// Finds what one piece of code breaks of the rules.

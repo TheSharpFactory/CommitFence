@@ -18,4 +18,12 @@ internal sealed class FixedProduct : IProductInfoService
     {
         get { return ProgramVersion; }
     }
+
+    /// <summary>
+    /// The test product carries no release notes.
+    /// </summary>
+    public VersionNotes Notes
+    {
+        get { return null; }
+    }
 }

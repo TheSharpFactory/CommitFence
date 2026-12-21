@@ -24,10 +24,7 @@ public interface IFileSystem
     /// <summary>Whether the file exists and the platform treats it as executable.</summary>
     /// <param name="path">The file path to inspect.</param>
     /// <returns><c>true</c> if the file exists and is executable; otherwise, <c>false</c>.</returns>
-    bool IsExecutable(string path)
-    {
-        return FileExists(path);
-    }
+    bool IsExecutable(string path);
 
     /// <summary>
     /// The whole text of a file.
@@ -64,26 +61,17 @@ public interface IFileSystem
     /// <summary>Creates a new file with exactly these bytes, under the same rules as the text overload.</summary>
     /// <param name="path">The new file path to create.</param>
     /// <param name="content">The raw bytes to write.</param>
-    void WriteNewFile(string path, ReadOnlySpan<byte> content)
-    {
-        throw new NotSupportedException();
-    }
+    void WriteNewFile(string path, ReadOnlySpan<byte> content);
 
     /// <summary>Whether the file is marked read-only.</summary>
     /// <param name="path">The file path to inspect.</param>
     /// <returns><c>true</c> if the file has the read-only attribute; otherwise, <c>false</c>.</returns>
-    bool IsReadOnly(string path)
-    {
-        return false;
-    }
+    bool IsReadOnly(string path);
 
     /// <summary>Whether the path is a symbolic link or other reparse point.</summary>
     /// <param name="path">The file or folder path to inspect.</param>
     /// <returns><c>true</c> if the path is a symbolic link or reparse point; otherwise, <c>false</c>.</returns>
-    bool IsLink(string path)
-    {
-        return false;
-    }
+    bool IsLink(string path);
 
     /// <summary>
     /// Whether each path below the folder passes through a symbolic link or a junction, and where it ends. Only the entries
@@ -95,26 +83,13 @@ public interface IFileSystem
     /// <param name="paths">Paths relative to the folder, such as git gives them, or full paths below it. A path that does
     /// not lie below the folder is answered as passing through no link, and nothing of it is looked at.</param>
     /// <returns>One answer per path, in the order of the paths.</returns>
-    IReadOnlyList<LinkedPath> FollowLinks(string folder, IReadOnlyList<string> paths)
-    {
-        var answers = new List<LinkedPath>(paths.Count);
-
-        foreach(var path in paths)
-        {
-            answers.Add(LinkedPath.Plain(path));
-        }
-
-        return answers;
-    }
+    IReadOnlyList<LinkedPath> FollowLinks(string folder, IReadOnlyList<string> paths);
 
     /// <summary>Writes an executable shell hook, checking the original contents and preserving its other mode bits.</summary>
     /// <param name="path">The hook file path to write.</param>
     /// <param name="original">The expected prior file contents, or <c>null</c> when creating a new hook.</param>
     /// <param name="content">The new hook bytes to write.</param>
-    void WriteHook(string path, byte[] original, byte[] content)
-    {
-        throw new NotSupportedException();
-    }
+    void WriteHook(string path, byte[] original, byte[] content);
 
     /// <summary>
     /// Moves the file to the destination, replacing the file that is there.

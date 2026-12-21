@@ -20,8 +20,6 @@ public sealed class TreeReview
 {
     private static string DefaultRemote { get; } = "origin";
 
-    private static string NoUnstagedReview { get; } = "unstaged changes cannot be reviewed here: this review was built without the review of unstaged changes";
-
     private readonly IClock _clock;
     private readonly IGit _git;
     private readonly IProgramLock _programLock;
@@ -33,7 +31,7 @@ public sealed class TreeReview
     /// <summary>
     /// Creates the review.
     /// </summary>
-    /// <param name="parts">The repository, settings, history and change set review the review works with.</param>
+    /// <param name="parts">The repository, history, change set review and review of unstaged changes the review works with.</param>
     public TreeReview(TreeReviewParts parts)
     {
         _clock = parts.Clock;
@@ -91,9 +89,6 @@ public sealed class TreeReview
     /// </summary>
     private ReviewResult ReviewUnstagedLocked(TreeReviewRequest request)
     {
-        if(_unstagedReview == null)
-            return CreateIncompleteResult(request, NoUnstagedReview);
-
         var run = new ReviewRun(false, false) { Scope = ScopeKind.Unstaged };
 
         try

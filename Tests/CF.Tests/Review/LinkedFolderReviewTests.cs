@@ -405,24 +405,25 @@ public sealed class LinkedFolderReviewTests
             var settings = new SettingsInTree(fileSystem, new SettingsFile(fileSystem, new SettingsReader(languages)), FixedProduct.ProgramVersion);
             var fileReviewer = new FileReviewer(fileSystem, languages, analyses);
             var clock = new FixedClock(new DateTimeOffset(2026, 12, 3, 12, 0, 0, TimeSpan.Zero));
-            var changeSetReview = new ChangeSetReview(new ChangeSetReviewParts
+            var parts = new ChangeSetReviewParts
             {
                 Languages = languages,
                 Settings = settings,
                 FileReviewer = fileReviewer,
                 Git = git,
                 FileSystem = fileSystem
-            });
+            };
             var tree = new TreeReview(new TreeReviewParts
             {
                 Clock = clock,
                 Git = git,
                 ProgramLock = new NoProgramLock(),
                 ChangeResolver = new ChangeResolver(git, languages, fileSystem),
-                ChangeSetReview = changeSetReview
+                ChangeSetReview = new ChangeSetReview(parts),
+                UnstagedReview = new UnstagedFileReview(new UnstagedGitChanges(sandbox.Runner), parts)
             });
 
-            _service = new ReviewService(new NamedFilesReview(clock, settings, fileReviewer, fileSystem), tree, new PushScopeFinder(git));
+            _service = new ReviewService(new NamedFilesReview(clock, settings, fileReviewer, fileSystem), tree, new PushScopeFinder(git), new StagedScopeFinder(git, git));
         }
 
         public ReviewResult Run(string folder, ReviewScope scope)

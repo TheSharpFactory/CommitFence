@@ -18,16 +18,6 @@ public sealed class ChangeResolver
     private readonly IFileSystem _fileSystem;
 
     /// <summary>
-    /// Creates the resolver, which takes the folder of a whole review for one that is not a link.
-    /// </summary>
-    /// <param name="git">Answers the questions about the repository.</param>
-    /// <param name="languages">The languages that give each file its identifier.</param>
-    public ChangeResolver(IGit git, IReadOnlyList<ILanguage> languages)
-        : this(git, languages, null)
-    {
-    }
-
-    /// <summary>
     /// Creates the resolver.
     /// </summary>
     /// <param name="git">Answers the questions about the repository.</param>

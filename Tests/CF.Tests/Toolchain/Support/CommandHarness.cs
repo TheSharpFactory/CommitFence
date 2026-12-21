@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CF.Adapters.Git;
 using CF.Adapters.Machine;
 using CF.Adapters.Storage;
 using CF.Cli.Commands;
 using CF.Composition;
 using CF.Core.Code;
 using CF.Core.Ports;
-using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
@@ -45,10 +45,8 @@ internal sealed class CommandHarness
     public CommandResult RunWithInput(string input, params string[] arguments)
     {
         var languages = new List<ILanguage> { new CSharpLanguage(_processRunner, _fileSystem) };
-        var settingsFile = new SettingsFile(_fileSystem, new SettingsReader(languages));
-        var settings = new SettingsInTree(_fileSystem, settingsFile, "1.0.0.0");
         var analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
-        var namedFiles = new NamedFilesReview(new FixedClock(DateTimeOffset.UnixEpoch), settings, new FileReviewer(_fileSystem, languages, analyses));
+        var clock = new FixedClock(DateTimeOffset.UnixEpoch);
         var output = new StringWriter();
         var error = new StringWriter();
         var environment = new CommandEnvironment
@@ -64,7 +62,7 @@ internal sealed class CommandHarness
         var runner = new CommandRunner(new CommitFenceServices
         {
             Rules = new RuleService(_fileSystem, _settingsLock, languages, analyses),
-            Review = new ReviewService(namedFiles, null, null),
+            Review = CreateReviewService(languages, analyses, clock),
             Settings = new SettingsService(_fileSystem, _settingsLock, languages),
             Structure = new StructureService(new StructureServiceParts
             {
@@ -74,7 +72,7 @@ internal sealed class CommandHarness
                 Git = new FakeGit(_folder),
                 Judgments = new FileStructureJudgments(DataFolder, _fileSystem)
             }),
-            Clock = new FixedClock(DateTimeOffset.UnixEpoch)
+            Clock = clock
         }, environment);
 
         var exitCode = runner.Run(arguments);
@@ -85,5 +83,29 @@ internal sealed class CommandHarness
     public CommandResult Run(params string[] arguments)
     {
         return RunWithInput(string.Empty, arguments);
+    }
+
+    private ReviewService CreateReviewService(IReadOnlyList<ILanguage> languages, IReadOnlyList<ICodeAnalysis> analyses, IClock clock)
+    {
+        var noProcess = new NoProcessRunner();
+        var git = new GitCommandLine(noProcess);
+
+        return CompositionRoot.CreateReviewService(new ReviewServiceRequest
+        {
+            Parts = new CompositionParts
+            {
+                FileSystem = _fileSystem,
+                Clock = clock,
+                ProcessRunner = noProcess,
+                DataFolder = DataFolder,
+                Git = git,
+                ProductInfo = new FixedProduct()
+            },
+            Languages = languages,
+            Analyses = analyses,
+            SettingsFile = new SettingsFile(_fileSystem, new SettingsReader(languages)),
+            Status = git,
+            UnstagedChanges = new UnstagedGitChanges(noProcess)
+        });
     }
 }

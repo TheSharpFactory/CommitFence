@@ -70,7 +70,7 @@ public sealed class WholeTargetTests
             var languages = new List<ILanguage> { new TestLanguage(new FakeToolchain()) };
             var targetPath = target.Length == 0 ? string.Empty : Path.GetFullPath(target, Path.Combine(harness.RepositoryFolder, currentFolder));
 
-            var changeSet = Assert.Single(new ChangeResolver(harness.Fake, languages).Resolve(harness.Fake.Repository, ReviewScope.ForWholeFolder(targetPath)));
+            var changeSet = Assert.Single(new ChangeResolver(harness.Fake, languages, harness.FileSystem).Resolve(harness.Fake.Repository, ReviewScope.ForWholeFolder(targetPath)));
 
             Assert.Equal(TextPieces.PiecesOf(expectedPaths, '|').ToArray(), FilePaths(changeSet.Files));
             Assert.True(changeSet.IsWholeReview);
@@ -99,7 +99,7 @@ public sealed class WholeTargetTests
             harness.Fake.AddCommit("first", _headFiles);
             harness.Fake.AddCommit("second", _headFiles, "first");
             var languages = new List<ILanguage> { new TestLanguage(new FakeToolchain()) };
-            var resolver = new ChangeResolver(harness.Fake, languages);
+            var resolver = new ChangeResolver(harness.Fake, languages, harness.FileSystem);
             var moveHead = new MoveHeadToCommit(harness.Fake, "second");
             var scopes = new ReviewScope[] { ReviewScope.ForStaged(), ReviewScope.ForWholeFolder(string.Empty) };
 
@@ -198,7 +198,7 @@ public sealed class WholeTargetTests
             var repository = harness.Fake.Repository;
             var resolver = new WholeFolderResolver(harness.Fake, repository, new ChangeSetBuilder(harness.Fake, repository, languages), languages);
 
-            var changeSet = resolver.Resolve(Path.Combine(repository.WorkFolder, "src", "App"));
+            var changeSet = resolver.Resolve(Path.Combine(repository.WorkFolder, "src", "App"), harness.FileSystem);
 
             Assert.Equal("the whole of src/App, as it is in the working folder", changeSet.Label);
             Assert.Equal("the whole of src/App, as it is in the working folder: 3 files.", changeSet.Note);

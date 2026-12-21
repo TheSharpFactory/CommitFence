@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CF.Adapters.Git;
 using CF.Adapters.Machine;
 using CF.Cli.Commands;
 using CF.Composition;
@@ -105,7 +106,8 @@ internal sealed class ReviewHarness : IDisposable
             Languages = Languages,
             Settings = settings,
             FileReviewer = new FileReviewer(FileSystem, Languages, Analyses),
-            Git = Git
+            Git = Git,
+            FileSystem = FileSystem
         });
         var run = new ReviewRun();
 
@@ -180,26 +182,29 @@ internal sealed class ReviewHarness : IDisposable
 
     private ReviewService CreateService()
     {
+        var noProcess = new NoProcessRunner();
         var settingsFile = new SettingsFile(FileSystem, new SettingsReader(Languages));
         var settings = new SettingsInTree(FileSystem, settingsFile, FixedProduct.ProgramVersion);
         var fileReviewer = new FileReviewer(FileSystem, Languages, Analyses);
-        var changeSetReview = new ChangeSetReview(new ChangeSetReviewParts
+        var parts = new ChangeSetReviewParts
         {
             Languages = Languages,
             Settings = settings,
             FileReviewer = fileReviewer,
-            Git = Git
-        });
+            Git = Git,
+            FileSystem = FileSystem
+        };
         var tree = new TreeReview(new TreeReviewParts
         {
             Clock = Clock,
             Git = Git,
             ProgramLock = new NoProgramLock(),
-            ChangeResolver = new ChangeResolver(Git, Languages),
-            ChangeSetReview = changeSetReview,
-            History = History
+            ChangeResolver = new ChangeResolver(Git, Languages, FileSystem),
+            ChangeSetReview = new ChangeSetReview(parts),
+            History = History,
+            UnstagedReview = new UnstagedFileReview(new UnstagedGitChanges(noProcess), parts)
         });
 
-        return new ReviewService(new NamedFilesReview(Clock, settings, fileReviewer), tree, new PushScopeFinder(Git));
+        return new ReviewService(new NamedFilesReview(Clock, settings, fileReviewer, FileSystem), tree, new PushScopeFinder(Git), new StagedScopeFinder(Git, new GitCommandLine(noProcess)));
     }
 }

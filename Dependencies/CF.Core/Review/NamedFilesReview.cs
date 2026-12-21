@@ -25,17 +25,6 @@ public sealed class NamedFilesReview
     private readonly IFileSystem _fileSystem;
 
     /// <summary>
-    /// Creates the review, which takes no file for one behind a link.
-    /// </summary>
-    /// <param name="clock">The clock used to measure the review.</param>
-    /// <param name="settings">The reader for the review settings.</param>
-    /// <param name="fileReviewer">The reviewer for each named file.</param>
-    public NamedFilesReview(IClock clock, SettingsInTree settings, FileReviewer fileReviewer)
-        : this(clock, settings, fileReviewer, null)
-    {
-    }
-
-    /// <summary>
     /// Creates the review.
     /// </summary>
     /// <param name="clock">The clock used to measure the review.</param>
@@ -145,17 +134,7 @@ public sealed class NamedFilesReview
         }
 
         // a path that does not lie below the folder is answered as passing through no link, and nothing of it is read
-        if(_fileSystem != null)
-            return _fileSystem.FollowLinks(repositoryFolder, paths);
-
-        var plain = new List<LinkedPath>(paths.Count);
-
-        foreach(var path in paths)
-        {
-            plain.Add(LinkedPath.Plain(path));
-        }
-
-        return plain;
+        return _fileSystem.FollowLinks(repositoryFolder, paths);
     }
 
     private static FileToReview UnderItsOwnPath(FileToReview file, LinkedPath answer, string repositoryFolder)

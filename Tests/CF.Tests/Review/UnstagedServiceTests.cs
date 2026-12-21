@@ -341,39 +341,19 @@ public sealed class UnstagedServiceTests
     }
 
     /// <summary>
-    /// A review built without the review of unstaged changes, as older callers build it, ends an unstaged review incomplete
-    /// with the reason; the resolver of trees refuses the unstaged scope that reaches it by mistake.
+    /// A misrouted unstaged scope that reaches the resolver of trees is refused: the unstaged changes are in no tree.
     /// </summary>
     [Fact]
-    public void AReviewWithoutTheUnstagedPartAndAMisroutedScopeEndIncomplete()
+    public void TheResolverOfTreesRefusesTheUnstagedScopeBecauseNoTreeHoldsIt()
     {
-        using(var sandbox = new GitSandbox())
+        using(var harness = new ReviewHarness())
         {
-            var repository = CommittedRepository(sandbox, "legacy");
-            var git = new GitCommandLine(sandbox.Runner);
-            var languages = Languages(sandbox);
-            var tree = new TreeReview(new TreeReviewParts
-            {
-                Clock = new SystemClock(),
-                Git = git,
-                ProgramLock = new RecordingLock(),
-                ChangeResolver = new ChangeResolver(git, languages)
-            });
-
-            repository.Write(OrderPath, OrderStaged);
-
-            var result = tree.Review(repository.Folder, ReviewScope.ForUnstaged(), null);
-
-            Assert.Equal(ReviewOutcome.Incomplete, result.Outcome);
-            Assert.Contains("built without the review of unstaged changes", DescribeCoverage(result), StringComparison.Ordinal);
-            Assert.Equal(ScopeKind.Unstaged, result.Scope);
-            Assert.Equal(RootOf(repository), FullPath(result.Repository.WorkFolder));
-
+            var resolver = new ChangeResolver(harness.Git, harness.Languages, harness.FileSystem);
             var refused = (ScopeException)null;
 
             try
             {
-                new ChangeResolver(git, languages).Resolve(git.FindRepository(repository.Folder), ReviewScope.ForUnstaged());
+                resolver.Resolve(harness.Fake.Repository, ReviewScope.ForUnstaged());
             }
             catch(ScopeException exception)
             {

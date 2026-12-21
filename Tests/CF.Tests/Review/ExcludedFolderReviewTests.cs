@@ -4,8 +4,6 @@ using System.IO;
 using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Review;
-using CF.Core.Rules.Settings;
-using CF.Core.Services;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -142,7 +140,7 @@ public sealed class ExcludedFolderReviewTests
             harness.Fake.Name("HEAD", "after");
             harness.WriteCommitToWorkFolder("after");
 
-            var result = Service(harness).ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("before", "after"), null);
+            var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("before", "after"), null);
 
             Assert.Equal("src/Gen/G.cs", Assert.Single(result.Findings).File);
             Assert.DoesNotContain("excluded", result.Summary, StringComparison.Ordinal);
@@ -258,36 +256,6 @@ public sealed class ExcludedFolderReviewTests
     {
         var path = target.Length == 0 ? string.Empty : Path.Combine(harness.RepositoryFolder, target);
 
-        return Service(harness).ReviewChanges(harness.RepositoryFolder, ReviewScope.ForWholeFolder(path), null);
-    }
-
-    /// <summary>
-    /// The review as the command line puts it together, over the fake git, with the file system that follows links and keeps
-    /// every path the review reads.
-    /// </summary>
-    private static ReviewService Service(ReviewHarness harness)
-    {
-        var fileSystem = harness.FileSystem;
-        var languages = harness.Languages;
-        var settings = new SettingsInTree(fileSystem, new SettingsFile(fileSystem, new SettingsReader(languages)), FixedProduct.ProgramVersion);
-        var fileReviewer = new FileReviewer(fileSystem, languages, harness.Analyses);
-        var changeSetReview = new ChangeSetReview(new ChangeSetReviewParts
-        {
-            Languages = languages,
-            Settings = settings,
-            FileReviewer = fileReviewer,
-            Git = harness.Git,
-            FileSystem = fileSystem
-        });
-        var tree = new TreeReview(new TreeReviewParts
-        {
-            Clock = harness.Clock,
-            Git = harness.Git,
-            ProgramLock = new NoProgramLock(),
-            ChangeResolver = new ChangeResolver(harness.Git, languages, fileSystem),
-            ChangeSetReview = changeSetReview
-        });
-
-        return new ReviewService(new NamedFilesReview(harness.Clock, settings, fileReviewer, fileSystem), tree, new PushScopeFinder(harness.Git));
+        return harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForWholeFolder(path), null);
     }
 }

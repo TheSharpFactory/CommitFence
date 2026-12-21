@@ -27,9 +27,6 @@ public sealed class TreeReviewParts
     /// <summary>Keeps the history of the reviews of pushes; null keeps none.</summary>
     public IReviewHistory History { get; init; }
 
-    /// <summary>
-    /// Reviews what the working folder changed and is not staged; null makes every review of unstaged changes incomplete,
-    /// with the reason.
-    /// </summary>
-    public UnstagedFileReview UnstagedReview { get; init; }
+    /// <summary>Reviews what the working folder changed and is not staged.</summary>
+    public required UnstagedFileReview UnstagedReview { get; init; }
 }

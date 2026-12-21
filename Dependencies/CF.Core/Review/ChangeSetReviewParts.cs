@@ -22,7 +22,7 @@ public sealed class ChangeSetReviewParts
     public IGit Git { get; init; }
 
     /// <summary>
-    /// Says which files lie behind a symbolic link or a junction; without it, no file is taken for one.
+    /// Says which files lie behind a symbolic link or a junction.
     /// </summary>
-    public IFileSystem FileSystem { get; init; }
+    public required IFileSystem FileSystem { get; init; }
 }

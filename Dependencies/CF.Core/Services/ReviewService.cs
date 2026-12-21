@@ -21,8 +21,8 @@ public sealed class ReviewService : IReviewService
     /// <param name="namedFiles">The reviewer for files supplied by name.</param>
     /// <param name="tree">The reviewer for a repository tree.</param>
     /// <param name="pushScope">The resolver for changes a push would send.</param>
-    /// <param name="staged">The resolver for staged changes, or null when unavailable.</param>
-    public ReviewService(NamedFilesReview namedFiles, TreeReview tree, PushScopeFinder pushScope, StagedScopeFinder staged = null)
+    /// <param name="staged">The resolver for staged changes.</param>
+    public ReviewService(NamedFilesReview namedFiles, TreeReview tree, PushScopeFinder pushScope, StagedScopeFinder staged)
     {
         _namedFiles = namedFiles;
         _tree = tree;
@@ -51,9 +51,7 @@ public sealed class ReviewService : IReviewService
     /// <inheritdoc />
     public StagedAnswer FindStaged(string folder)
     {
-        var staged = _staged == null ? null : _staged.Find(folder);
-
-        return staged == null ? StagedAnswer.Unknown("The staged changes cannot be read here.") : staged;
+        return _staged.Find(folder);
     }
 
     /// <inheritdoc />

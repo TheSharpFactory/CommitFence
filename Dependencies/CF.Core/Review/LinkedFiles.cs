@@ -78,12 +78,8 @@ internal sealed class LinkedFiles
     {
         var judged = new List<ChangedFile>(files.Count);
 
-        if(_fileSystem == null || files.Count == 0)
-        {
-            judged.AddRange(files);
-
+        if(files.Count == 0)
             return judged;
-        }
 
         // the folder under review is the folder a whole review was asked for, or else the working folder
         var wholeFolder = tree.ChangeSet.WholeFolder;

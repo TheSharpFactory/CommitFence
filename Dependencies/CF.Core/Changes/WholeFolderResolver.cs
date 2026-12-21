@@ -34,18 +34,11 @@ internal sealed class WholeFolderResolver
         _builder = builder;
     }
 
-    /// <exception cref="ScopeException">The repository has no commit.</exception>
-    /// <exception cref="ReviewTargetException">The target cannot be used.</exception>
-    public ChangeSet Resolve(string targetPath)
-    {
-        return Resolve(targetPath, null);
-    }
-
     /// <summary>
     /// The change set of the target, its folder found through the links on the way.
     /// </summary>
     /// <param name="targetPath">The folder or project file to review, as a full path; empty for the whole repository.</param>
-    /// <param name="fileSystem">Says whether the target is a link and where it ends; without it, the target is taken as it is.</param>
+    /// <param name="fileSystem">Says whether the target is a link and where it ends.</param>
     /// <exception cref="ScopeException">The repository has no commit.</exception>
     /// <exception cref="ReviewTargetException">The target cannot be used.</exception>
     public ChangeSet Resolve(string targetPath, IFileSystem fileSystem)
@@ -185,7 +178,7 @@ internal sealed class WholeFolderResolver
         if(outside)
             throw new ReviewTargetException($"'{targetPath}' is outside the repository at {_repository.WorkFolder}");
 
-        if(relative.Length == 0 || fileSystem == null)
+        if(relative.Length == 0)
             return relative;
 
         var answer = fileSystem.FollowLinks(_repository.WorkFolder, new List<string> { relative })[0];

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CF.Adapters.Machine;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Tests.Review.Support;
@@ -38,7 +39,7 @@ public sealed class PushRangeTests
             var languages = new List<ILanguage> { new TestLanguage() };
             var scope = ReviewScope.ForPush("origin", "https://example.invalid/origin", PushedRefs.FromRefs(new PushedRef[] { row.Ref }));
 
-            var changeSets = new ChangeResolver(git, languages).Resolve(git.Repository, scope);
+            var changeSets = new ChangeResolver(git, languages, new SystemFileSystem()).Resolve(git.Repository, scope);
 
             var changeSet = Assert.Single(changeSets);
 

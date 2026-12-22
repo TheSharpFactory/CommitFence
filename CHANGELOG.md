@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.0.25 - 2026-12-22
+- Read changed lines directly from Git diff headers during reviews
+  Parse both ranges from the existing character span before updating the
+  file. Treat omitted counts as one and keep zero-length new ranges as
+  removal points, including deletions at the start of the file. Use checked
+  arithmetic when reading line numbers and computing range ends.
+  Remove the generated regular expression and per-header string conversion.
+  Check a patch with four hunks for the exact inserted and replaced lines
+  and the positions of both deletions.
+- Include GitLab and Azure SSH remotes in review reports
+  Parse Git's host:path syntax directly so a lowercase s in the host or
+  at the beginning of a path no longer prevents reporting the repository.
+  Keep credentials out of URLs, retain explicit ports and omit local paths.
+  Escape literal remote path characters in SSH URLs so repository names
+  with a hash or a Windows path survive the conversion. Exercise the public
+  address used by SARIF for these cases.
+- Keep quoted hook commands and shortened paths readable in desktop reviews
+  Read command separators outside quoted text and keep closing braces with
+  the exit command. Recognize drive and Unix paths in review explanations,
+  keeping their last two components without changing nearby punctuation.
+  Replace both regular expressions with direct text scans. Check displayed
+  rows with an indentation prefix and paths mixed into explanations.
+
 ## 1.0.0.24 - 2026-12-22
 - Simplify how CommitFence reads SDK information, rules and release notes
   Replace eleven regular expressions with direct text checks. Read diagnostic

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0.23 - 2026-12-22
+- Speed up C# reviews of large nested initializers
+  Repeated semantic queries for individual names forced Roslyn to bind the
+  surrounding initializer many times. Bind directly written creation types,
+  their direct type arguments and keyword casts in type context. Resolve
+  reduced extension method names from their invocation.
+  Collect each written use once, retaining its spelling and source location.
+  Continue collecting resolved calls independently and leave ordinary names
+  on the constant and usage paths.
+  Check the six written locations in a nested initializer and verify that a
+  missing type produces no written use.
+
 ## 1.0.0.22 - 2026-12-21
 - Check current review behavior without requiring obsolete or broken output
   Remove tests that pinned private enum numbers, invented a review kind,

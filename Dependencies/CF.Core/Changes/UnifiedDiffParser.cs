@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace CF.Core.Changes;
 
@@ -9,10 +8,12 @@ namespace CF.Core.Changes;
 /// Reads the unified diff git writes (with no context lines and with rename detection) into the files it changes and
 /// the lines of each that changed.
 /// </summary>
-public static partial class UnifiedDiffParser
+public static class UnifiedDiffParser
 {
     private static string FilePrefix { get; } = "diff --git ";
-    private static string HunkPrefix { get; } = "@@ ";
+    private static string HunkPrefix { get; } = "@@ -";
+    private static string HunkRangeSeparator { get; } = " +";
+    private static string HunkEnd { get; } = " @@";
     private static string NewFilePrefix { get; } = "+++ ";
     private static string OldFilePrefix { get; } = "--- ";
     private static string RenameFromPrefix { get; } = "rename from ";
@@ -22,9 +23,6 @@ public static partial class UnifiedDiffParser
     private static string NoFile { get; } = "/dev/null";
     private static string BinaryPrefix { get; } = "Binary files ";
     private static char Backslash { get; } = '\\';
-
-    [GeneratedRegex(@"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", RegexOptions.CultureInvariant)]
-    private static partial Regex HunkPattern();
 
     /// <summary>
     /// Reads the diff. The function gives the identifier of the language that owns a path, or nothing.
@@ -150,16 +148,23 @@ public static partial class UnifiedDiffParser
 
     private static void ReadHunk(DiffFileBuilder current, ReadOnlySpan<char> line)
     {
-        var match = HunkPattern().Match(line.ToString());
+        var remaining = line.Slice(HunkPrefix.Length);
 
-        if(!match.Success)
+        if(!TryReadHunkRange(ref remaining, out _, out var oldCount, out _))
             return;
 
-        current.OldLinesLeft = match.Groups[2].Success ? int.Parse(match.Groups[2].Value) : 1;
+        if(!remaining.StartsWith(HunkRangeSeparator, StringComparison.Ordinal))
+            return;
 
-        var newStart = int.Parse(match.Groups[3].Value);
-        var newCount = match.Groups[4].Success ? int.Parse(match.Groups[4].Value) : 1;
+        remaining = remaining.Slice(HunkRangeSeparator.Length);
 
+        if(!TryReadHunkRange(ref remaining, out var newStart, out var newCount, out var newEnd))
+            return;
+
+        if(!remaining.StartsWith(HunkEnd, StringComparison.Ordinal))
+            return;
+
+        current.OldLinesLeft = oldCount;
         current.NewLinesLeft = newCount;
 
         if(newCount == 0)
@@ -168,8 +173,48 @@ public static partial class UnifiedDiffParser
         }
         else
         {
-            current.ChangedLines.Add(LineRange.ForLines(newStart, newStart + newCount - 1));
+            current.ChangedLines.Add(LineRange.ForLines(newStart, newEnd));
         }
+    }
+
+    private static bool TryReadHunkRange(ref ReadOnlySpan<char> remaining, out int start, out int count, out int end)
+    {
+        count = 1;
+        end = 0;
+
+        if(!TryReadHunkNumber(ref remaining, out start))
+            return false;
+
+        if(remaining.StartsWith(','))
+        {
+            remaining = remaining.Slice(1);
+
+            if(!TryReadHunkNumber(ref remaining, out count))
+                return false;
+        }
+
+        if(start == 0 && count != 0)
+            return false;
+
+        end = count == 0 ? start : checked(start + (count - 1));
+        return true;
+    }
+
+    private static bool TryReadHunkNumber(ref ReadOnlySpan<char> remaining, out int value)
+    {
+        value = 0;
+        var length = 0;
+
+        while(length < remaining.Length && char.IsAsciiDigit(remaining[length]))
+        {
+            var digit = remaining[length] - '0';
+
+            value = checked((value * 10) + digit);
+            length++;
+        }
+
+        remaining = remaining.Slice(length);
+        return length > 0;
     }
 
     private static void AddFinished(List<ChangedFile> files, DiffFileBuilder current, Func<string, string> languageOf)

@@ -93,6 +93,41 @@ public sealed class DiffReadingTests
     }
 
     /// <summary>
+    /// A patch with several hunks gives the new line ranges and the points where lines were removed.
+    /// </summary>
+    [Fact]
+    public void MixedHunksReportNewRangesAndRemovalPoints()
+    {
+        var diff = """
+            diff --git a/src/Foo.cs b/src/Foo.cs
+            index 1111111..2222222 100644
+            --- a/src/Foo.cs
+            +++ b/src/Foo.cs
+            @@ -1 +0,0 @@
+            -// Obsolete file comment.
+            @@ -3,0 +3,2 @@ public sealed class Foo
+            +    private int First = 1;
+            +    private int Second = 2;
+            @@ -10 +11 @@ public sealed class Foo
+            -        return 1;
+            +        return 2;
+            @@ -17,2 +17,0 @@ public sealed class Foo
+            -        ResetFirst();
+            -        ResetSecond();
+            """;
+
+        var files = UnifiedDiffParser.Parse(diff, CSharpLanguageId);
+
+        var ranges = Assert.Single(files).ChangedLines;
+
+        Assert.Equal(4, ranges.Count);
+        AssertRange(ranges[0], 0, 0, true);
+        AssertRange(ranges[1], 3, 4, false);
+        AssertRange(ranges[2], 11, 11, false);
+        AssertRange(ranges[3], 17, 17, true);
+    }
+
+    /// <summary>
     /// Retrying a binary diff as text preserves a renamed path containing <c>b/</c> and judges only the touched lines.
     /// </summary>
     [Fact]
@@ -125,6 +160,13 @@ public sealed class DiffReadingTests
             Assert.Equal(destination, finding.File);
             Assert.Equal(ReviewSources.LineOf(newText, "if(y > 0)"), finding.Line);
         }
+    }
+
+    private static void AssertRange(LineRange range, int start, int end, bool isRemovalPoint)
+    {
+        Assert.Equal(start, range.StartLine);
+        Assert.Equal(end, range.EndLine);
+        Assert.Equal(isRemovalPoint, range.IsRemovalPoint);
     }
 
     private static string CSharpLanguageId(string path)

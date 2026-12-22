@@ -1,74 +1,138 @@
+using System;
 using System.Collections.Generic;
-using System.Text;
-using System.Text.RegularExpressions;
 
 namespace CF.Core.Structure;
 
 /// <summary>
-/// Matches a file path against the path patterns of a rule: * is any run of characters inside a folder, ** any run
-/// across folders, ? one character.
+/// Matches whole paths using ordinal characters, treating slash and backslash as the same separator.
 /// </summary>
 internal static class PathFilter
 {
     /// <summary>
     /// True when there are no patterns, or when any pattern matches the whole path.
     /// </summary>
+    /// <param name="patterns">Path patterns in which ? matches one nonseparator, * matches within a segment,
+    /// ** matches across separators and **/ matches zero or more folder prefixes.</param>
+    /// <param name="path">The path to match.</param>
+    /// <returns>Whether the path is included.</returns>
     public static bool Matches(IReadOnlyList<string> patterns, string path)
     {
         if(patterns.Count == 0)
             return true;
 
-        var normalized = path.Replace('\\', '/');
+        var text = path.AsSpan();
 
-        foreach(var pattern in patterns)
+        for(var i = 0; i < patterns.Count; i++)
         {
-            if(Regex.IsMatch(normalized, ToRegex(pattern), RegexOptions.CultureInvariant))
+            if(MatchesPattern(patterns[i].AsSpan(), text))
                 return true;
         }
 
         return false;
     }
 
-    private static string ToRegex(string pattern)
+    private static bool MatchesPattern(ReadOnlySpan<char> pattern, ReadOnlySpan<char> path)
     {
-        var text = pattern.Replace('\\', '/');
-        var builder = new StringBuilder("\\A");
-        var index = 0;
+        for(var i = 0; i < pattern.Length; i++)
+        {
+            var character = pattern[i];
 
-        while(index < text.Length)
-            index += AppendToken(builder, text, index);
+            if(character == '*' || character == '?')
+                return MatchesWildcards(pattern.Slice(i), path.Slice(i));
 
-        builder.Append("\\z");
-        return builder.ToString();
+            if(i == path.Length || !MatchesLiteral(character, path[i]))
+                return false;
+        }
+
+        return pattern.Length == path.Length;
     }
 
-    private static int AppendToken(StringBuilder builder, string text, int index)
+    private static bool MatchesWildcards(ReadOnlySpan<char> pattern, ReadOnlySpan<char> path)
     {
-        if(string.CompareOrdinal(text, index, "**/", 0, 3) == 0)
+        var reachable = path.Length < 256 ? (Span<bool>)stackalloc bool[path.Length + 1] : new bool[path.Length + 1];
+
+        reachable.Clear();
+        reachable[0] = true;
+
+        // Each offset records whether the tokens processed so far can consume that much of the path.
+        for(var i = 0; i < pattern.Length; i++)
         {
-            builder.Append("(?:[\\s\\S]*/)?");
-            return 3;
+            var character = pattern[i];
+
+            if(character != '*')
+            {
+                AdvanceCharacter(path, reachable, character);
+                continue;
+            }
+
+            var isRecursive = i + 1 < pattern.Length && pattern[i + 1] == '*';
+
+            if(!isRecursive)
+            {
+                AdvanceStar(path, reachable, false);
+                continue;
+            }
+
+            i++;
+
+            if(i + 1 < pattern.Length && IsSeparator(pattern[i + 1]))
+            {
+                AdvanceFolders(path, reachable);
+                i++;
+                continue;
+            }
+
+            AdvanceStar(path, reachable, true);
         }
 
-        if(string.CompareOrdinal(text, index, "**", 0, 2) == 0)
+        return reachable[path.Length];
+    }
+
+    private static void AdvanceCharacter(ReadOnlySpan<char> path, Span<bool> reachable, char pattern)
+    {
+        // Read the previous offsets before the update reaches them.
+        for(var i = path.Length; i > 0; i--)
         {
-            builder.Append("[\\s\\S]*");
-            return 2;
+            var character = path[i - 1];
+            var matches = pattern == '?' ? !IsSeparator(character) : MatchesLiteral(pattern, character);
+
+            reachable[i] = reachable[i - 1] && matches;
         }
 
-        if(text[index] == '*')
-        {
-            builder.Append("[^/]*");
-            return 1;
-        }
+        reachable[0] = false;
+    }
 
-        if(text[index] == '?')
+    private static void AdvanceStar(ReadOnlySpan<char> path, Span<bool> reachable, bool crossesSeparators)
+    {
+        for(var i = 0; i < path.Length; i++)
         {
-            builder.Append("[^/]");
-            return 1;
+            if(reachable[i] && (crossesSeparators || !IsSeparator(path[i])))
+                reachable[i + 1] = true;
         }
+    }
 
-        builder.Append(Regex.Escape(text[index].ToString()));
-        return 1;
+    private static void AdvanceFolders(ReadOnlySpan<char> path, Span<bool> reachable)
+    {
+        var canStart = reachable[0];
+
+        // Keep the old offsets for the empty match and add offsets immediately after reachable separators.
+        for(var i = 0; i < path.Length; i++)
+        {
+            var next = i + 1;
+            var canEnd = canStart && IsSeparator(path[i]);
+
+            canStart = canStart || reachable[next];
+            reachable[next] = reachable[next] || canEnd;
+        }
+    }
+
+    private static bool MatchesLiteral(char pattern, char character)
+    {
+        return pattern == character || (IsSeparator(pattern) && IsSeparator(character));
+    }
+
+    private static bool IsSeparator(char character)
+    {
+        return character == '/' || character == '\\';
     }
 }

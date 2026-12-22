@@ -141,6 +141,56 @@ public sealed class FileRulesTests
     }
 
     /// <summary>
+    /// The parser keeps each diagnostic's section, severity text, comments and source lines in file order.
+    /// </summary>
+    [Fact]
+    public void ParserKeepsDiagnosticSettingsWithTheirSectionsAndComments()
+    {
+        var text = """
+            root = true
+
+            [ src/file[AB]\#*.cs ] # source files
+            csharp_style_var_elsewhere = true:suggestion
+            # Prefer file-scoped namespaces
+            DOTNET_DIAGNOSTIC.ide0161.SEVERITY: warning ; File-scoped namespace
+            # Review the default severity
+
+            dotnet_diagnostic.CA1822.severity =
+
+            [tests/*.cs]
+            dotnet_diagnostic.CA1822.severity = pending #
+            """;
+        var expected = new EditorConfigSetting[]
+        {
+            new EditorConfigSetting("ide0161", 6)
+            {
+                Section = @"src/file[AB]\#*.cs",
+                Value = "warning",
+                TrailingComment = "File-scoped namespace",
+                CommentAbove = "Prefer file-scoped namespaces",
+                Header = 3
+            },
+            new EditorConfigSetting("CA1822", 9)
+            {
+                Section = @"src/file[AB]\#*.cs",
+                Value = string.Empty,
+                Header = 3
+            },
+            new EditorConfigSetting("CA1822", 12)
+            {
+                Section = "tests/*.cs",
+                Value = "pending",
+                TrailingComment = string.Empty,
+                Header = 11
+            }
+        };
+
+        var settings = EditorConfigParser.Parse(text);
+
+        Assert.Equal(expected, settings);
+    }
+
+    /// <summary>
     /// Scoped <c>.editorconfig</c> rules preserve their main line and applicable exception lines.
     /// </summary>
     /// <param name="settings">Comma-separated <c>pattern:severity</c> entries.</param>

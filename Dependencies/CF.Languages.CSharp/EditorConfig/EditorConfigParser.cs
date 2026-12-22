@@ -1,7 +1,6 @@
 using System;
-using System.Buffers;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
+using System.Globalization;
 using CF.Core.Texts;
 
 namespace CF.Languages.CSharp.EditorConfig;
@@ -11,18 +10,10 @@ namespace CF.Languages.CSharp.EditorConfig;
 /// without regard to case, spaces around the separator (an equals sign or a colon), and a comment after the value
 /// (# or ;) that is not part of the value.
 /// </summary>
-internal static partial class EditorConfigParser
+internal static class EditorConfigParser
 {
-    private static readonly SearchValues<char> _commentMarks = SearchValues.Create("#;");
-
-    [GeneratedRegex(@"^\s*\[(([^#;]|\\#|\\;)+)\]")]
-    private static partial Regex SectionHeader();
-
-    [GeneratedRegex(@"^\s*([\w\.\-]+)\s*[=:]\s*(.*?)\s*$")]
-    private static partial Regex Property();
-
-    [GeneratedRegex(@"^dotnet_diagnostic\.(?<id>[^.\s]+)\.severity$", RegexOptions.IgnoreCase)]
-    private static partial Regex SeverityKey();
+    private static string DiagnosticPrefix { get; } = "dotnet_diagnostic.";
+    private static string SeveritySuffix { get; } = ".severity";
 
     public static IReadOnlyList<EditorConfigSetting> Parse(string text)
     {
@@ -31,17 +22,18 @@ internal static partial class EditorConfigParser
         var commentAbove = (string)null;
         var lineNumber = 0;
 
-        foreach(var raw in TextPieces.PiecesOf(text, '\n'))
+        foreach(var line in TextPieces.PiecesOf(text, '\n'))
         {
             lineNumber++;
 
-            var line = raw.TrimEnd('\r');
-            var header = SectionHeader().Match(line);
+            if(TryReadSection(line.AsSpan(), out var name))
+            {
+                section = new EditorConfigSection(name.ToString(), lineNumber);
+                commentAbove = null;
+                continue;
+            }
 
-            if(header.Success)
-                section = new EditorConfigSection(header.Groups[1].Value.Trim(), lineNumber);
-
-            var setting = header.Success ? null : ReadSetting(section, line, commentAbove, lineNumber);
+            var setting = ReadSetting(section, line, commentAbove, lineNumber);
 
             if(setting != null)
                 settings.Add(setting);
@@ -52,50 +44,117 @@ internal static partial class EditorConfigParser
         return settings;
     }
 
+    private static bool TryReadSection(ReadOnlySpan<char> line, out ReadOnlySpan<char> name)
+    {
+        line = line.TrimStart();
+        name = default;
+
+        if(line.IsEmpty || line[0] != '[')
+            return false;
+
+        var closingBracket = -1;
+
+        for(var i = 1; i < line.Length; i++)
+        {
+            var character = line[i];
+
+            if(IsCommentMark(character) && line[i - 1] != '\\')
+                break;
+
+            if(character == ']')
+                closingBracket = i;
+        }
+
+        if(closingBracket <= 1)
+            return false;
+
+        name = line.Slice(1, closingBracket - 1).Trim();
+        return true;
+    }
+
+    private static bool IsCommentMark(char character)
+    {
+        return character == '#' || character == ';';
+    }
+
     private static string ReadComment(string line)
     {
-        var trimmed = line.AsSpan().Trim();
+        var trimmed = line.AsSpan().TrimStart();
 
-        if(trimmed.Length == 0 || (trimmed[0] != '#' && trimmed[0] != ';'))
+        if(trimmed.IsEmpty || !IsCommentMark(trimmed[0]))
             return null;
 
         return trimmed.Slice(1).Trim().ToString();
     }
 
-    private static bool IsComment(string line)
-    {
-        var trimmed = line.AsSpan().TrimStart();
-
-        return trimmed.Length > 0 && (trimmed[0] == '#' || trimmed[0] == ';');
-    }
-
     private static EditorConfigSetting ReadSetting(EditorConfigSection section, string line, string commentAbove, int lineNumber)
     {
-        if(section == null || IsComment(line))
+        if(section == null)
             return null;
 
-        var property = Property().Match(line);
-        var key = SeverityKey().Match(property.Success ? property.Groups[1].Value : string.Empty);
+        var text = line.AsSpan().TrimStart();
 
-        if(!key.Success)
+        if(text.IsEmpty || IsCommentMark(text[0]))
             return null;
 
-        var id = key.Groups["id"].Value;
-        var value = property.Groups[2].Value;
-        var commentStart = value.AsSpan().IndexOfAny(_commentMarks);
+        var separator = text.IndexOfAny('=', ':');
 
-        if(commentStart < 0)
-            return new EditorConfigSetting(id, lineNumber) { Section = section.Name, Value = value, CommentAbove = commentAbove, Header = section.HeaderLine };
+        if(separator < 0)
+            return null;
 
-        var text = value.AsSpan();
+        var key = text.Slice(0, separator).TrimEnd();
 
-        return new EditorConfigSetting(id, lineNumber)
+        if(!TryReadDiagnosticId(key, out var id))
+            return null;
+
+        var value = text.Slice(separator + 1);
+        var commentStart = value.IndexOfAny('#', ';');
+        var trailingComment = (string)null;
+
+        if(commentStart >= 0)
+        {
+            trailingComment = value.Slice(commentStart + 1).Trim().ToString();
+            value = value.Slice(0, commentStart);
+        }
+
+        return new EditorConfigSetting(id.ToString(), lineNumber)
         {
             Section = section.Name,
-            Value = text.Slice(0, commentStart).TrimEnd().ToString(),
-            TrailingComment = text.Slice(commentStart + 1).Trim().ToString(),
+            Value = value.Trim().ToString(),
+            TrailingComment = trailingComment,
             CommentAbove = commentAbove,
             Header = section.HeaderLine
         };
+    }
+
+    private static bool TryReadDiagnosticId(ReadOnlySpan<char> key, out ReadOnlySpan<char> id)
+    {
+        id = default;
+        var delimiterLength = DiagnosticPrefix.Length + SeveritySuffix.Length;
+
+        if(key.Length <= delimiterLength)
+            return false;
+
+        if(!key.StartsWith(DiagnosticPrefix, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if(!key.EndsWith(SeveritySuffix, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var candidate = key.Slice(DiagnosticPrefix.Length, key.Length - delimiterLength);
+
+        foreach(var character in candidate)
+        {
+            if(character == '-' || char.IsLetterOrDigit(character))
+                continue;
+
+            var category = char.GetUnicodeCategory(character);
+
+            if(category != UnicodeCategory.NonSpacingMark && category != UnicodeCategory.ConnectorPunctuation)
+                return false;
+        }
+
+        id = candidate;
+        return true;
     }
 }

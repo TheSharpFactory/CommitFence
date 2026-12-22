@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using CF.App.Review;
-using CF.Core.Collections;
 using CF.Core.Rules;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -411,14 +409,7 @@ internal sealed partial class TryItViewModel : ObservableObject
     /// </summary>
     public string InPageWords(string reason)
     {
-        var said = reason;
-
-        foreach(var name in LongestFirst(_propertyNames))
-        {
-            said = Regex.Replace(said, $@"\b{Regex.Escape(name)}\b", RuleCatalog.Words(name));
-        }
-
-        return said;
+        return RuleTextWords.SayPropertyNames(reason, _propertyNames);
     }
 
     private static string PlaceholderFor(string artifactWords)
@@ -437,23 +428,6 @@ internal sealed partial class TryItViewModel : ObservableObject
             return plan == null && current == null;
 
         return Equals(plan.Key, current.Key);
-    }
-
-    /// <summary>
-    /// The names longest first, so that a name that holds another is replaced whole; names of the same length keep their order.
-    /// </summary>
-    private static List<string> LongestFirst(IReadOnlyList<string> names)
-    {
-        var longestFirst = new List<string>(names);
-
-        StableSort.Sort(longestFirst, CompareLength);
-
-        return longestFirst;
-    }
-
-    private static int CompareLength(string left, string right)
-    {
-        return right.Length.CompareTo(left.Length);
     }
 
     private string CommandText()

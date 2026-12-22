@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text.RegularExpressions;
 using CF.Core.Ports;
 
 namespace CF.Languages.CSharp.EditorConfig;
@@ -11,15 +10,11 @@ namespace CF.Languages.CSharp.EditorConfig;
 /// The titles of the analyzer and style rules, read from the two files the installed SDK carries: a comment above each
 /// rule, such as "# CA1000: Do not declare static members on generic types". Nothing is kept on disk.
 /// </summary>
-internal sealed partial class DiagnosticTitles
+internal sealed class DiagnosticTitles
 {
+    private static string AnalysisLevelPrefix { get; } = "analysislevel_";
+    private static string AnalysisLevelSuffix { get; } = "_all.globalconfig";
     private readonly Dictionary<string, string> _titles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-    [GeneratedRegex(@"^analysislevel_(?<level>\d+)_all\.globalconfig$", RegexOptions.IgnoreCase)]
-    private static partial Regex AnalysisLevelFile();
-
-    [GeneratedRegex(@"^#\s*(?<id>[A-Za-z]+\d+):\s*(?<title>.+?)\s*$")]
-    private static partial Regex TitleComment();
 
     /// <summary>
     /// The titles of an SDK folder; none when the folder is missing or lacks the files.
@@ -56,12 +51,8 @@ internal sealed partial class DiagnosticTitles
 
             foreach(var path in fileSystem.FindFiles(configFolder, ".globalconfig", new List<string>()))
             {
-                var match = AnalysisLevelFile().Match(Path.GetFileName(path));
-
-                if(!match.Success)
+                if(!TryReadAnalysisLevel(Path.GetFileName(path.AsSpan()), out var level))
                     continue;
-
-                var level = int.Parse(match.Groups["level"].Value, CultureInfo.InvariantCulture);
 
                 if(bestFile == null || level > bestLevel)
                 {
@@ -76,6 +67,23 @@ internal sealed partial class DiagnosticTitles
         {
             return null;
         }
+    }
+
+    private static bool TryReadAnalysisLevel(ReadOnlySpan<char> fileName, out int level)
+    {
+        level = 0;
+        var length = fileName.Length - AnalysisLevelPrefix.Length - AnalysisLevelSuffix.Length;
+
+        var hasExpectedName = fileName.StartsWith(AnalysisLevelPrefix, StringComparison.OrdinalIgnoreCase)
+            && fileName.EndsWith(AnalysisLevelSuffix, StringComparison.OrdinalIgnoreCase);
+
+        if(length <= 0 || !hasExpectedName)
+            return false;
+
+        var digits = fileName.Slice(AnalysisLevelPrefix.Length, length);
+
+        return !digits.ContainsAnyExceptInRange('0', '9')
+            && int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out level);
     }
 
     private static string ReadText(IFileSystem fileSystem, string path)
@@ -112,11 +120,16 @@ internal sealed partial class DiagnosticTitles
             if(!trimmed.StartsWith('#'))
                 continue;
 
-            var match = TitleComment().Match(trimmed.ToString());
-            var title = match.Success ? CommentTitle.From(match.Groups["title"].Value) : null;
+            var comment = trimmed.Slice(1).TrimStart();
+            var idLength = CommentTitle.ReadIdLength(comment);
+
+            if(idLength == 0)
+                continue;
+
+            var title = CommentTitle.Clean(comment.Slice(idLength + 1));
 
             if(title != null)
-                _titles[match.Groups["id"].Value] = title;
+                _titles[comment.Slice(0, idLength).ToString()] = title;
         }
     }
 }

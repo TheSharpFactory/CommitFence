@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 using CF.Core.Rules;
 
 namespace CF.App.Rules;
@@ -11,7 +10,7 @@ namespace CF.App.Rules;
 /// The identifiers of the team's rules: what is wrong with one a person types, the rule that already has it, one to suggest in
 /// its place, and the next free one of the family "TEAM".
 /// </summary>
-internal static partial class RuleIdNames
+internal static class RuleIdNames
 {
     private static int LongestCountedNumber { get; } = 15;
 
@@ -132,17 +131,15 @@ internal static partial class RuleIdNames
     // a number with more digits than this is not one the next id could follow, so it is left out
     private static string CountedNumberOf(string id)
     {
-        var match = TeamId().Match(id);
-
-        if(!match.Success)
+        if(!id.StartsWith("TEAM", StringComparison.Ordinal))
             return null;
 
-        var number = match.Groups["number"];
+        var number = id.AsSpan("TEAM".Length);
 
-        if(number.Length > LongestCountedNumber)
+        if(number.Length == 0 || number.Length > LongestCountedNumber || number.ContainsAnyExceptInRange('0', '9'))
             return null;
 
-        return number.Value;
+        return number.ToString();
     }
 
     private static long HighestCountedNumber(IReadOnlyList<RuleDefinition> definitions)
@@ -186,7 +183,4 @@ internal static partial class RuleIdNames
 
         return ids;
     }
-
-    [GeneratedRegex("^TEAM(?<number>[0-9]+)$")]
-    private static partial Regex TeamId();
 }

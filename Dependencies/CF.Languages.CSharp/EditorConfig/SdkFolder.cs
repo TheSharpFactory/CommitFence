@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.RegularExpressions;
 using CF.Languages.CSharp.Toolchain;
 
 namespace CF.Languages.CSharp.EditorConfig;
@@ -9,7 +8,7 @@ namespace CF.Languages.CSharp.EditorConfig;
 /// <summary>
 /// Finds the folder of the SDK that the machine's dotnet would build the repository with, so that its files can be read.
 /// </summary>
-internal sealed partial class SdkFolder
+internal sealed class SdkFolder
 {
     private static readonly TimeSpan _timeLimit = TimeSpan.FromMinutes(1);
 
@@ -19,9 +18,6 @@ internal sealed partial class SdkFolder
     {
         _dotnet = dotnet;
     }
-
-    [GeneratedRegex(@"^(?<version>\S+) \[(?<folder>.+)\]\s*$")]
-    private static partial Regex ListedSdk();
 
     /// <summary>
     /// The folder of the SDK for the repository, or nothing when dotnet cannot be started, says it has no fitting SDK or
@@ -48,10 +44,16 @@ internal sealed partial class SdkFolder
 
             remaining = end < 0 ? ReadOnlySpan<char>.Empty : remaining.Slice(end + 1);
 
-            var candidate = ListedSdk().Match(line.TrimEnd('\r').ToString());
+            var listingLine = line.TrimEnd();
+            var separator = listingLine.IndexOf(' ');
 
-            if(candidate.Success && string.CompareOrdinal(candidate.Groups["version"].Value, check.Version) == 0)
-                return Path.Combine(candidate.Groups["folder"].Value, check.Version);
+            if(separator <= 0 || !listingLine.Slice(0, separator).SequenceEqual(check.Version))
+                continue;
+
+            var folder = listingLine.Slice(separator + 1);
+
+            if(folder.Length > 2 && folder[0] == '[' && folder[folder.Length - 1] == ']')
+                return Path.Combine(folder.Slice(1, folder.Length - 2).ToString(), check.Version);
         }
 
         return null;

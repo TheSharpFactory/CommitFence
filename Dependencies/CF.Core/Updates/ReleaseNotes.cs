@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using System.Text.RegularExpressions;
 using CF.Core.Texts;
 
 namespace CF.Core.Updates;
@@ -9,11 +8,8 @@ namespace CF.Core.Updates;
 /// <summary>
 /// The release text (Markdown) as plain text for the notice the program shows before it updates.
 /// </summary>
-public static partial class ReleaseNotes
+public static class ReleaseNotes
 {
-    [GeneratedRegex(@"\[([^\]]+)\]\([^)]*\)")]
-    private static partial Regex LinkPattern();
-
     /// <summary>
     /// The release text as plain text: what comes before its Downloads section. The lines a paragraph or a list item
     /// was wrapped over are joined again, list items start with a bullet, headings stand on their own line, and
@@ -131,7 +127,7 @@ public static partial class ReleaseNotes
             {
                 var itemText = line.Slice(2).ToString();
 
-                current = new NotesBlock { Text = "• " + CleanInline(itemText), Marked = KeepMarks(itemText), IsListItem = true };
+                current = new NotesBlock { Text = "• " + CleanInline(itemText), Marked = ReadLinkLabels(itemText), IsListItem = true };
                 blocks.Add(current);
                 continue;
             }
@@ -142,11 +138,11 @@ public static partial class ReleaseNotes
             if(current != null)
             {
                 current.Text += " " + CleanInline(lineText);
-                current.Marked += " " + KeepMarks(lineText);
+                current.Marked += " " + ReadLinkLabels(lineText);
                 continue;
             }
 
-            current = new NotesBlock { Text = CleanInline(lineText), Marked = KeepMarks(lineText) };
+            current = new NotesBlock { Text = CleanInline(lineText), Marked = ReadLinkLabels(lineText) };
             blocks.Add(current);
         }
 
@@ -160,14 +156,55 @@ public static partial class ReleaseNotes
     {
         var plain = text.Replace("**", string.Empty, StringComparison.Ordinal).Replace("`", string.Empty, StringComparison.Ordinal);
 
-        return LinkPattern().Replace(plain, "$1").Trim();
+        return ReadLinkLabels(plain);
     }
 
-    /// <summary>
-    /// A link as its text; the bold and code marks stay, for a view that draws them.
-    /// </summary>
-    private static string KeepMarks(string text)
+    private static string ReadLinkLabels(string text)
     {
-        return LinkPattern().Replace(text, "$1").Trim();
+        var remaining = text.AsSpan();
+        var opening = remaining.IndexOf('[');
+
+        if(opening < 0)
+            return text.Trim();
+
+        var result = new StringBuilder(text.Length);
+
+        while(opening >= 0)
+        {
+            result.Append(remaining.Slice(0, opening));
+            remaining = remaining.Slice(opening + 1);
+
+            if(TryReadLink(ref remaining, out var label))
+            {
+                result.Append(label);
+            }
+            else
+            {
+                result.Append('[');
+            }
+
+            opening = remaining.IndexOf('[');
+        }
+
+        return result.Append(remaining).ToString().Trim();
+    }
+
+    private static bool TryReadLink(ref ReadOnlySpan<char> remaining, out ReadOnlySpan<char> label)
+    {
+        label = ReadOnlySpan<char>.Empty;
+        var labelEnd = remaining.IndexOf(']');
+
+        if(labelEnd <= 0 || !remaining.Slice(labelEnd).StartsWith("](", StringComparison.Ordinal))
+            return false;
+
+        var destination = remaining.Slice(labelEnd + 2);
+        var destinationEnd = destination.IndexOf(')');
+
+        if(destinationEnd < 0)
+            return false;
+
+        label = remaining.Slice(0, labelEnd);
+        remaining = destination.Slice(destinationEnd + 1);
+        return true;
     }
 }

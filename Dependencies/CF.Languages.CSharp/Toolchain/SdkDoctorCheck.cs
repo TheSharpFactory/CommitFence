@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using CF.Core.Ports;
 using CF.Core.Setup;
 using static CF.Core.Setup.DoctorTextPart;
@@ -11,7 +10,7 @@ using static CF.Core.Setup.DoctorTextPart;
 namespace CF.Languages.CSharp.Toolchain;
 
 /// <summary>Lets dotnet select the SDK, then explains the result using the repository's global.json.</summary>
-internal sealed partial class SdkDoctorCheck : DoctorCheck
+internal sealed class SdkDoctorCheck : DoctorCheck
 {
     private static string GlobalJson { get; } = "global.json";
     private static readonly DoctorAction _download = new DoctorAction(DoctorActionKind.OpenWeb, "Open the .NET download page", "https://dotnet.microsoft.com/download");
@@ -25,9 +24,6 @@ internal sealed partial class SdkDoctorCheck : DoctorCheck
         _dotnet = dotnet;
         _files = files;
     }
-
-    [GeneratedRegex(@"^(?<framework>\d+\.\d+)\.\d+(?:[-+][\w.+-]+)?$")]
-    private static partial Regex SdkVersion();
 
     protected override DoctorCheckResult Check(DoctorContext context)
     {
@@ -62,7 +58,7 @@ internal sealed partial class SdkDoctorCheck : DoctorCheck
             });
         }
 
-        if(selection.Problem == null && SdkVersion().IsMatch(selection.Version))
+        if(selection.Problem == null && !ReadFramework(selection.Version).IsEmpty)
         {
             var found = sdk == null || sdk.Version == null
                 ? new DoctorText(CodeText(GlobalJson), " does not ask for a version, so ", CodeText("dotnet"), " selects ", CodeText(selection.Version), ".")
@@ -76,12 +72,12 @@ internal sealed partial class SdkDoctorCheck : DoctorCheck
 
     private DoctorCheckResult WithoutGlobalJson(string folder, SdkCheckResult selection)
     {
-        var version = SdkVersion().Match(selection.Version);
+        var framework = ReadFramework(selection.Version);
 
-        if(selection.Problem == null && version.Success)
+        if(selection.Problem == null && !framework.IsEmpty)
         {
             return Pass(new DoctorText("No ", CodeText(GlobalJson), ", so the newest: ", CodeText(selection.Version), ", which provides the reference assemblies of ",
-                CodeText("net" + version.Groups["framework"].Value), "."), selection.Version);
+                CodeText("net" + framework.ToString()), "."), selection.Version);
         }
 
         var installed = Installed(folder);
@@ -194,11 +190,64 @@ internal sealed partial class SdkDoctorCheck : DoctorCheck
             var space = line.IndexOf(' ');
             var token = space < 0 ? line : line.Slice(0, space);
 
-            if(SdkVersion().IsMatch(token))
+            if(!ReadFramework(token).IsEmpty)
                 versions.Add(token.ToString());
         }
 
         return versions;
+    }
+
+    private static ReadOnlySpan<char> ReadFramework(ReadOnlySpan<char> version)
+    {
+        var start = 0;
+
+        for(var i = 0; i < 2; i++)
+        {
+            var end = ReadDigits(version, start);
+
+            if(end == start || end == version.Length || version[end] != '.')
+                return ReadOnlySpan<char>.Empty;
+
+            start = end + 1;
+        }
+
+        var patchEnd = ReadDigits(version, start);
+
+        if(patchEnd == start || !IsVersionSuffix(version.Slice(patchEnd)))
+            return ReadOnlySpan<char>.Empty;
+
+        return version.Slice(0, start - 1);
+    }
+
+    private static int ReadDigits(ReadOnlySpan<char> version, int start)
+    {
+        var end = start;
+
+        while(end < version.Length && char.IsDigit(version[end]))
+        {
+            end++;
+        }
+
+        return end;
+    }
+
+    private static bool IsVersionSuffix(ReadOnlySpan<char> suffix)
+    {
+        if(suffix.IsEmpty)
+            return true;
+
+        if(suffix.Length == 1 || (suffix[0] != '-' && suffix[0] != '+'))
+            return false;
+
+        for(var i = 1; i < suffix.Length; i++)
+        {
+            var character = suffix[i];
+
+            if(!char.IsLetterOrDigit(character) && !"_.+-".Contains(character))
+                return false;
+        }
+
+        return true;
     }
 
     private static GlobalJsonLines FindSdkLines(string text)

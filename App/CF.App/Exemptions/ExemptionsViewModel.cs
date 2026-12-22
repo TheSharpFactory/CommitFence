@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using CF.App.Rules;
 using CF.App.Shell;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -576,32 +576,24 @@ internal sealed partial class ExemptionsViewModel : ObservableObject, IScreenMod
         switch(_filter)
         {
             case ExemptionFilter.WithoutReason:
-                SummaryMarked = Bold(_narrowed.WithoutReasonSummary);
+                SummaryMarked = RuleTextWords.BoldNumbers(_narrowed.WithoutReasonSummary);
                 ButtonText = string.Empty;
                 FilterText = "without a reason";
                 ClearName = every;
                 break;
             case ExemptionFilter.Rule:
-                SummaryMarked = Bold(_narrowed.SummaryOfRule(_filterRuleId));
+                SummaryMarked = RuleTextWords.BoldNumbers(_narrowed.SummaryOfRule(_filterRuleId));
                 ButtonText = string.Empty;
                 FilterText = _filterRuleId;
                 ClearName = every;
                 break;
             default:
-                SummaryMarked = Bold(_all.Summary);
+                SummaryMarked = RuleTextWords.BoldNumbers(_all.Summary);
                 ButtonText = _all.WithoutReasonButton;
                 FilterText = string.Empty;
                 ClearName = string.Empty;
                 break;
         }
-    }
-
-    [GeneratedRegex(@"\b\d+\b")]
-    private static partial Regex Numbers();
-
-    private static string Bold(string sentence)
-    {
-        return Numbers().Replace(sentence, "**$0**");
     }
 
     private void ShowPanel()

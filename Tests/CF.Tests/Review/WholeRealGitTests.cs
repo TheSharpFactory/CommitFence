@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 using CF.Core.Collections;
+using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -13,7 +13,7 @@ namespace CF.Tests.Review;
 /// The whole-folder review on real git, and the push and the range review that must agree on code that does not compile.
 /// These start git and the program.
 /// </summary>
-public sealed partial class WholeRealGitTests
+public sealed class WholeRealGitTests
 {
     private static string Library { get; } = """
         namespace Library;
@@ -91,7 +91,7 @@ public sealed partial class WholeRealGitTests
             var review = sandbox.RunProgram(repository.Folder, "review", "--all");
 
             Assert.Equal(1, review.ExitCode);
-            Assert.Contains($"src/Core.cs({ReviewSources.LineOf(breach, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
+            Assert.StartsWith($"src/Core.cs({ReviewSources.LineOf(breach, "if(x > 0)")},", Assert.Single(FindingsIn(review.Output)), StringComparison.Ordinal);
             Assert.DoesNotContain("Old.cs", review.Output, StringComparison.Ordinal);
             Assert.DoesNotContain("Extra.cs", review.Output, StringComparison.Ordinal);
             Assert.Contains("A file git does not track is not part of this review.", review.Output, StringComparison.Ordinal);
@@ -158,20 +158,78 @@ public sealed partial class WholeRealGitTests
     /// <summary>
     /// A finding as the program prints it: the file with its line and column, the severity, the rule and the message.
     /// </summary>
-    [GeneratedRegex(@"^\S.*\(\d+,\d+\): (error|warning) \S+: .*$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
-    private static partial Regex FindingPattern();
-
     private static List<string> FindingsIn(string text)
     {
         var findings = new List<string>();
+        var remaining = text.AsSpan();
 
-        foreach(Match match in FindingPattern().Matches(text))
+        while(remaining.Length > 0)
         {
-            findings.Add(match.Value.TrimEnd('\r'));
+            var line = TextPieces.TakeNext(ref remaining, '\n').TrimEnd('\r');
+
+            if(IsFindingLine(line))
+                findings.Add(line.ToString());
         }
 
         StableSort.Sort(findings, string.CompareOrdinal);
         return findings;
+    }
+
+    private static bool IsFindingLine(ReadOnlySpan<char> line)
+    {
+        if(line.IsEmpty || char.IsWhiteSpace(line[0]))
+            return false;
+
+        var locationEnd = line.IndexOf("): ", StringComparison.Ordinal);
+
+        if(locationEnd < 0 || !HasLineAndColumn(line.Slice(0, locationEnd)))
+            return false;
+
+        var detail = line.Slice(locationEnd + 3);
+
+        if(!detail.StartsWith("error ", StringComparison.Ordinal) && !detail.StartsWith("warning ", StringComparison.Ordinal))
+            return false;
+
+        var idAndMessage = detail.Slice(detail.IndexOf(' ') + 1);
+        var idEnd = idAndMessage.IndexOf(": ", StringComparison.Ordinal);
+
+        if(idEnd <= 0)
+            return false;
+
+        foreach(var character in idAndMessage.Slice(0, idEnd))
+        {
+            if(char.IsWhiteSpace(character))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool HasLineAndColumn(ReadOnlySpan<char> location)
+    {
+        var opening = location.LastIndexOf('(');
+
+        if(opening <= 0)
+            return false;
+
+        var lineAndColumn = location.Slice(opening + 1);
+        var comma = lineAndColumn.IndexOf(',');
+
+        return comma > 0 && IsNumber(lineAndColumn.Slice(0, comma)) && IsNumber(lineAndColumn.Slice(comma + 1));
+    }
+
+    private static bool IsNumber(ReadOnlySpan<char> text)
+    {
+        if(text.IsEmpty)
+            return false;
+
+        foreach(var character in text)
+        {
+            if(!char.IsDigit(character))
+                return false;
+        }
+
+        return true;
     }
 
     private static string ProjectOf(string frameworks, string reference)

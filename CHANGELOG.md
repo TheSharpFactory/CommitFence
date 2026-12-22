@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0.26 - 2026-12-22
+- Match rule paths and module selectors directly without regular expressions
+  Compare literal prefixes and handle both directory separators. Track
+  possible path offsets for wildcard patterns so single stars stay in a
+  folder and recursive patterns can match zero or more folders.
+  Exercise nested folders, single-character matches, literal punctuation,
+  case sensitivity and module selection in six focused tests.
+- Read EditorConfig diagnostic settings without regular expressions
+  Parse section headers, property separators and diagnostic IDs directly
+  with character spans. Keep each setting in file order with its original
+  spelling, source lines and comments for the Rules screen and CLI.
+  Cover section boundaries, titles and empty values in FileRulesTests.
+  Verify all 63 diagnostic entries against the repository settings.
+
 ## 1.0.0.25 - 2026-12-22
 - Read changed lines directly from Git diff headers during reviews
   Parse both ranges from the existing character span before updating the

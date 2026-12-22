@@ -28,6 +28,14 @@ internal sealed class UseCollector
     /// <summary>Takes in one node; the nodes of the tree are given in the order of the tree.</summary>
     public void Take(SyntaxNode node)
     {
+        if(!Uses.TryAddWrittenUse(node))
+            AddNamed(node);
+
+        _resolved.Add(node);
+    }
+
+    private void AddNamed(SyntaxNode node)
+    {
         if(node is SimpleNameSyntax name)
         {
             Uses.Add(name);
@@ -39,7 +47,5 @@ internal sealed class UseCollector
 
         if(node is TupleTypeSyntax tuple)
             Uses.Add(tuple);
-
-        _resolved.Add(node);
     }
 }

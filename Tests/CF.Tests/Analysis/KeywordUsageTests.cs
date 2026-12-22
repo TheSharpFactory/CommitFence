@@ -59,4 +59,31 @@ public sealed class KeywordUsageTests
 
         Assert.Empty(usages);
     }
+
+    /// <summary>
+    /// In a nested initializer the created types, their type arguments, a cast keyword and an extension method call are
+    /// places where they are written, and a type that is not there gives none.
+    /// </summary>
+    [Fact]
+    public void ANestedInitializerKeepsTheWrittenPlacesAndMakesNoneForAMissingType()
+    {
+        var text = "using System.Collections.Generic;\nstatic class Table\n{\n    static readonly object Rows = new List<Dictionary<int, Row>>\n    {\n" +
+            "        new Dictionary<int, Row> { [(int)1L] = new Row { Next = new Missing() }.Copy() }\n    };\n}\n" +
+            "class Row\n{\n    public object Next;\n}\n" +
+            "static class RowCopies\n{\n    public static Row Copy(this Row row)\n    {\n        return row;\n    }\n}\n";
+
+        var usages = UsagesOf(text);
+
+        Assert.Contains("System.Collections.Generic.Dictionary<TKey, TValue> as Dictionary at 6:13", usages);
+        Assert.Contains("System.Int32 as int at 6:24", usages);
+        Assert.Contains("Row as Row at 6:29", usages);
+        Assert.Contains("System.Int32 as int at 6:38", usages);
+        Assert.Contains("Row as Row at 6:52", usages);
+        Assert.Contains("Row.Copy as Copy at 6:81", usages);
+
+        foreach(var usage in usages)
+        {
+            Assert.DoesNotContain(" as Missing at ", usage);
+        }
+    }
 }

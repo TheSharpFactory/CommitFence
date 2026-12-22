@@ -36,6 +36,74 @@ internal sealed class UseFactWriter
         _cancellation = cancellation;
     }
 
+    /// <summary>
+    /// Binds written types and reduced extension calls without repeatedly binding the surrounding initializer.
+    /// </summary>
+    /// <returns>
+    /// True when the lookup is complete. Even an unresolved type name cannot refer to a constant field.
+    /// </returns>
+    public bool TryAddWrittenUse(SyntaxNode node)
+    {
+        if(node is PredefinedTypeSyntax keyword)
+        {
+            if(keyword.Keyword.IsKind(SyntaxKind.VoidKeyword) || !IsBoundAsType(keyword))
+                return false;
+
+            AddWrittenType(keyword, keyword.Keyword.Text);
+            return true;
+        }
+
+        if(node is SimpleNameSyntax name)
+        {
+            if(!IsBoundAsType(name))
+                return TryAddExtensionCall(name);
+
+            AddWrittenType(name, name.Identifier.Text);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsBoundAsType(TypeSyntax type)
+    {
+        var isCastKeyword = type is PredefinedTypeSyntax && type.Parent is CastExpressionSyntax cast && cast.Type == type;
+        var isTypeArgument = type.Parent is TypeArgumentListSyntax list && list.Parent is GenericNameSyntax generic && IsCreatedType(generic);
+
+        if(!isCastKeyword && !isTypeArgument && !IsCreatedType(type))
+            return false;
+
+        return type.FirstAncestorOrSelf<UsingDirectiveSyntax>() == null;
+    }
+
+    private static bool IsCreatedType(TypeSyntax type)
+    {
+        return type is SimpleNameSyntax && type.Parent is ObjectCreationExpressionSyntax creation && creation.Type == type;
+    }
+
+    private void AddWrittenType(TypeSyntax type, string written)
+    {
+        var symbol = _model.GetSpeculativeSymbolInfo(type.SpanStart, type, SpeculativeBindingOption.BindAsTypeOrNamespace).Symbol;
+
+        AddTarget(TargetOf(symbol, type.SpanStart), type, type.SpanStart, UsePlace.Written(written));
+    }
+
+    private bool TryAddExtensionCall(SimpleNameSyntax name)
+    {
+        var isMemberName = name.Parent is MemberAccessExpressionSyntax access && access.Name == name;
+
+        if(!isMemberName || !(name.Parent.Parent is InvocationExpressionSyntax invocation) || invocation.Expression != name.Parent)
+            return false;
+
+        var method = _model.GetSymbolInfo(invocation, _cancellation).Symbol as IMethodSymbol;
+
+        if(method == null || method.MethodKind != MethodKind.ReducedExtension)
+            return false;
+
+        AddTarget(TargetOf(method, name.SpanStart), name, name.SpanStart, UsePlace.Written(name.Identifier.Text));
+        return true;
+    }
+
     /// <summary>Records the target and spelling of a simple name.</summary>
     public void Add(SimpleNameSyntax name)
     {

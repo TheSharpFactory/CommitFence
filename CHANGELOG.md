@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0.24 - 2026-12-22
+- Simplify how CommitFence reads SDK information, rules and release notes
+  Replace eleven regular expressions with direct text checks. Read diagnostic
+  IDs and analysis levels, preserve SDK paths with spaces, recognize preview
+  versions, and count EditorConfig severity settings in Doctor.
+  Use whole words when showing rule properties and emphasizing exemption
+  counts. Identify numbered TEAM rules from their prefix and digits. Keep
+  link labels in both plain and styled update notices.
+  Check these behaviors in focused tests and verify the Git review test
+  recognizes a real finding at the expected source location.
+
 ## 1.0.0.23 - 2026-12-22
 - Speed up C# reviews of large nested initializers
   Repeated semantic queries for individual names forced Roslyn to bind the

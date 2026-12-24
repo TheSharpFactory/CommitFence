@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0.27 - 2026-12-24
+- Check for consecutive blank lines using the reviewed file’s EditorConfig settings
+  Run IDE2000 on the C# syntax tree CommitFence already has. Resolve the
+  applicable ancestor configuration for each selected source and reuse it
+  during the review without loading a solution or starting dotnet format.
+  Use the index or Git tree for stored changes and the working folder for
+  disk reviews. Apply severity, strictness, allow comments and changed-line
+  reach to the result. Keep team findings when a style setting is invalid
+  and identify which file could not be checked.
+  Keep the effective setting with each finding across revisions. Let the
+  desktop open its precise file and line for local reviews and identify
+  the stored version for Git findings. Cover the detector, configuration,
+  review modes and desktop navigation with focused tests.
+
 ## 1.0.0.26 - 2026-12-22
 - Match rule paths and module selectors directly without regular expressions
   Compare literal prefixes and handle both directory separators. Track

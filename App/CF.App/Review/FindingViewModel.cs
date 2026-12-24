@@ -18,7 +18,8 @@ namespace CF.App.Review;
 internal sealed partial class FindingViewModel : ReviewListItemViewModel
 {
     private readonly FileRulePlace _place;
-    private readonly Action<int> _openLine;
+    private readonly CodeOrigin _origin;
+    private readonly string _settingFile;
     private readonly Finding _finding;
     private readonly IEnumerable<Finding> _fileFindings;
     private readonly RuleInfo _rule;
@@ -32,6 +33,8 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
     public event Action<FindingViewModel, Fix> FixFinished;
 
     public Task Preparation { get; private set; }
+
+    private string SettingVersion { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFix), nameof(HasDiff), nameof(HasByteChanges), nameof(HasChanges), nameof(HasCode), nameof(OffersFix), nameof(ShowsFixButton), nameof(ShowsNoFix), nameof(ReachText), nameof(ByteChangesText), nameof(ChangesText))]
@@ -207,7 +210,9 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         IsFolderReview = parts.IsFolderReview;
         _scope = parts.Scope;
         _fileFindings = parts.FileFindings;
-        _openLine = parts.OpenLine;
+        _origin = parts.Origin;
+        _settingFile = parts.SettingFile;
+        SettingVersion = parts.SettingVersion;
         if(_finding.Source == FindingSource.EditorConfig && _finding.File != null && _rule.FileRule != null)
             _place = _rule.FileRule.ForPath(_finding.File);
         _openRule = parts.OpenRule;
@@ -374,7 +379,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     public string SourcePrefix
     {
-        get { return HasSetting ? _rule.Origin + ", set for " : _rule.Origin; }
+        get { return _place != null ? _rule.Origin + SettingVersion + ", set for " : _rule.Origin; }
     }
 
     public string SourceScope
@@ -384,7 +389,7 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
 
     public bool IsScoped
     {
-        get { return _place != null && _place != _rule.FileRule.Main; }
+        get { return _place != null && (_rule.SettingSource != null || _place != _rule.FileRule.Main); }
     }
 
     public string SourceSuffix
@@ -430,11 +435,14 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         }
     }
 
+    /// <summary>
+    /// Whether a button opens the finding's setting: it has one, and a file on disk holds it as the review read it.
+    /// </summary>
     public bool HasSetting
     {
         get
         {
-            return _place != null;
+            return _place != null && _settingFile != null;
         }
     }
 
@@ -448,11 +456,11 @@ internal sealed partial class FindingViewModel : ReviewListItemViewModel
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSetting))]
     private void OpenLine()
     {
-        if(_place != null && _openLine != null)
-            _openLine(_place.Line);
+        if(HasSetting)
+            _origin.OpenSource(_settingFile, _place.Line);
     }
 
     public bool CanOpenRule

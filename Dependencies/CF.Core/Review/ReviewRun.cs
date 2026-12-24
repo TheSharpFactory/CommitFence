@@ -73,7 +73,7 @@ internal sealed class ReviewRun
         if(_projects.TryGetValue(key, out var found))
             return found;
 
-        var created = new ProjectContexts(new ProjectFolders(store, language.Toolchain), analysis);
+        var created = new ProjectContexts(new ProjectFolders(store, language.Toolchain), analysis) { Store = store };
 
         _projects.Add(key, created);
 
@@ -153,7 +153,11 @@ internal sealed class ReviewRun
         {
             var teamRule = finding.Source == FindingSource.CodeRule ? FindTeamRule(activeRules, finding.RuleId) : null;
 
-            if(finding.Source == FindingSource.EditorConfig && fileRules == null)
+            var isFromFile = finding.Source == FindingSource.EditorConfig;
+            var resolved = isFromFile ? finding.ResolvedFileRule : null;
+
+            // the repository's rules are listed, at most once, only for a finding that brings no rule of its own
+            if(isFromFile && resolved == null && fileRules == null)
             {
                 fileRules = readFileRules == null ? null : readFileRules();
 
@@ -161,7 +165,17 @@ internal sealed class ReviewRun
                     fileRules = Array.Empty<FileRule>();
             }
 
-            var fileRule = finding.Source == FindingSource.EditorConfig ? FindFileRule(fileRules, finding.RuleId) : null;
+            var fileRule = (FileRule)null;
+
+            if(resolved != null)
+            {
+                fileRule = resolved.UnderStrictness(strictness);
+            }
+            else if(isFromFile)
+            {
+                fileRule = FindFileRule(fileRules, finding.RuleId);
+            }
+
             var reviewedRule = teamRule != null || fileRule != null ? new ReviewedRule(teamRule, fileRule) : null;
             var judged = AddUnderStrictness(finding, strictness, reviewedRule);
 

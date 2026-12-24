@@ -96,9 +96,12 @@ public sealed class FileReviewer
         {
             var applicable = ApplicableRules(rules, language, path);
 
-            var project = ProjectOf(file, run.ProjectsOf(language, analysis, _fileSystem), repositoryFolder, run);
+            var projects = run.ProjectsOf(language, analysis, _fileSystem);
+            var project = ProjectOf(file, projects, repositoryFolder, run);
+            var request = new CodeAnalysisRequest { File = file, Code = codeFile, Analysis = analysis, Rules = applicable, Project = project };
 
-            JudgeWithAnalysis(new CodeAnalysisRequest { File = file, Code = codeFile, Analysis = analysis, Rules = applicable, Project = project }, run);
+            request.PrepareStyle(projects, repositoryFolder);
+            JudgeWithAnalysis(request, run);
 
             return;
         }
@@ -170,8 +173,9 @@ public sealed class FileReviewer
     }
 
     /// <summary>
-    /// The file judged by the analysis alone: what its code breaks of the rules that apply to it, kept to the lines of the
-    /// change when the review has one.
+    /// The file judged by the analysis alone: what its code breaks of the rules that apply to it, and of the style its
+    /// .editorconfig files ask for, kept to the lines of the change when the review has one. A file whose style could not be
+    /// checked is judged by the rules and recorded once as not reviewed.
     /// </summary>
     private static void JudgeWithAnalysis(CodeAnalysisRequest request, ReviewRun run)
     {
@@ -192,15 +196,24 @@ public sealed class FileReviewer
         }
 
         run.AddFindings(change == null ? reported : ReachFilter.Keep(reported, change));
+        AddAnalysisCoverage(request, run);
+    }
+
+    // one entry for a file: what kept a part of it from being judged, or that it was reviewed
+    private static void AddAnalysisCoverage(CodeAnalysisRequest request, ReviewRun run)
+    {
+        var reason = request.StyleFailure;
 
         if(request.Analysis.HasCodeSwitchedBySymbols(request.Code.Content))
         {
-            run.AddCoverage(request.Code.Path, CoverageStatus.Failed, "read in part: code switched by a symbol may not have been judged");
+            var readInPart = "read in part: code switched by a symbol may not have been judged";
+
+            reason = reason == null ? readInPart : reason + "; " + readInPart;
         }
-        else
-        {
-            run.AddCoverage(request.Code.Path, CoverageStatus.Reviewed, string.Empty);
-        }
+
+        var status = reason == null ? CoverageStatus.Reviewed : CoverageStatus.Failed;
+
+        run.AddCoverage(request.Code.Path, status, reason == null ? string.Empty : reason);
     }
 
     private static IReadOnlyList<Finding> TryAnalyze(CodeAnalysisRequest request, ReviewRun run)
@@ -209,6 +222,9 @@ public sealed class FileReviewer
 
         try
         {
+            if(request.Style != null)
+                return AnalyzeWithStyle(request, run);
+
             // what git holds is another version than the working folder: it is judged as code with no file
             if(request.File.TextFromGit != null)
                 return request.Analysis.AnalyzeFragment(request.Code.Content, request.Project, request.Rules);
@@ -237,6 +253,17 @@ public sealed class FileReviewer
         }
 
         return null;
+    }
+
+    // the rules and the style checks in one reading; a check left out of this text is said once, under the file's path
+    private static IReadOnlyList<Finding> AnalyzeWithStyle(CodeAnalysisRequest request, ReviewRun run)
+    {
+        var findings = request.Style.AnalyzeFile(request.StyleFile, request.Project, request.Rules, out var note);
+
+        if(note != null)
+            run.AddNote($"{request.Code.Path}: {note}.");
+
+        return findings;
     }
 
     /// <summary>

@@ -7,7 +7,9 @@ using CF.Analysis.Fixing;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Fixes;
+using CF.Core.Review;
 using CF.Core.Rules;
+using Microsoft.CodeAnalysis;
 
 namespace CF.Analysis;
 
@@ -250,11 +252,19 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(rules);
 
+        return AnalyzeReviewedFolder(folder, project, above, new FolderChecks(rules));
+    }
+
+    // the one reading of a folder: the public analysis gives it the rules alone, a review its style checks too
+    internal static FolderAnalysis AnalyzeReviewedFolder(string folder, ProjectContext project, IReadOnlyList<ProjectFileText> above, FolderChecks checks)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        ArgumentNullException.ThrowIfNull(checks);
+
         var met = SourceFolder.Walk(folder, ExclusionsOf(project));
         var paths = met.Code;
         var projectFolders = new ProjectFolderMap(folder, met.Projects, FolderOf(project)).Of(paths);
         var projects = new FolderProjects(folder, met, project, above);
-        var walked = new Dictionary<string, WalkedFile>(FilePaths.Comparer());
         var reading = (FolderReading)null;
         var firstWalked = false;
 
@@ -265,7 +275,7 @@ public static class CodeAnalyzer
             // the compilation the groups were chosen in is the one the largest group is judged in, when it reads every file
             if(reading.Groups[0].Sources.Count == paths.Count)
             {
-                WalkGroup(analysis, reading.Groups[0], projectFolders, walked);
+                WalkGroup(analysis, reading.Groups[0], projectFolders, checks);
                 firstWalked = true;
             }
         }
@@ -276,15 +286,15 @@ public static class CodeAnalyzer
 
             using(var analysis = new ProjectAnalysis(SourceOf(group.Sources, null, Array.Empty<string>())))
             {
-                WalkGroup(analysis, group, projectFolders, walked);
+                WalkGroup(analysis, group, projectFolders, checks);
             }
         }
 
-        return Judge(paths, walked, rules, projects.Notes);
+        return Judge(paths, checks, projects.Notes);
     }
 
     // each file of the group is walked in the group's compilation, with the group's global usings
-    private static void WalkGroup(ProjectAnalysis analysis, FolderGroup group, Dictionary<string, string> projectFolders, Dictionary<string, WalkedFile> walked)
+    private static void WalkGroup(ProjectAnalysis analysis, FolderGroup group, Dictionary<string, string> projectFolders, FolderChecks checks)
     {
         analysis.AddGlobalUsings(group.Lines);
         analysis.MakeCompilation();
@@ -296,27 +306,29 @@ public static class CodeAnalyzer
 
         for(var i = 0; i < group.Files.Count; i++)
         {
-            walked.Add(group.Files[i], artifacts.Files[i]);
+            checks.Take(analysis, group.Files[i], artifacts.Files[i]);
         }
     }
 
-    private static FolderAnalysis Judge(IReadOnlyList<string> paths, Dictionary<string, WalkedFile> walked, IReadOnlyList<RuleDefinition> rules, IReadOnlyList<ProjectNote> notes)
+    // in the order of the paths, each file's rule findings and then its style findings
+    private static FolderAnalysis Judge(IReadOnlyList<string> paths, FolderChecks checks, IReadOnlyList<ProjectNote> notes)
     {
         var files = new List<WalkedFile>(paths.Count);
 
         foreach(var path in paths)
         {
-            files.Add(walked[path]);
+            files.Add(checks.WalkedOf(path));
         }
 
         ConstNeeds.Answer(files);
 
-        var judge = new RuleJudge(rules);
+        var judge = new RuleJudge(checks.Rules);
         var findings = new List<Finding>();
 
-        foreach(var file in files)
+        for(var i = 0; i < files.Count; i++)
         {
-            findings.AddRange(judge.Judge(file));
+            findings.AddRange(judge.Judge(files[i]));
+            findings.AddRange(checks.StyleFindingsOf(paths[i]));
         }
 
         return new FolderAnalysis(findings, paths, notes);
@@ -361,14 +373,9 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(code);
         ArgumentNullException.ThrowIfNull(rules);
 
-        var source = FragmentSource(code, project);
+        var walked = WalkText(FragmentSource(code, project), out _);
 
-        using(var analysis = new ProjectAnalysis(source))
-        {
-            var walked = WalkFragment(analysis);
-
-            return new RuleJudge(rules).Judge(walked);
-        }
+        return new RuleJudge(rules).Judge(walked);
     }
 
     /// <summary>
@@ -424,15 +431,9 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(rules);
 
-        var path = ExistingFile(file);
-        var source = SourceOf(new string[] { path }, null, GlobalUsingsOf(project));
+        var walked = WalkDisk(file, project, out _);
 
-        using(var analysis = new ProjectAnalysis(source))
-        {
-            var walked = WalkFile(analysis, path, FolderOf(project));
-
-            return new RuleJudge(rules).Judge(walked);
-        }
+        return new RuleJudge(rules).Judge(walked);
     }
 
     /// <summary>
@@ -461,18 +462,33 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(rules);
 
-        var path = Path.GetFullPath(file);
-        var source = SourceOf(Array.Empty<string>(), null, GlobalUsingsOf(project));
+        var walked = WalkCaptured(file, text, project, out _);
 
-        source.CapturedFile = path;
-        source.CapturedText = text;
+        return new RuleJudge(rules).Judge(walked);
+    }
 
-        using(var analysis = new ProjectAnalysis(source))
-        {
-            var walked = WalkFile(analysis, path, FolderOf(project));
+    // one file under review, from the text it was given or from disk, with the tree the walk read: a check of the same
+    // syntax needs no second parse
+    internal static IReadOnlyList<Finding> AnalyzeSource(FileToReview file, ProjectContext project, IReadOnlyList<RuleDefinition> rules, out SyntaxTree tree)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(rules);
 
-            return new RuleJudge(rules).Judge(walked);
-        }
+        var walked = WalkSource(file, project, out tree);
+
+        return new RuleJudge(rules).Judge(walked);
+    }
+
+    // what git holds is another version than the working folder: the rules judge it as code with no file
+    private static WalkedFile WalkSource(FileToReview file, ProjectContext project, out SyntaxTree tree)
+    {
+        if(file.TextFromGit != null)
+            return WalkText(FragmentSource(file.TextFromGit, project), out tree);
+
+        if(file.TextFromWorkingFolder != null)
+            return WalkCaptured(file.ReadPath, file.TextFromWorkingFolder, project, out tree);
+
+        return WalkDisk(file.ReadPath, project, out tree);
     }
 
     /// <summary>
@@ -495,14 +511,9 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(code);
         ArgumentNullException.ThrowIfNull(rule);
 
-        var source = FragmentSource(code, null);
+        var walked = WalkText(FragmentSource(code, null), out _);
 
-        using(var analysis = new ProjectAnalysis(source))
-        {
-            var walked = WalkFragment(analysis);
-
-            return TrialJudge.Judge(walked, rule);
-        }
+        return TrialJudge.Judge(walked, rule);
     }
 
     /// <summary>
@@ -549,15 +560,9 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(rule);
 
-        var path = ExistingFile(file);
-        var source = SourceOf(new string[] { path }, null, GlobalUsingsOf(project));
+        var walked = WalkDisk(file, project, out _);
 
-        using(var analysis = new ProjectAnalysis(source))
-        {
-            var walked = WalkFile(analysis, path, FolderOf(project));
-
-            return TrialJudge.Judge(walked, rule);
-        }
+        return TrialJudge.Judge(walked, rule);
     }
 
     private static string ExistingFile(string file)
@@ -579,17 +584,50 @@ public static class CodeAnalyzer
         return source;
     }
 
-    private static WalkedFile WalkFragment(ProjectAnalysis analysis)
+    private static WalkedFile WalkDisk(string file, ProjectContext project, out SyntaxTree tree)
     {
-        var model = analysis.ModelOf(analysis.FragmentFile);
+        var path = ExistingFile(file);
 
-        return FileWalking.Walk(model, new FileWalk { Path = null, NamedPath = null, JoinsConstFields = false });
+        return WalkNamed(SourceOf(new string[] { path }, null, GlobalUsingsOf(project)), path, FolderOf(project), out tree);
     }
 
-    private static WalkedFile WalkFile(ProjectAnalysis analysis, string path, string projectFolder)
+    private static WalkedFile WalkCaptured(string file, string text, ProjectContext project, out SyntaxTree tree)
     {
-        var model = analysis.ModelOf(path);
+        var path = Path.GetFullPath(file);
+        var source = SourceOf(Array.Empty<string>(), null, GlobalUsingsOf(project));
 
+        source.CapturedFile = path;
+        source.CapturedText = text;
+
+        return WalkNamed(source, path, FolderOf(project), out tree);
+    }
+
+    private static WalkedFile WalkText(ProjectSource source, out SyntaxTree tree)
+    {
+        using(var analysis = new ProjectAnalysis(source))
+        {
+            var model = analysis.ModelOf(analysis.FragmentFile);
+
+            tree = model.SyntaxTree;
+
+            return FileWalking.Walk(model, new FileWalk { Path = null, NamedPath = null, JoinsConstFields = false });
+        }
+    }
+
+    private static WalkedFile WalkNamed(ProjectSource source, string path, string projectFolder, out SyntaxTree tree)
+    {
+        using(var analysis = new ProjectAnalysis(source))
+        {
+            var model = analysis.ModelOf(path);
+
+            tree = model.SyntaxTree;
+
+            return WalkFile(model, path, projectFolder);
+        }
+    }
+
+    private static WalkedFile WalkFile(SemanticModel model, string path, string projectFolder)
+    {
         // the caller knows the file, so the message does not name it
         FileWalking.RejectSyntaxErrors(model.SyntaxTree, null);
 

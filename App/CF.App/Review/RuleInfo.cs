@@ -18,7 +18,8 @@ internal sealed class RuleInfo
         FileRule = parts.FileRule;
         Source = parts.Source;
         Title = parts.Title;
-        CanOpen = parts.CanOpen;
+        // the rule's page knows a rule by its id only: it could show another file and effect than the finding was judged by
+        CanOpen = parts.CanOpen && SettingSource == null;
         Sentence = parts.Sentence == null ? _noSentence : parts.Sentence;
         Prompt = parts.Prompt;
         Why = parts.Why == null ? string.Empty : parts.Why;
@@ -30,6 +31,14 @@ internal sealed class RuleInfo
     public string Why { get; }
 
     public FileRule FileRule { get; }
+
+    /// <summary>
+    /// The line that gave the finding's effect, for a rule resolved for the finding's file; otherwise nothing.
+    /// </summary>
+    public FileRuleOrigin SettingSource
+    {
+        get { return FileRule == null ? null : FileRule.SeveritySource; }
+    }
 
     public FindingSource Source { get; }
 
@@ -60,7 +69,7 @@ internal sealed class RuleInfo
                 case FindingSource.StructureRule:
                     return "A team rule, written here";
                 case FindingSource.EditorConfig:
-                    return "From .editorconfig";
+                    return SettingSource == null ? "From .editorconfig" : "From " + SettingSource.File;
                 case FindingSource.Compiler:
                     return "From the compiler";
                 case FindingSource.Exemption:

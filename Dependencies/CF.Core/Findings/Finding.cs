@@ -89,6 +89,12 @@ public sealed class Finding
     /// </summary>
     public ArtifactReach Reach { get; init; }
 
+    /// <summary>
+    /// The rule of the repository's own file as it was resolved for this finding's file, when the check that reports the
+    /// finding reads it itself; otherwise nothing, and the review looks the ID up among the repository's rules.
+    /// </summary>
+    public FileRule ResolvedFileRule { get; init; }
+
     internal Finding WithSeverity(Severity severity)
     {
         return new Finding
@@ -105,6 +111,7 @@ public sealed class Finding
             Message = Message,
             Why = Why,
             Reach = Reach,
+            ResolvedFileRule = ResolvedFileRule,
             FileSeverity = FileSeverity,
             ProjectFile = ProjectFile,
             BuildFramework = BuildFramework,
@@ -134,6 +141,7 @@ public sealed class Finding
             Message = Message,
             Why = Why,
             Reach = Reach,
+            ResolvedFileRule = ResolvedFileRule,
             FileSeverity = FileSeverity,
             ProjectFile = ProjectFile,
             BuildFramework = BuildFramework,

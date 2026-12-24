@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CF.Core.Rules;
 
 namespace CF.Core.Review;
 
@@ -26,4 +27,17 @@ internal interface IProjectFileStore
     /// <param name="path">The full path of the file.</param>
     /// <returns>The text; null when there is no such file or it cannot be read.</returns>
     string ReadText(string path);
+
+    /// <summary>
+    /// The text of a file that changes what a review finds, so that one that cannot be read is never taken for a missing
+    /// one.
+    /// </summary>
+    /// <param name="repositoryFolder">The full path of the repository's folder.</param>
+    /// <param name="absolutePath">The full path of the file, below that folder.</param>
+    /// <returns>The text; null only when there is no such file.</returns>
+    /// <exception cref="AnalysisNotReadyException">
+    /// The working folder's file is a link, lies behind one, or cannot be read. A failure of git passes through as git
+    /// gives it.
+    /// </exception>
+    string ReadConfig(string repositoryFolder, string absolutePath);
 }

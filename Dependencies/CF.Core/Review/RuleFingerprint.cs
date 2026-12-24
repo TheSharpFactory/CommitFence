@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using CF.Core.Code;
 using CF.Core.Rules;
 
@@ -66,6 +67,19 @@ internal static class RuleFingerprint
             places.Add($"{place.Pattern}={place.Setting}");
         }
 
-        return rule.Id + Separator + rule.Title + Separator + string.Join(";", places);
+        var text = rule.Id + Separator + rule.Title + Separator + string.Join(";", places);
+
+        if(rule.Preference != null)
+            text += Separator + "preference" + Separator + Of(rule.Preference);
+
+        if(rule.SeveritySource != null)
+            text += Separator + "severity" + Separator + Of(rule.SeveritySource);
+
+        return text;
+    }
+
+    private static string Of(FileRuleOrigin origin)
+    {
+        return string.Join(Separator, origin.File, origin.Section, origin.Key, origin.Value, origin.Line.ToString(CultureInfo.InvariantCulture));
     }
 }

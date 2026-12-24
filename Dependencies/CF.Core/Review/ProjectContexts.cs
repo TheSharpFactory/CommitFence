@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using CF.Core.Rules;
@@ -6,7 +7,8 @@ namespace CF.Core.Review;
 
 /// <summary>
 /// The projects of one review in one language and one store, each read once by the language's analysis: the project of a
-/// file, or of a folder, with what its build adds to the code and what could not be told.
+/// file, or of a folder, with what its build adds to the code and what could not be told. The style checks of the review
+/// for the language and the store start here too, when <see cref="Store" /> is given.
 /// </summary>
 internal sealed class ProjectContexts
 {
@@ -16,11 +18,44 @@ internal sealed class ProjectContexts
     private readonly ICodeAnalysis _analysis;
     private readonly Dictionary<string, ProjectContext> _read;
 
+    // by the repository folder's path as it is spelled: the paths of its .editorconfig files are spelled so too
+    private readonly Dictionary<string, ReviewStyles> _styles = new Dictionary<string, ReviewStyles>(StringComparer.Ordinal);
+
     public ProjectContexts(ProjectFolders folders, ICodeAnalysis analysis)
     {
         _folders = folders;
         _analysis = analysis;
         _read = new Dictionary<string, ProjectContext>(ProjectFolders.PathComparer());
+    }
+
+    /// <summary>
+    /// Where the style checks read their .editorconfig files: the store the projects are read from. Nothing for a use
+    /// that reads projects alone.
+    /// </summary>
+    public IProjectFileStore Store { get; init; }
+
+    /// <summary>
+    /// Gives the language's style checks the .editorconfig files that apply to a source file, read from the store of the
+    /// review. Nothing is read until the first call, and nothing is listed.
+    /// </summary>
+    /// <param name="repositoryFolder">The full path of the repository's folder: no file above it is read.</param>
+    /// <param name="sourcePath">The file's full path, as <see cref="ReviewStyles.SourcePath" /> spells it.</param>
+    /// <returns>The review to analyze the file with; null when the language has no style checks or no <see cref="Store" /> is given.</returns>
+    /// <exception cref="AnalysisNotReadyException">A file cannot be read, or a line that decides a check cannot be read.</exception>
+    public IEditorConfigReview PrepareStyle(string repositoryFolder, string sourcePath)
+    {
+        var analysis = _analysis as IEditorConfigAnalysis;
+
+        if(analysis == null || Store == null)
+            return null;
+
+        if(!_styles.TryGetValue(repositoryFolder, out var styles))
+        {
+            styles = new ReviewStyles(Store, analysis, repositoryFolder);
+            _styles.Add(repositoryFolder, styles);
+        }
+
+        return styles.Prepare(sourcePath);
     }
 
     /// <summary>

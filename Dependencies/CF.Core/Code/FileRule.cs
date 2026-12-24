@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CF.Core.Collections;
 using CF.Core.Findings;
+using CF.Core.Rules;
 
 namespace CF.Core.Code;
 
@@ -61,8 +62,20 @@ public sealed class FileRule
         get { return IsUndescribed ? UndescribedIdNote : null; }
     }
 
-    /// <summary>The last setting for the language as a whole.</summary>
+    /// <summary>
+    /// The last setting for the language as a whole. For a rule resolved for one file, the setting that gives its
+    /// severity, whose pattern may cover only some files.
+    /// </summary>
     public FileRulePlace Main { get; init; }
+
+    /// <summary>For a rule resolved for one file, the line that turns the check on; otherwise nothing.</summary>
+    public FileRuleOrigin Preference { get; init; }
+
+    /// <summary>
+    /// For a rule resolved for one file, the line that gives the severity, which is <see cref="Preference" /> when its
+    /// value carries it; otherwise nothing.
+    /// </summary>
+    public FileRuleOrigin SeveritySource { get; init; }
 
     /// <summary>The narrower settings in file order.</summary>
     public IReadOnlyList<FileRulePlace> Exceptions { get; init; }
@@ -119,10 +132,48 @@ public sealed class FileRule
 
     /// <summary>The scope of a place in this rule.</summary>
     /// <param name="place">A place belonging to this rule.</param>
-    /// <returns>A label covering all files in the rule's language when <paramref name="place"/> is the main setting; otherwise the place's pattern.</returns>
+    /// <returns>A label covering all files in the rule's language when <paramref name="place"/> is the main setting of a rule that is not resolved for one file; otherwise the place's pattern.</returns>
     public string Scope(FileRulePlace place)
     {
-        return place == Main ? $"all {Language} files" : place.Pattern;
+        if(place == Main && SeveritySource == null)
+            return $"all {Language} files";
+
+        return place.Pattern;
+    }
+
+    /// <summary>The same rule, each place that is on given the effect the strictness has for its word.</summary>
+    internal FileRule UnderStrictness(Strictness strictness)
+    {
+        var main = Main == null ? null : UnderStrictness(Main, strictness);
+        var exceptions = new List<FileRulePlace>();
+
+        foreach(var place in Exceptions)
+        {
+            exceptions.Add(UnderStrictness(place, strictness));
+        }
+
+        return new FileRule
+        {
+            Id = Id,
+            Title = Title,
+            File = File,
+            Language = Language,
+            Main = main,
+            Exceptions = exceptions,
+            IsUndescribed = IsUndescribed,
+            Preference = Preference,
+            SeveritySource = SeveritySource
+        };
+    }
+
+    private static FileRulePlace UnderStrictness(FileRulePlace place, Strictness strictness)
+    {
+        if(place.State != FileRuleState.On)
+            return place;
+
+        var effect = strictness.EffectOf(place.Setting);
+
+        return place with { Severity = effect, State = effect.HasValue ? FileRuleState.On : FileRuleState.Off };
     }
 
     /// <summary>The number of scoped overrides in words.</summary>

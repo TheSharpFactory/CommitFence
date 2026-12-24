@@ -214,6 +214,20 @@ internal sealed class ProjectAnalysis : IDisposable
     /// <exception cref="ArgumentException">The file is not one of the project's files.</exception>
     public SemanticModel ModelOf(string file)
     {
+        var tree = TreeOf(file);
+
+        return _compilation.Value.GetSemanticModel(tree);
+    }
+
+    /// <summary>
+    /// The syntax tree of one file of the project: the one its semantic model reads. The compilation is made when it is not
+    /// yet.
+    /// </summary>
+    /// <param name="file">A file of the project, as the project names it.</param>
+    /// <returns>The tree.</returns>
+    /// <exception cref="ArgumentException">The file is not one of the project's files.</exception>
+    public SyntaxTree TreeOf(string file)
+    {
         ArgumentNullException.ThrowIfNull(file);
 
         var path = FullPathOf(file);
@@ -221,9 +235,9 @@ internal sealed class ProjectAnalysis : IDisposable
         if(!_files.Contains(path))
             throw new ArgumentException("The file is not one of the project's files: " + file, nameof(file));
 
-        var compilation = _compilation.Value;
+        MakeCompilation();
 
-        return compilation.GetSemanticModel(_trees[path]);
+        return _trees[path];
     }
 
     // The name of the fragment is not a path on disk: it stays as it is.

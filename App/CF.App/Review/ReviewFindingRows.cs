@@ -49,7 +49,7 @@ internal sealed class ReviewFindingRows
     /// </summary>
     public void RememberCommit(ReviewKind kind, string commit)
     {
-        var shown = commit.Length <= ShortCommitLength ? commit : commit.AsSpan(0, ShortCommitLength).ToString();
+        var shown = ShortId(commit);
 
         switch(kind)
         {
@@ -278,20 +278,24 @@ internal sealed class ReviewFindingRows
             return model;
 
         var prepare = PreparationOf(session, result, finding);
+        var rule = request.Rules[finding];
+        var origin = OriginOf(result, request.Kind);
+        var version = SettingVersionOf(request, finding);
 
         model = new FindingViewModel(new FindingParts
         {
             Finding = finding,
             FileFindings = fileFindings,
-            Rule = request.Rules[finding],
+            Rule = rule,
             Content = result.SourceOf(finding),
-            Origin = OriginOf(result, request.Kind),
+            Origin = origin,
             StartsOpen = false,
             OpenRule = _showRule,
             IsFolderReview = request.Kind != ReviewKind.Push,
             Scope = result.Scope,
             Clipboard = CurrentClipboard,
-            OpenLine = OpenConfigLine,
+            SettingFile = version.Length > 0 ? null : SettingFileOf(rule, origin.RepositoryRoot),
+            SettingVersion = version,
             Fixes = _fixes,
             Prepare = prepare
         })
@@ -375,14 +379,73 @@ internal sealed class ReviewFindingRows
         return _model.Clipboard;
     }
 
-    private void OpenConfigLine(int line)
+    /// <summary>
+    /// The file on disk that holds a finding's setting: the one of the reviewed repository that the finding names, or, for a
+    /// finding that names none, the .editorconfig beside the settings file.
+    /// </summary>
+    private string SettingFileOf(RuleInfo rule, string repositoryRoot)
     {
+        if(rule.FileRule == null)
+            return null;
+
+        var source = rule.SettingSource;
+
+        if(source != null)
+            return Path.GetFullPath(Path.Combine(repositoryRoot, source.File));
+
         var folder = Path.GetDirectoryName(_folder.SettingsPath);
 
         if(folder == null)
             folder = string.Empty;
 
-        _model.OpenLine(Path.Combine(folder, EditorConfigName), line);
+        return Path.Combine(folder, EditorConfigName);
+    }
+
+    /// <summary>
+    /// The words that name the version of git a review read the setting a finding names from: the staged changes and a push
+    /// are judged by the settings git holds, whose lines need not be those of the files on disk. Empty for a review of the
+    /// working folder and for a finding that names no setting of its own.
+    /// </summary>
+    private static string SettingVersionOf(FileGroupsRequest request, Finding finding)
+    {
+        if(request.Rules[finding].SettingSource == null)
+            return string.Empty;
+
+        switch(request.Kind)
+        {
+            case ReviewKind.Staged:
+                return " in the staged copy";
+            case ReviewKind.Push:
+                return PushedVersionOf(request.Result, finding);
+            default:
+                return string.Empty;
+        }
+    }
+
+    // a push of one change has its commit; otherwise the trees the finding was reported in say where it is
+    private static string PushedVersionOf(ReviewResult result, Finding finding)
+    {
+        if(result.CommitReviewed.Length > 0)
+            return " in commit " + ShortId(result.CommitReviewed);
+
+        var trees = result.TreesOf(finding);
+
+        if(trees.Count == 0)
+            return " in the pushed version";
+
+        var names = new List<string>(trees.Count);
+
+        foreach(var tree in trees)
+        {
+            names.Add(ShortId(tree));
+        }
+
+        return (names.Count == 1 ? " in tree " : " in trees ") + string.Join(" and ", names);
+    }
+
+    private static string ShortId(string id)
+    {
+        return id.Length <= ShortCommitLength ? id : id.AsSpan(0, ShortCommitLength).ToString();
     }
 
     /// <summary>

@@ -38,13 +38,20 @@ internal sealed class ListedCode
     public ProjectContext Project { get; set; }
 
     /// <summary>
-    /// The full path of a file as a key that tells the same file apart from the others: forward slashes, and no regard to
-    /// letter case, since the library names a file as the disk spells it and git as the commit spells it.
+    /// The file's style checks as they were prepared before the analysis: the checks that judge the file when it is judged
+    /// on its own, and why they could not be prepared. Nothing until the file was read.
+    /// </summary>
+    public CodeAnalysisRequest Prepared { get; set; }
+
+    /// <summary>
+    /// The full path of a file, with forward slashes, as a key. The library names a file as the disk spells it and git as
+    /// the commit spells it, so keys are compared with <see cref="ProjectFolders.PathComparer" />: without regard to letter
+    /// case only where the file system does not tell it apart.
     /// </summary>
     /// <param name="path">A full or relative path.</param>
     /// <returns>The key of the path.</returns>
     public static string KeyOf(string path)
     {
-        return Path.GetFullPath(path).Replace('\\', '/').ToUpperInvariant();
+        return Path.GetFullPath(path).Replace('\\', '/');
     }
 }

@@ -80,7 +80,7 @@ internal sealed class FileRules
 
             foreach(var rule in listing.Rules)
             {
-                rules.Add(WithEffects(rule, strictness));
+                rules.Add(rule.UnderStrictness(strictness));
             }
 
             return new FileRuleListing(listing.LanguageId, listing.File, rules, listing.Notes);
@@ -89,37 +89,5 @@ internal sealed class FileRules
         {
             throw new RuleChangeException(exception.Message);
         }
-    }
-
-    private static FileRule WithEffects(FileRule rule, Strictness strictness)
-    {
-        var main = rule.Main == null ? null : WithEffect(rule.Main, strictness);
-        var exceptions = new List<FileRulePlace>();
-
-        foreach(var place in rule.Exceptions)
-        {
-            exceptions.Add(WithEffect(place, strictness));
-        }
-
-        return new FileRule
-        {
-            Id = rule.Id,
-            Title = rule.Title,
-            File = rule.File,
-            Language = rule.Language,
-            Main = main,
-            Exceptions = exceptions,
-            IsUndescribed = rule.IsUndescribed
-        };
-    }
-
-    private static FileRulePlace WithEffect(FileRulePlace place, Strictness strictness)
-    {
-        if(place.State != FileRuleState.On)
-            return place;
-
-        var effect = strictness.EffectOf(place.Setting);
-
-        return place with { Severity = effect, State = !effect.HasValue ? FileRuleState.Off : FileRuleState.On };
     }
 }

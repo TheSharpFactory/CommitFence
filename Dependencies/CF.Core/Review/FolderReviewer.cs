@@ -22,6 +22,9 @@ namespace CF.Core.Review;
 /// that is not among them, such as a file of a project whose build adds other directives, is judged on its own with its own
 /// project and the run says so. When the folder cannot be judged as a whole, each listed
 /// file is judged on its own and the run says why.
+/// The style checks each listed file's .editorconfig files ask for, up to the repository's folder, are prepared before the
+/// analysis and made on the tree the rules are judged on; a file whose checks could not be prepared is judged by the rules
+/// and recorded as not reviewed.
 /// </remarks>
 internal sealed class FolderReviewer
 {
@@ -99,13 +102,15 @@ internal sealed class FolderReviewer
         var projects = request.Run.ProjectsOf(readable[0].Language, analysis, _fileSystem);
         var project = projects.ForFolder(request.TreeFolder, folder);
         var above = projects.SharedFilesFor(request.TreeFolder, folder);
+        var style = PrepareStyles(readable, projects, request.TreeFolder);
         var read = (HashSet<string>)null;
 
         request.Run.AddProjectNotes(project.Notes, request.TreeFolder);
 
         try
         {
-            var answer = analysis.AnalyzeFolder(folder, LeavingOut(project, request.Exclusions), above, rules);
+            var scope = LeavingOut(project, request.Exclusions);
+            var answer = style == null ? analysis.AnalyzeFolder(folder, scope, above, rules) : style.AnalyzeFolder(folder, scope, above, rules);
             var whole = new List<ListedCode>();
             var leftOut = new List<ListedCode>();
 
@@ -137,6 +142,27 @@ internal sealed class FolderReviewer
     }
 
     /// <summary>
+    /// Prepares the style checks of each file, one after another, and keeps on the file what came of it. The checks of the
+    /// files that could be prepared are one object, which judges the whole folder; a failure is the failed file's alone.
+    /// </summary>
+    /// <returns>The style checks; null when the language has none or no file's could be prepared.</returns>
+    private static IEditorConfigReview PrepareStyles(List<ListedCode> readable, ProjectContexts projects, string repositoryFolder)
+    {
+        var style = (IEditorConfigReview)null;
+
+        foreach(var file in readable)
+        {
+            file.Prepared = new CodeAnalysisRequest { File = new FileToReview(file.ReportedPath, file.FullPath) { Change = file.Change } };
+            file.Prepared.PrepareStyle(projects, repositoryFolder);
+
+            if(file.Prepared.Style != null)
+                style = file.Prepared.Style;
+        }
+
+        return style;
+    }
+
+    /// <summary>
     /// The project with the folders the analysis leaves out: a copy, so the project every other review of the run is given
     /// stays as it was read.
     /// </summary>
@@ -154,7 +180,7 @@ internal sealed class FolderReviewer
     /// </summary>
     private static HashSet<string> KeysOf(IReadOnlyList<string> filesRead)
     {
-        var keys = new HashSet<string>(StringComparer.Ordinal);
+        var keys = new HashSet<string>(ProjectFolders.PathComparer());
 
         foreach(var path in filesRead)
         {
@@ -242,13 +268,13 @@ internal sealed class FolderReviewer
     }
 
     /// <summary>
-    /// Keeps the findings of the listed files whose rule is for the file, under the path in the repository, and gives each
-    /// listed file its coverage.
+    /// Keeps the findings of the listed files, under the path in the repository, those of a team rule only when the rule is
+    /// for the file, and gives each listed file its coverage.
     /// </summary>
     private static void ReportFolderFindings(IReadOnlyList<Finding> findings, List<ListedCode> readable, FolderReviewRequest request)
     {
         var ruleOf = RulesById(request.Rules);
-        var ofFile = new Dictionary<string, List<Finding>>(StringComparer.Ordinal);
+        var ofFile = new Dictionary<string, List<Finding>>(ProjectFolders.PathComparer());
 
         foreach(var finding in findings)
         {
@@ -271,7 +297,7 @@ internal sealed class FolderReviewer
             if(ofFile.TryGetValue(ListedCode.KeyOf(file.FullPath), out var found))
                 request.Run.AddFindings(ForTheFile(found, file, ruleOf));
 
-            request.Run.AddCoverage(file.ReportedPath, CoverageStatus.Reviewed, string.Empty);
+            AddJudged(file, request.Run);
         }
     }
 
@@ -281,13 +307,29 @@ internal sealed class FolderReviewer
 
         foreach(var finding in found)
         {
-            if(ruleOf.TryGetValue(finding.RuleId, out var rule) && !PathFilter.Matches(rule.Paths, file.ReportedPath))
+            // the paths of a team rule say nothing about a check an .editorconfig file asks for, whatever its ID
+            if(finding.Source != FindingSource.EditorConfig && ruleOf.TryGetValue(finding.RuleId, out var rule) && !PathFilter.Matches(rule.Paths, file.ReportedPath))
                 continue;
 
             reported.Add(finding.InFile(file.ReportedPath));
         }
 
         return reported;
+    }
+
+    // one entry for a file that the rules judged: why its style checks were not made, or that it was reviewed
+    private static void AddJudged(ListedCode file, ReviewRun run)
+    {
+        var failure = file.Prepared.StyleFailure;
+
+        if(failure == null)
+        {
+            run.AddCoverage(file.ReportedPath, CoverageStatus.Reviewed, string.Empty);
+        }
+        else
+        {
+            run.AddCoverage(file.ReportedPath, CoverageStatus.Failed, failure);
+        }
     }
 
     private static Dictionary<string, RuleDefinition> RulesById(IReadOnlyList<RuleDefinition> rules)
@@ -335,13 +377,13 @@ internal sealed class FolderReviewer
         {
             var reported = new List<Finding>();
 
-            foreach(var finding in analysis.AnalyzeFile(file.FullPath, file.Project, rules))
+            foreach(var finding in AnalyzeAlone(analysis, file, rules, run))
             {
                 reported.Add(finding.InFile(path));
             }
 
             run.AddFindings(reported);
-            run.AddCoverage(path, CoverageStatus.Reviewed, string.Empty);
+            AddJudged(file, run);
         }
         catch(CodeReadException exception)
         {
@@ -359,6 +401,22 @@ internal sealed class FolderReviewer
         {
             run.AddCoverage(path, CoverageStatus.Failed, "cannot be read: " + exception.Message);
         }
+    }
+
+    // the rules and the prepared style checks in one reading, or the rules alone when the file has no style checks
+    private static IReadOnlyList<Finding> AnalyzeAlone(ICodeAnalysis analysis, ListedCode file, List<RuleDefinition> rules, ReviewRun run)
+    {
+        var style = file.Prepared.Style;
+
+        if(style == null)
+            return analysis.AnalyzeFile(file.FullPath, file.Project, rules);
+
+        var findings = style.AnalyzeFile(file.Prepared.StyleFile, file.Project, rules, out var note);
+
+        if(note != null)
+            run.AddNote($"{file.ReportedPath}: {note}.");
+
+        return findings;
     }
 
     private static void NotJudged(List<ListedCode> readable, string reason, ReviewRun run)
@@ -406,7 +464,7 @@ internal sealed class FolderReviewer
 
     private static bool HoldsAFileGitDoesNotList(List<ListedCode> readable, HashSet<string> read)
     {
-        var listed = new HashSet<string>(StringComparer.Ordinal);
+        var listed = new HashSet<string>(ProjectFolders.PathComparer());
 
         foreach(var file in readable)
         {

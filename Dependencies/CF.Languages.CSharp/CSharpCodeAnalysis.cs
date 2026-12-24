@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CF.Analysis;
 using CF.Analysis.Catalog.Types;
+using CF.Analysis.Style;
 using CF.Core.Findings;
 using CF.Core.Fixes;
 using CF.Core.Rules;
@@ -14,7 +15,7 @@ namespace CF.Languages.CSharp;
 /// <summary>
 /// Judges C# code against the rules with the analysis library: it reads the code with no build and writes nothing.
 /// </summary>
-public sealed class CSharpCodeAnalysis : ICodeAnalysis
+public sealed class CSharpCodeAnalysis : ICodeAnalysis, IEditorConfigAnalysis
 {
     private static string CompilerWarningsReason { get; } = "the rule judges the compiler's warnings, which CommitFence does not report";
 
@@ -149,6 +150,18 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis
         {
             throw new AnalysisNotReadyException(exception.Message);
         }
+    }
+
+    /// <inheritdoc />
+    public bool IsEditorConfigRoot(string text)
+    {
+        return EditorConfigStyle.IsRoot(text);
+    }
+
+    /// <inheritdoc />
+    public IEditorConfigReview CreateEditorConfigReview(string repositoryFolder)
+    {
+        return new CSharpEditorConfigReview(repositoryFolder);
     }
 
     /// <inheritdoc />

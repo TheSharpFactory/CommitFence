@@ -54,6 +54,12 @@ internal sealed class GitTreeFileStore : IProjectFileStore
         return _git.ReadFile(_repository, Key, relative);
     }
 
+    /// <remarks>The blob of the tree under review, with the failures of git as <see cref="ReadText"/> has them.</remarks>
+    public string ReadConfig(string repositoryFolder, string absolutePath)
+    {
+        return ReadText(absolutePath);
+    }
+
     private Dictionary<string, List<string>> ListTree()
     {
         var folders = new Dictionary<string, List<string>>(ProjectFolders.PathComparer());

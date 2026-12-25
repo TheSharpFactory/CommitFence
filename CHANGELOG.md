@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.0.0.29 - 2026-12-25
+- Report expression-body preferences in CLI and desktop C# reviews
+  Run the configured .editorconfig checks on each selected file using its
+  existing Roslyn model. Merge folder findings in source order and report
+  an unresolved lambda binding once per review. Keep the displayed location
+  separate from the body range used to narrow Git changes.
+  Cover staged and working settings, nested preferences, diagnostic severity,
+  body-only edits and desktop rule origins. Use spans in the declaration test
+  helper. Document the supported IDs, language requirements and the cases
+  where a safe conversion cannot be established.
+- Check C# expression bodies without changing which delegate a lambda selects
+  Add the declaration, property, indexer, event and accessor checks for
+  eligible one-statement bodies. Give the owning property or indexer
+  precedence so a single getter does not produce competing suggestions.
+  Use the existing semantic model for lambdas that need binding evidence.
+  Suppress suggestions that could change an inferred delegate or overload,
+  including implicit arrays and conditional calls on partial receivers.
+  Cover each handler with focused compiler-backed tests. The next change
+  connects these checks to the file review.
+- Read C# expression-body preferences from .editorconfig
+  Resolve the eight explicit preferences and their nine diagnostic severities
+  for each file, including separate operator and conversion settings. Preserve
+  the priority of eligible property and indexer conversions over accessors.
+  Add shared checks for language support, conditional directives and single-line
+  expressions. Keep diagnostic locations separate from the code that must
+  intersect a change. Cover the settings and syntax decisions with focused tests.
+  This prepares the checks for the individual declaration and lambda handlers.
+
 ## 1.0.0.28 - 2026-12-25
 - Check C# namespaces, using placement and modifier order from .editorconfig
   Report IDE0160 and IDE0161, IDE0065 and IDE0036 in CLI and desktop reviews.

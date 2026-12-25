@@ -270,7 +270,7 @@ public static class CodeAnalyzer
 
         using(var analysis = new ProjectAnalysis(SourceOf(paths, null, Array.Empty<string>())))
         {
-            reading = projects.Choose(paths, projectFolders, analysis);
+            reading = projects.Choose(paths, projectFolders, analysis, checks);
 
             // the compilation the groups were chosen in is the one the largest group is judged in, when it reads every file
             if(reading.Groups[0].Sources.Count == paths.Count)

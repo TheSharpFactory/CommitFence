@@ -51,18 +51,24 @@ public sealed class ProjectContext
     public IReadOnlyList<ProjectNote> Notes { get; }
 
     /// <summary>
+    /// The oldest version of the language any build of the project compiles its code as, such as 10.0; null when the texts
+    /// do not prove one, as for code with no project. A check that proposes newer syntax makes no proposal without it.
+    /// </summary>
+    public Version LanguageVersion { get; init; }
+
+    /// <summary>
     /// The folders the analysis of a folder leaves out: none of their files is read, project files and shared build files
     /// included. Null, as it is when the project is read, leaves nothing out. Only the analysis of a folder reads it.
     /// </summary>
     public FolderExclusions Exclusions { get; private init; }
 
     /// <summary>
-    /// A copy of this project that leaves out the folders given, with the same folder, files, directives and notes.
+    /// A copy of this project that leaves out the folders given, with everything else the same.
     /// </summary>
     /// <param name="exclusions">The folders to leave out; null leaves nothing out.</param>
     /// <returns>The new project; this one is not changed.</returns>
     public ProjectContext WithExclusions(FolderExclusions exclusions)
     {
-        return new ProjectContext(Folder, Files, Directives, Notes) { Exclusions = exclusions };
+        return new ProjectContext(Folder, Files, Directives, Notes) { LanguageVersion = LanguageVersion, Exclusions = exclusions };
     }
 }

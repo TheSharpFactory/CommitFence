@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using CF.Core.Rules;
@@ -10,11 +9,11 @@ using Microsoft.CodeAnalysis.Text;
 namespace CF.Analysis.Style;
 
 /// <summary>
-/// Reads what a chain of .editorconfig files says about a style check for a source file, the way the SDK's analyzer
-/// reads it. Nothing is read from disk.
+/// Reads what a chain of .editorconfig files says about the style checks for a source file, the way the SDK's analyzers
+/// read it. Nothing is read from disk.
 /// </summary>
 /// <remarks>
-/// The compiler's parser does not tell where a value came from. So each section line whose key can decide the check is
+/// The compiler's parser does not tell where a value came from. So each section line whose key can decide a check is
 /// given to it with a mark in front of that key, which names the file, the section and the line: the compiler's section
 /// matching then hands back each line that applies, not just the last one. The other section lines are left out. The
 /// caller gives the files of one folder's chain, outermost first, none from above the repository's folder. A file that
@@ -24,7 +23,14 @@ internal sealed class EditorConfigStyle
 {
     private static string Marker { get; } = "cf.";
     private static string BlankLinesKey { get; } = "dotnet_style_allow_multiple_blank_lines_experimental";
-    private static string BlankLinesIdKey { get; } = "dotnet_diagnostic.IDE2000.severity";
+    private static string NamespaceKey { get; } = "csharp_style_namespace_declarations";
+    private static string UsingKey { get; } = "csharp_using_directive_placement";
+    private static string ModifiersKey { get; } = "csharp_preferred_modifier_order";
+    private static string BlankLinesId { get; } = "IDE2000";
+    private static string BlockNamespaceId { get; } = "IDE0160";
+    private static string FileNamespaceId { get; } = "IDE0161";
+    private static string UsingId { get; } = "IDE0065";
+    private static string ModifiersId { get; } = "IDE0036";
     private static string CategoryKey { get; } = "dotnet_analyzer_diagnostic.category-Style.severity";
     private static string GeneralKey { get; } = "dotnet_analyzer_diagnostic.severity";
     private static string GeneratedKey { get; } = "generated_code";
@@ -32,9 +38,29 @@ internal sealed class EditorConfigStyle
     private static string PreambleSource { get; } = "/preamble/source.cs";
     private static string Unset { get; } = "unset";
 
+    /// <summary>The keys that can decide a check.</summary>
+    private static string[] Keys { get; } = new string[]
+    {
+        BlankLinesKey,
+        NamespaceKey,
+        UsingKey,
+        ModifiersKey,
+        SeverityKeyOf(BlankLinesId),
+        SeverityKeyOf(BlockNamespaceId),
+        SeverityKeyOf(FileNamespaceId),
+        SeverityKeyOf(UsingId),
+        SeverityKeyOf(ModifiersId),
+        CategoryKey,
+        GeneralKey,
+        GeneratedKey
+    };
+
     private readonly IReadOnlyList<ProjectFileText> _configs;
     private readonly List<TextLineCollection> _lines = new List<TextLineCollection>();
     private readonly AnalyzerConfigSet _set;
+
+    // by the list as the preference writes it: most files of a repository share one
+    private readonly Dictionary<string, ModifierOrder> _orders = new Dictionary<string, ModifierOrder>(StringComparer.Ordinal);
 
     public EditorConfigStyle(IReadOnlyList<ProjectFileText> configs)
     {
@@ -78,98 +104,249 @@ internal sealed class EditorConfigStyle
     }
 
     /// <summary>
-    /// The IDE2000 check for a source file, or null when it is off. It is off for a file that a "generated_code = true"
-    /// line covers, whatever the other lines say.
+    /// The checks for a source file. All are off for a file that a "generated_code = true" line covers, whatever the
+    /// other lines say. A check without a preference is off, whatever severity is set for it.
     /// </summary>
     /// <param name="absoluteSourcePath">The file's full path, spelled as the paths of the .editorconfig files are.</param>
-    /// <exception cref="AnalysisNotReadyException">A line that decides the check has a value that cannot be read.</exception>
-    public StyleOption MultipleBlankLinesFor(string absoluteSourcePath)
+    /// <exception cref="AnalysisNotReadyException">A line that decides a check has a value that cannot be read.</exception>
+    public StyleOptions ForFile(string absoluteSourcePath)
     {
-        var options = _set.GetOptionsForSourcePath(absoluteSourcePath).AnalyzerOptions;
+        var lines = LinesFor(absoluteSourcePath);
 
-        // ahead of the preference: nothing of a generated file is checked, so a misspelled value does not matter there
-        if(IsMarkedGenerated(options))
-            return null;
+        // ahead of the preferences: nothing of a generated file is checked, so a misspelled value does not matter there
+        if(IsMarkedGenerated(lines))
+            return StyleOptions.AllOff;
 
-        var preference = Last(LinesOf(options, BlankLinesKey));
-
-        if(preference == null || Is(preference.Value, Unset))
-            return null;
-
-        var colon = preference.Value.AsSpan().IndexOf(':');
-        var flagLength = colon < 0 ? preference.Value.Length : colon;
-
-        if(!bool.TryParse(preference.Value.AsSpan(0, flagLength).Trim(), out var allowed))
-            throw Unreadable(preference, BlankLinesKey);
-
-        var inline = (string)null;
-
-        // the compiler reads the severity behind the colon in lower case only
-        if(colon >= 0)
+        return new StyleOptions
         {
-            inline = preference.Value.AsSpan(colon + 1).Trim().ToString();
-
-            if(!IsSeverity(inline, StringComparison.Ordinal))
-                throw Unreadable(preference, BlankLinesKey);
-        }
-
-        // "none" behind the colon turns the check off, whatever else sets a severity
-        if(allowed || string.CompareOrdinal(inline, "none") == 0)
-            return null;
-
-        return WithSeverity(options, Setting(preference, BlankLinesKey), inline);
+            MultipleBlankLines = MultipleBlankLines(lines),
+            NamespaceDeclaration = NamespaceDeclaration(lines),
+            UsingPlacement = UsingPlacement(lines),
+            ModifierOrder = Modifiers(lines)
+        };
     }
 
     /// <summary>
     /// As for the compiler, only a value that reads as true or false counts. Neither the file's name nor its text is
     /// looked at.
     /// </summary>
-    private static bool IsMarkedGenerated(ImmutableDictionary<string, string> options)
+    private static bool IsMarkedGenerated(Dictionary<string, List<MarkedSetting>> lines)
     {
-        var line = Last(LinesOf(options, GeneratedKey));
+        var line = Last(lines, GeneratedKey);
 
         return line != null && bool.TryParse(line.Value, out var generated) && generated;
     }
 
-    /// <summary>
-    /// The first of the rule's own line, the Style line and the line for all analyzers that sets a severity decides;
-    /// without one, the severity behind the preference's colon does.
-    /// </summary>
-    private StyleOption WithSeverity(ImmutableDictionary<string, string> options, StyleSetting preference, string inline)
+    private StyleOption MultipleBlankLines(Dictionary<string, List<MarkedSetting>> lines)
     {
-        var key = BlankLinesIdKey;
-        var line = SetByLastSection(LinesOf(options, key));
+        var preference = PreferenceOf(lines, BlankLinesKey);
+
+        if(preference == null)
+            return null;
+
+        if(!bool.TryParse(ValueOf(preference), out var allowed))
+            throw Unreadable(preference);
+
+        if(allowed)
+            return null;
+
+        return OptionOf(lines, preference, StylePreference.NoMultipleBlankLines, null);
+    }
+
+    private StyleOption NamespaceDeclaration(Dictionary<string, List<MarkedSetting>> lines)
+    {
+        var preference = PreferenceOf(lines, NamespaceKey);
+
+        if(preference == null)
+            return null;
+
+        var value = ValueOf(preference);
+
+        if(value.SequenceEqual("file_scoped"))
+            return OptionOf(lines, preference, StylePreference.FileScopedNamespace, null);
+
+        if(value.SequenceEqual("block_scoped"))
+            return OptionOf(lines, preference, StylePreference.BlockScopedNamespace, null);
+
+        throw Unreadable(preference);
+    }
+
+    private StyleOption UsingPlacement(Dictionary<string, List<MarkedSetting>> lines)
+    {
+        var preference = PreferenceOf(lines, UsingKey);
+
+        if(preference == null)
+            return null;
+
+        var value = ValueOf(preference);
+
+        if(value.SequenceEqual("outside_namespace"))
+            return OptionOf(lines, preference, StylePreference.UsingsOutsideNamespace, null);
+
+        if(value.SequenceEqual("inside_namespace"))
+            return OptionOf(lines, preference, StylePreference.UsingsInsideNamespace, null);
+
+        if(value.SequenceEqual("outside_namespace_ignoring_aliases"))
+            return OptionOf(lines, preference, StylePreference.UsingsOutsideNamespaceIgnoringAliases, null);
+
+        throw Unreadable(preference);
+    }
+
+    private StyleOption Modifiers(Dictionary<string, List<MarkedSetting>> lines)
+    {
+        var preference = PreferenceOf(lines, ModifiersKey);
+
+        if(preference == null)
+            return null;
+
+        return OptionOf(lines, preference, StylePreference.ModifiersInOrder, OrderOf(preference));
+    }
+
+    private ModifierOrder OrderOf(StyleSetting preference)
+    {
+        var list = ValueOf(preference).ToString();
+
+        if(_orders.TryGetValue(list, out var order))
+            return order;
+
+        order = ModifierOrder.Read(list);
+
+        if(order == null)
+            throw Unreadable(preference);
+
+        _orders.Add(list, order);
+
+        return order;
+    }
+
+    /// <summary>
+    /// The line of a preference that applies, or null when there is none or it is unset.
+    /// </summary>
+    /// <exception cref="AnalysisNotReadyException">The word behind its colon is not a severity.</exception>
+    private StyleSetting PreferenceOf(Dictionary<string, List<MarkedSetting>> lines, string key)
+    {
+        var line = Last(lines, key);
+
+        if(!Sets(line))
+            return null;
+
+        var preference = Setting(line, key);
+        var suffix = SuffixOf(preference);
+
+        // the compiler reads the severity behind the colon in lower case only
+        if(suffix != null && !IsSeverity(suffix, StringComparison.Ordinal))
+            throw Unreadable(preference);
+
+        return preference;
+    }
+
+    private static ReadOnlySpan<char> ValueOf(StyleSetting preference)
+    {
+        var value = preference.Value.AsSpan();
+        var colon = value.IndexOf(':');
+
+        return colon < 0 ? value : value.Slice(0, colon).Trim();
+    }
+
+    /// <summary>
+    /// The word behind the preference's colon, or null without a colon.
+    /// </summary>
+    private static string SuffixOf(StyleSetting preference)
+    {
+        var value = preference.Value.AsSpan();
+        var colon = value.IndexOf(':');
+
+        return colon < 0 ? null : value.Slice(colon + 1).Trim().ToString();
+    }
+
+    /// <summary>
+    /// The check with its severity, or null when that reports nothing.
+    /// </summary>
+    private StyleOption OptionOf(Dictionary<string, List<MarkedSetting>> lines, StyleSetting preference, StylePreference choice, ModifierOrder order)
+    {
+        var id = IdOf(choice);
+        var suffix = SuffixOf(preference);
+
+        // "none" behind the colon turns the check off, whatever else sets a severity
+        if(string.CompareOrdinal(suffix, "none") == 0)
+            return null;
+
+        var line = SeverityLineOf(lines, id);
+        var severity = line == null ? suffix : line.Value.ToLowerInvariant();
+
+        // no severity, "none", "silent" and "refactoring" report nothing
+        if(!IsReported(severity))
+            return null;
+
+        return new StyleOption
+        {
+            Id = id,
+            Choice = choice,
+            Order = order,
+            HasVisibleSuffix = IsReported(suffix),
+            Severity = severity,
+            Preference = preference,
+            SeveritySource = line == null ? preference : line
+        };
+    }
+
+    private static string IdOf(StylePreference choice)
+    {
+        switch(choice)
+        {
+            case StylePreference.NoMultipleBlankLines:
+                return BlankLinesId;
+            case StylePreference.BlockScopedNamespace:
+                return BlockNamespaceId;
+            case StylePreference.FileScopedNamespace:
+                return FileNamespaceId;
+            case StylePreference.UsingsInsideNamespace:
+            case StylePreference.UsingsOutsideNamespace:
+            case StylePreference.UsingsOutsideNamespaceIgnoringAliases:
+                return UsingId;
+            case StylePreference.ModifiersInOrder:
+                return ModifiersId;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(choice), choice, null);
+        }
+    }
+
+    /// <summary>
+    /// The first of the rule's own line, the Style line and the line for all analyzers that sets a severity, or null
+    /// when the severity is left to the preference.
+    /// </summary>
+    private StyleSetting SeverityLineOf(Dictionary<string, List<MarkedSetting>> lines, string id)
+    {
+        var key = SeverityKeyOf(id);
+        var line = SetByLastSection(lines, key);
 
         if(!Sets(line))
         {
             key = CategoryKey;
-            line = Last(LinesOf(options, key));
+            line = Last(lines, key);
         }
 
         if(!Sets(line))
         {
             key = GeneralKey;
-            line = Last(LinesOf(options, key));
+            line = Last(lines, key);
         }
 
-        var word = inline;
-        var source = preference;
-
-        // "default" ends the search and leaves the severity to the preference
-        if(Sets(line) && !Is(line.Value, "default"))
-        {
-            if(!IsSeverity(line.Value, StringComparison.OrdinalIgnoreCase))
-                throw Unreadable(line, key);
-
-            word = line.Value.ToLowerInvariant();
-            source = Setting(line, key);
-        }
-
-        // no severity, "none", "silent" and "refactoring" report nothing
-        if(!IsReported(word))
+        // "default" ends the search
+        if(!Sets(line) || Is(line.Value, "default"))
             return null;
 
-        return new StyleOption { Severity = word, Preference = preference, SeveritySource = source };
+        var setting = Setting(line, key);
+
+        if(!IsSeverity(line.Value, StringComparison.OrdinalIgnoreCase))
+            throw Unreadable(setting);
+
+        return setting;
+    }
+
+    private static string SeverityKeyOf(string id)
+    {
+        return "dotnet_diagnostic." + id + ".severity";
     }
 
     private static bool Sets(MarkedSetting line)
@@ -188,9 +365,12 @@ internal sealed class EditorConfigStyle
     /// The compiler skips an "unset" severity of a rule's own line, so an earlier section's severity stays. Within one
     /// section the last line is the one it sets.
     /// </summary>
-    private static MarkedSetting SetByLastSection(List<MarkedSetting> lines)
+    private static MarkedSetting SetByLastSection(Dictionary<string, List<MarkedSetting>> linesByKey, string key)
     {
         var held = (MarkedSetting)null;
+
+        if(!linesByKey.TryGetValue(key, out var lines))
+            return null;
 
         for(var i = 0; i < lines.Count; i++)
         {
@@ -206,20 +386,20 @@ internal sealed class EditorConfigStyle
         return held;
     }
 
-    private static MarkedSetting Last(List<MarkedSetting> lines)
+    private static MarkedSetting Last(Dictionary<string, List<MarkedSetting>> linesByKey, string key)
     {
-        if(lines.Count == 0)
-            return null;
-
-        return lines[lines.Count - 1];
+        return linesByKey.TryGetValue(key, out var lines) ? lines[lines.Count - 1] : null;
     }
 
-    private static List<MarkedSetting> LinesOf(ImmutableDictionary<string, string> options, string key)
+    /// <summary>
+    /// The marked lines that apply to a source file, by their key, each list in the order the lines apply.
+    /// </summary>
+    private Dictionary<string, List<MarkedSetting>> LinesFor(string absoluteSourcePath)
     {
-        var lines = new List<MarkedSetting>();
+        var linesByKey = new Dictionary<string, List<MarkedSetting>>(StringComparer.OrdinalIgnoreCase);
 
         // a marked key reads cf.<file>.<header line>.<line>.<key>
-        foreach(var pair in options)
+        foreach(var pair in _set.GetOptionsForSourcePath(absoluteSourcePath).AnalyzerOptions)
         {
             var rest = pair.Key.AsSpan();
 
@@ -231,13 +411,23 @@ internal sealed class EditorConfigStyle
             if(!TryTakeNumber(ref rest, out var config) || !TryTakeNumber(ref rest, out var header) || !TryTakeNumber(ref rest, out var line))
                 continue;
 
-            if(rest.Equals(key, StringComparison.OrdinalIgnoreCase))
-                lines.Add(new MarkedSetting(config, header, line, pair.Value));
+            var key = rest.ToString();
+
+            if(!linesByKey.TryGetValue(key, out var lines))
+            {
+                lines = new List<MarkedSetting>();
+                linesByKey.Add(key, lines);
+            }
+
+            lines.Add(new MarkedSetting(config, header, line, pair.Value));
         }
 
-        lines.Sort(MarkedSetting.Order);
+        foreach(var lines in linesByKey.Values)
+        {
+            lines.Sort(MarkedSetting.Order);
+        }
 
-        return lines;
+        return linesByKey;
     }
 
     private static bool TryTakeNumber(ref ReadOnlySpan<char> rest, out int number)
@@ -285,15 +475,17 @@ internal sealed class EditorConfigStyle
     }
 
     /// <summary>
-    /// Whether a line begins like one of the keys this check reads. The compiler's parser still reads its key and value.
+    /// Whether a line begins like one of the keys the checks read. The compiler's parser still reads its key and value.
     /// </summary>
     private static bool MayDecide(ReadOnlySpan<char> line)
     {
-        return line.StartsWith(BlankLinesKey, StringComparison.OrdinalIgnoreCase)
-            || line.StartsWith(BlankLinesIdKey, StringComparison.OrdinalIgnoreCase)
-            || line.StartsWith(CategoryKey, StringComparison.OrdinalIgnoreCase)
-            || line.StartsWith(GeneralKey, StringComparison.OrdinalIgnoreCase)
-            || line.StartsWith(GeneratedKey, StringComparison.OrdinalIgnoreCase);
+        foreach(var key in Keys)
+        {
+            if(line.StartsWith(key, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -348,9 +540,9 @@ internal sealed class EditorConfigStyle
         return new StyleSetting { File = _configs[line.Config].Path, Section = section, Key = key, Value = line.Value, Line = line.Line + 1 };
     }
 
-    private AnalysisNotReadyException Unreadable(MarkedSetting line, string key)
+    private static AnalysisNotReadyException Unreadable(StyleSetting setting)
     {
-        var message = string.Create(CultureInfo.InvariantCulture, $"{_configs[line.Config].Path}, line {line.Line + 1}: the value of {key} cannot be read.");
+        var message = string.Create(CultureInfo.InvariantCulture, $"{setting.File}, line {setting.Line}: the value of {setting.Key} cannot be read.");
 
         return new AnalysisNotReadyException(message);
     }

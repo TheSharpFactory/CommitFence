@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using CF.Adapters.Git;
@@ -9,6 +10,7 @@ using CF.Adapters.Storage;
 using CF.App.Review;
 using CF.App.Tests.Support;
 using CF.App.Tests.Support.Review;
+using CF.Cli.Console;
 using CF.Composition;
 using CF.Core.Code;
 using CF.Core.Rules;
@@ -142,6 +144,101 @@ public sealed class EditorConfigFindingTests
 
             AssertOpensNothing(model, "in commit " + head, shownRules);
         }
+    }
+
+    /// <summary>
+    /// The checks of namespaces, using directives and modifiers: the desktop's folder review and the command line's review
+    /// of the whole repository report the same findings, and each finding on the desktop opens the line that gave its
+    /// effect. The nested file asks for the other form of namespace, sets a severity alone for the modifiers and leaves the
+    /// using directives to the root's file.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TheDesktopAndTheCommandLineAgreeAndEachFindingOpensItsOwnSetting()
+    {
+        using(var repository = new SandboxedRepository())
+        {
+            repository.Write("commitfence.json", /*lang=json,strict*/ """{ "rules": [] }""");
+            repository.Write("App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+            repository.Write(RootConfigPath, "[*.cs]\ncsharp_style_namespace_declarations = file_scoped:warning\n"
+                + "csharp_using_directive_placement = outside_namespace:warning\ncsharp_preferred_modifier_order = public,static:warning\n");
+            repository.Write(NestedConfigPath, "[*.cs]\ndotnet_diagnostic.IDE0036.severity = error\ncsharp_style_namespace_declarations = block_scoped:error\n");
+            repository.Write(TopPath, "namespace Shop\n{\n    using System;\n\n    static public class Top\n    {\n    }\n}\n");
+            repository.Write(NestedPath, "namespace Shop;\n\nusing System;\n\nstatic public class Nested\n{\n}\n");
+            repository.Git("add", "-A");
+            repository.Git("commit", "-q", "-m", "baseline");
+            var shownRules = new List<string>();
+
+            var model = await ReviewAsync(repository, 2, shownRules);
+            var command = repository.RunCommandLine("review", "--all", "--format", "sarif", "--output", repository.ReportPath);
+
+            var expected = new string[]
+            {
+                "Top.cs(1): IDE0161 warning",
+                "Top.cs(3): IDE0065 warning",
+                "Top.cs(5): IDE0036 warning",
+                "src/Nested.cs(1): IDE0160 error",
+                "src/Nested.cs(3): IDE0065 warning",
+                "src/Nested.cs(5): IDE0036 error"
+            };
+
+            Assert.True(command.ExitCode == 1, command.Output + command.Error);
+            Assert.Equal(expected, CommandLineFindings(repository.ReportPath));
+
+            var settings = new string[] { ".editorconfig:2", ".editorconfig:3", ".editorconfig:4", "src/.editorconfig:3", ".editorconfig:3", "src/.editorconfig:2" };
+
+            AssertDesktopFindings(model, repository, expected, settings);
+        }
+    }
+
+    /// <summary>
+    /// The desktop lists the findings expected, and each names, and opens, the setting at its place in the other list.
+    /// </summary>
+    private static void AssertDesktopFindings(ReviewViewModel model, SandboxedRepository repository, string[] expected, string[] settings)
+    {
+        // by the folder git names: the temporary folder may be reached through a link, which git resolves
+        var root = repository.Git("rev-parse", "--show-toplevel").TrimEnd('\r', '\n');
+        var opened = new OpenLineRequests();
+        var found = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+        model.OpenLineRequested += opened.OnOpenLineRequested;
+
+        foreach(var group in model.FileGroups)
+        {
+            foreach(var finding in group.Findings)
+            {
+                finding.OpenLineCommand.Execute(null);
+
+                var file = Path.GetRelativePath(root, opened.Last.Path).Replace('\\', '/');
+
+                Assert.StartsWith("From " + file + ", set for *.cs on line " + opened.Last.Line + ",", finding.SourceLine, StringComparison.Ordinal);
+                found.Add(Place(group.Path, finding.Line.Value, finding.RuleId, finding.IsBlock ? "error" : "warning"), file + ":" + opened.Last.Line);
+            }
+        }
+
+        Assert.Equal(expected, found.Keys);
+        Assert.Equal(settings, found.Values);
+    }
+
+    private static List<string> CommandLineFindings(string reportPath)
+    {
+        var log = Assert.IsType<SarifLog>(JsonSerializer.Deserialize(File.ReadAllText(reportPath), SarifJsonContext.Default.SarifLog));
+        var found = new List<string>();
+
+        foreach(var result in Assert.Single(log.Runs).Results)
+        {
+            var place = Assert.Single(result.Locations).PhysicalLocation;
+
+            found.Add(Place(place.ArtifactLocation.Uri, place.Region.StartLine, result.RuleId, result.Level));
+        }
+
+        found.Sort(string.CompareOrdinal);
+
+        return found;
+    }
+
+    private static string Place(string path, int line, string ruleId, string level)
+    {
+        return $"{path}({line}): {ruleId} {level}";
     }
 
     private static void CommitBaseline(SandboxedRepository repository)

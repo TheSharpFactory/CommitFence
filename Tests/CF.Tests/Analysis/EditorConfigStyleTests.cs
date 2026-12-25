@@ -42,12 +42,12 @@ public sealed class EditorConfigStyleTests
         var style = Style("root = true\n[*.cs]\ndotnet_analyzer_diagnostic.category-Style.severity = error\nindent_size = 4\n# blank lines\n"
             + Option + " = false:warning # a note\n[*.json]\n" + Option + " = true\n");
 
-        var option = style.MultipleBlankLinesFor("/repo/A.cs");
+        var option = style.ForFile("/repo/A.cs").MultipleBlankLines;
 
         Assert.Equal("error", option.Severity);
         Assert.Equal(RootPath + ":6 [*.cs] " + Option + "=false:warning", Origin(option.Preference));
         Assert.Equal(RootPath + ":3 [*.cs] dotnet_analyzer_diagnostic.category-Style.severity=error", Origin(option.SeveritySource));
-        Assert.Null(style.MultipleBlankLinesFor("/repo/a.txt"));
+        Assert.Null(style.ForFile("/repo/a.txt").MultipleBlankLines);
     }
 
     /// <summary>
@@ -58,8 +58,8 @@ public sealed class EditorConfigStyleTests
     {
         var style = Style("[*.cs]\n" + Option + " = false:warning\n[Special.cs]\n" + Option + " = false:warning\n");
 
-        var plain = style.MultipleBlankLinesFor("/repo/Plain.cs");
-        var special = style.MultipleBlankLinesFor("/repo/Special.cs");
+        var plain = style.ForFile("/repo/Plain.cs").MultipleBlankLines;
+        var special = style.ForFile("/repo/Special.cs").MultipleBlankLines;
 
         Assert.Equal(2, plain.Preference.Line);
         Assert.Equal("Special.cs", special.Preference.Section);
@@ -75,10 +75,10 @@ public sealed class EditorConfigStyleTests
     {
         var root = "root = true\n[*.cs]\n" + Option + " = false:warning\ndotnet_diagnostic.IDE2000.severity = error\n";
 
-        var overridden = Style(root, "[*.cs]\ndotnet_diagnostic.ide2000.severity = suggestion\n").MultipleBlankLinesFor("/repo/child/A.cs");
-        var unsetPreference = Style(root, "[*.cs]\n" + Option + " = UNSET\n").MultipleBlankLinesFor("/repo/child/A.cs");
-        var unsetSeverity = Style(root, "[*.cs]\ndotnet_diagnostic.IDE2000.severity = unset\n").MultipleBlankLinesFor("/repo/child/A.cs");
-        var startedOver = Style(root, "root = true\n[*.cs]\nindent_size = 2\n").MultipleBlankLinesFor("/repo/child/A.cs");
+        var overridden = Style(root, "[*.cs]\ndotnet_diagnostic.ide2000.severity = suggestion\n").ForFile("/repo/child/A.cs").MultipleBlankLines;
+        var unsetPreference = Style(root, "[*.cs]\n" + Option + " = UNSET\n").ForFile("/repo/child/A.cs").MultipleBlankLines;
+        var unsetSeverity = Style(root, "[*.cs]\ndotnet_diagnostic.IDE2000.severity = unset\n").ForFile("/repo/child/A.cs").MultipleBlankLines;
+        var startedOver = Style(root, "root = true\n[*.cs]\nindent_size = 2\n").ForFile("/repo/child/A.cs").MultipleBlankLines;
 
         Assert.Equal("suggestion", overridden.Severity);
         Assert.Equal(ChildPath, overridden.SeveritySource.File);
@@ -98,12 +98,12 @@ public sealed class EditorConfigStyleTests
             + "[{Made,Kept,Reset,Broken}.cs]\nGenerated_Code = TRUE\n";
         var style = Style(root, "[Kept.cs]\ngenerated_code = false\n[Reset.cs]\ngenerated_code = unset\n");
 
-        Assert.Null(style.MultipleBlankLinesFor("/repo/Made.cs"));
-        Assert.Null(style.MultipleBlankLinesFor("/repo/Broken.cs"));
-        Assert.Null(style.MultipleBlankLinesFor("/repo/child/Made.cs"));
-        Assert.Equal("error", style.MultipleBlankLinesFor("/repo/Plain.cs").Severity);
-        Assert.Equal("error", style.MultipleBlankLinesFor("/repo/child/Kept.cs").Severity);
-        Assert.Equal("error", style.MultipleBlankLinesFor("/repo/child/Reset.cs").Severity);
+        Assert.Null(style.ForFile("/repo/Made.cs").MultipleBlankLines);
+        Assert.Null(style.ForFile("/repo/Broken.cs").MultipleBlankLines);
+        Assert.Null(style.ForFile("/repo/child/Made.cs").MultipleBlankLines);
+        Assert.Equal("error", style.ForFile("/repo/Plain.cs").MultipleBlankLines.Severity);
+        Assert.Equal("error", style.ForFile("/repo/child/Kept.cs").MultipleBlankLines.Severity);
+        Assert.Equal("error", style.ForFile("/repo/child/Reset.cs").MultipleBlankLines.Severity);
     }
 
     /// <summary>
@@ -140,7 +140,7 @@ public sealed class EditorConfigStyleTests
     {
         var text = "[*.cs]\n" + Option + " = " + preference + "\n" + severities + "\n";
 
-        var option = Style(text).MultipleBlankLinesFor("/repo/A.cs");
+        var option = Style(text).ForFile("/repo/A.cs").MultipleBlankLines;
 
         var severity = option == null ? "" : option.Severity;
 
@@ -169,6 +169,6 @@ public sealed class EditorConfigStyleTests
 
     private object ResolveRefused()
     {
-        return _refused.MultipleBlankLinesFor("/repo/A.cs");
+        return _refused.ForFile("/repo/A.cs").MultipleBlankLines;
     }
 }

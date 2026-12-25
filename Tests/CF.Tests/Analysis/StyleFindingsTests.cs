@@ -22,14 +22,45 @@ public sealed class StyleFindingsTests
     private static string ListedId { get; } = "CA1822";
     private static string Code { get; } = "class A\n{\n    void M()\n    {\n        M();\n\n\n        M();\n    }\n}\n";
 
+    /// <summary>A file that breaks all four checks, its modifiers on two lines.</summary>
+    private static string Order { get; } = "namespace Shop\n{\n    using System;\n\n    static\n    public class Order\n    {\n        int _a;\n\n\n        int _b;\n    }\n}\n";
+
+    private static string FourChecks { get; } = "[*.cs]\n" + Option + " = false\ncsharp_style_namespace_declarations = file_scoped:warning\n"
+        + "csharp_using_directive_placement = outside_namespace:warning\ncsharp_preferred_modifier_order = public,static:suggestion\ndotnet_diagnostic.IDE2000.severity = warning\n";
+
     /// <summary>A .editorconfig chain whose preference and severity come from two lines; see <see cref="Expand" />.</summary>
     private static string BaseConfig { get; } = "[*.cs] P # [*.cs] S #";
 
     private int _listings;
 
-    private static SyntaxTree Parse()
+    private static SyntaxTree Parse(string code)
     {
-        return CSharpSyntaxTree.ParseText(Code, cancellationToken: TestContext.Current.CancellationToken);
+        return CSharpSyntaxTree.ParseText(code, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    private static ProjectContext ProjectOf(int version)
+    {
+        return new ProjectContext(Root, null, null, null) { LanguageVersion = new Version(version, 0) };
+    }
+
+    private static StyleOptions OptionsUnder(string source, string root, string child)
+    {
+        var configs = new ProjectFileText[]
+        {
+            new ProjectFileText(Root + "/.editorconfig", root),
+            new ProjectFileText(Root + "/child/.editorconfig", child)
+        };
+
+        return new EditorConfigStyle(configs).ForFile(source);
+    }
+
+    /// <summary>The findings of <see cref="Order" /> in the folder below, in a project of the C# version given.</summary>
+    private static IReadOnlyList<Finding> OrderFindings(int version)
+    {
+        var source = Root + "/child/Order.cs";
+        var options = OptionsUnder(source, FourChecks, "[Order.cs]\ndotnet_diagnostic.IDE0065.severity = error\n");
+
+        return new StyleFindings(Root).ForFile(Parse(Order), source, options, ProjectOf(version));
     }
 
     /// <summary>
@@ -46,15 +77,9 @@ public sealed class StyleFindingsTests
     /// <summary>The one finding of a file under a root .editorconfig and one in the folder below it.</summary>
     private static Finding FindingUnder(string path, string root, string child)
     {
-        var configs = new ProjectFileText[]
-        {
-            new ProjectFileText(Root + "/.editorconfig", root),
-            new ProjectFileText(Root + "/child/.editorconfig", child)
-        };
         var source = Root + "/" + path;
-        var option = new EditorConfigStyle(configs).MultipleBlankLinesFor(source);
 
-        var finding = Assert.Single(StyleFindings.ForFile(Parse(), source, Root, option));
+        var finding = Assert.Single(new StyleFindings(Root).ForFile(Parse(Code), source, OptionsUnder(source, root, child), null));
 
         return finding.InFile(path);
     }
@@ -104,6 +129,90 @@ public sealed class StyleFindingsTests
         return shown;
     }
 
+    private static string Placed(Finding finding)
+    {
+        var reach = finding.Reach.Own;
+
+        return finding.RuleId + " " + finding.Line + ":" + finding.Column + " in " + reach.StartLine + ":" + reach.StartColumn + "-" + reach.EndLine + ":" + reach.EndColumn
+            + " " + finding.Severity + " " + finding.FileSeverity;
+    }
+
+    private static string[] IdsOf(IReadOnlyList<Finding> findings)
+    {
+        var ids = new string[findings.Count];
+
+        for(var i = 0; i < ids.Length; i++)
+        {
+            ids[i] = findings[i].RuleId;
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// Four checks on one file: each finding has its own ID, place, reach and lines, and they come in the order of the file.
+    /// </summary>
+    [Fact]
+    public void EachCheckOfAFileReportsUnderItsOwnRule()
+    {
+        var findings = OrderFindings(10);
+
+        Assert.Equal(4, findings.Count);
+        Assert.Equal("IDE0161 1:11 in 1:1-1:15 Warn warning", Placed(findings[0]));
+        Assert.Equal("IDE0065 3:5 in 3:5-3:18 Block error", Placed(findings[1]));
+        Assert.Equal("IDE0036 5:5 in 5:5-6:11 Warn suggestion", Placed(findings[2]));
+        Assert.Equal("IDE2000 9:1 in 9:1-10:1 Warn warning", Placed(findings[3]));
+
+        foreach(var finding in findings)
+        {
+            Assert.Equal(finding.RuleId, finding.ResolvedFileRule.Id);
+            Assert.Equal(Root + "/child/Order.cs", finding.File);
+            Assert.NotNull(finding.ResolvedFileRule.ForPath("child/Order.cs"));
+            Assert.Null(finding.ResolvedFileRule.ForPath("child/Other.cs"));
+        }
+
+        Assert.Equal(".editorconfig:3 [*.cs] csharp_style_namespace_declarations=file_scoped:warning", Describe(findings[0].ResolvedFileRule.SeveritySource));
+        Assert.Equal(".editorconfig:4 [*.cs] csharp_using_directive_placement=outside_namespace:warning", Describe(findings[1].ResolvedFileRule.Preference));
+        Assert.Equal("child/.editorconfig:2 [Order.cs] dotnet_diagnostic.IDE0065.severity=error", Describe(findings[1].ResolvedFileRule.SeveritySource));
+        Assert.Equal(".editorconfig:5 [*.cs] csharp_preferred_modifier_order=public,static:suggestion", Describe(findings[2].ResolvedFileRule.Preference));
+        Assert.Equal(".editorconfig:6 [*.cs] dotnet_diagnostic.IDE2000.severity=warning", Describe(findings[3].ResolvedFileRule.SeveritySource));
+    }
+
+    /// <summary>
+    /// The file's own project decides whether a file-scoped namespace is asked for; the other checks do not depend on it.
+    /// </summary>
+    [Fact]
+    public void AnOlderLanguageLeavesOnlyTheNamespaceOut()
+    {
+        Assert.Equal(new string[] { "IDE0065", "IDE0036", "IDE2000" }, IdsOf(OrderFindings(9)));
+    }
+
+    /// <summary>
+    /// The title and the message tell which way the preference goes.
+    /// </summary>
+    /// <param name="namespaces">The form of the namespace asked for.</param>
+    /// <param name="usings">The place of the directives asked for.</param>
+    /// <param name="code">A file that has both the other way.</param>
+    /// <param name="expected">What is told, in the order of the file.</param>
+    [Theory]
+    [InlineData("block_scoped", "inside_namespace", "using System;\nnamespace Shop;\n",
+        "Place using directives inside the namespace: Place this using directive inside the namespace. | Convert to block-scoped namespace: Declare this namespace with braces around its code.")]
+    [InlineData("file_scoped", "outside_namespace", "namespace Shop\n{\n    using System;\n}\n",
+        "Convert to file-scoped namespace: Declare this namespace for the whole file, without braces. | Place using directives outside the namespace: Place this using directive outside the namespace.")]
+    public void TheWordsFollowThePreference(string namespaces, string usings, string code, string expected)
+    {
+        var config = "[*.cs]\ncsharp_style_namespace_declarations = " + namespaces + ":warning\ncsharp_using_directive_placement = " + usings + ":warning\n";
+        var source = Root + "/A.cs";
+        var told = new List<string>();
+
+        foreach(var finding in new StyleFindings(Root).ForFile(Parse(code), source, OptionsUnder(source, config, string.Empty), ProjectOf(10)))
+        {
+            told.Add(finding.ResolvedFileRule.Title + ": " + finding.Message);
+        }
+
+        Assert.Equal(expected, string.Join(" | ", told));
+    }
+
     /// <summary>
     /// One ID, two files, two settings: each finding names its own lines, the first block and warning included.
     /// </summary>
@@ -118,7 +227,7 @@ public sealed class StyleFindingsTests
         var result = run.ToResult(TimeSpan.Zero);
 
         Assert.Equal(0, _listings);
-        Assert.Empty(StyleFindings.ForFile(Parse(), Root + "/A.cs", Root, null));
+        Assert.Empty(new StyleFindings(Root).ForFile(Parse(Code), Root + "/A.cs", StyleOptions.AllOff, null));
 
         var outer = result.Findings[0];
         var inner = result.Findings[1];
@@ -327,15 +436,29 @@ public sealed class StyleFindingsTests
     {
         var finding = FindingIn("A.cs", "warning");
 
-        Assert.Single(KeptAfter(finding, LineRange.ForRemovalAfter(6)));
-        Assert.Empty(KeptAfter(finding, LineRange.ForLines(5, 5)));
-        Assert.Empty(KeptAfter(finding, LineRange.ForLines(8, 8)));
+        Assert.Single(KeptAfter(LineRange.ForRemovalAfter(6), finding));
+        Assert.Empty(KeptAfter(LineRange.ForLines(5, 5), finding));
+        Assert.Empty(KeptAfter(LineRange.ForLines(8, 8), finding));
     }
 
-    private static IReadOnlyList<Finding> KeptAfter(Finding finding, LineRange change)
+    /// <summary>
+    /// A change to the second modifier, on the line below the one marked, is about the modifiers; a change in the body of
+    /// the namespace is not about the namespace.
+    /// </summary>
+    [Fact]
+    public void AChangeKeepsTheFindingsItReaches()
+    {
+        var findings = new List<Finding>(OrderFindings(10)).ToArray();
+
+        Assert.Equal(new string[] { "IDE0161" }, IdsOf(KeptAfter(LineRange.ForLines(1, 1), findings)));
+        Assert.Equal(new string[] { "IDE0036" }, IdsOf(KeptAfter(LineRange.ForLines(6, 6), findings)));
+        Assert.Empty(KeptAfter(LineRange.ForLines(8, 8), findings));
+    }
+
+    private static IReadOnlyList<Finding> KeptAfter(LineRange change, params Finding[] findings)
     {
         var file = new ChangedFile { Path = "A.cs", Status = ChangeStatus.Modified, ChangedLines = new LineRange[] { change } };
 
-        return ReachFilter.Keep(new Finding[] { finding }, file);
+        return ReachFilter.Keep(findings, file);
     }
 }

@@ -9,66 +9,159 @@ using Microsoft.CodeAnalysis;
 namespace CF.Analysis.Style;
 
 /// <summary>
-/// Reports the breaches of a style check that is on for a parsed file, each with the rule as that file's .editorconfig
-/// chain sets it. Nothing is read from disk.
+/// Reports the breaches of the style checks that are on for a parsed file of one repository, each with the rule as that
+/// file's .editorconfig chain sets it. Nothing is read from disk.
 /// </summary>
-internal static class StyleFindings
+internal sealed class StyleFindings
 {
-    private static string Id { get; } = "IDE2000";
-    private static string Title { get; } = "Avoid multiple blank lines";
-    private static string Message { get; } = "Avoid multiple blank lines.";
+    private readonly string _repositoryRoot;
 
     /// <summary>
-    /// The IDE2000 findings of a file: one for each run of blank lines, under the path given.
+    /// Starts the reports of a repository's files.
+    /// </summary>
+    /// <param name="repositoryRoot">The repository's full path, which the named lines are told relative to.</param>
+    public StyleFindings(string repositoryRoot)
+    {
+        ArgumentNullException.ThrowIfNull(repositoryRoot);
+
+        _repositoryRoot = repositoryRoot;
+    }
+
+    /// <summary>
+    /// The style findings of a file, under the path given.
     /// </summary>
     /// <param name="tree">The parsed file.</param>
-    /// <param name="absoluteSourcePath">The file's full path, as the option was resolved for it.</param>
-    /// <param name="repositoryRoot">The repository's full path, which the named lines are told relative to.</param>
-    /// <param name="option">The check as it is on for the file, or null when it is off.</param>
-    public static IReadOnlyList<Finding> ForFile(SyntaxTree tree, string absoluteSourcePath, string repositoryRoot, StyleOption option)
+    /// <param name="absoluteSourcePath">The file's full path, as the options were resolved for it.</param>
+    /// <param name="options">The checks as they hold for the file.</param>
+    /// <param name="project">The file's own project; null when none is known.</param>
+    /// <returns>The findings of all the checks, in the order of the file.</returns>
+    public IReadOnlyList<Finding> ForFile(SyntaxTree tree, string absoluteSourcePath, StyleOptions options, ProjectContext project)
     {
         var findings = new List<Finding>();
 
-        if(option == null)
-            return findings;
+        if(options.MultipleBlankLines != null)
+            Report(options.MultipleBlankLines, BlankLineMatches(tree), absoluteSourcePath, findings);
 
-        var runs = MultipleBlankLines.Find(tree);
+        if(options.NamespaceDeclaration != null)
+            Report(options.NamespaceDeclaration, NamespaceDeclarations.Find(tree, options.NamespaceDeclaration, project), absoluteSourcePath, findings);
 
-        if(runs.Count == 0)
-            return findings;
+        if(options.UsingPlacement != null)
+            Report(options.UsingPlacement, UsingPlacement.Find(tree, options.UsingPlacement), absoluteSourcePath, findings);
 
-        var rule = RuleOf(option, repositoryRoot, RelativePath(repositoryRoot, absoluteSourcePath));
+        if(options.ModifierOrder != null)
+            Report(options.ModifierOrder, ModifierOrdering.Find(tree, options.ModifierOrder), absoluteSourcePath, findings);
+
+        findings.Sort(InFileOrder);
+
+        return findings;
+    }
+
+    // a run of blank lines is marked whole, and only a change inside it reaches it
+    private static List<StyleMatch> BlankLineMatches(SyntaxTree tree)
+    {
+        var matches = new List<StyleMatch>();
+
+        foreach(var run in MultipleBlankLines.Find(tree))
+        {
+            matches.Add(new StyleMatch(run, run));
+        }
+
+        return matches;
+    }
+
+    // no check reports one place twice, so the ID settles what the place does not
+    private static int InFileOrder(Finding left, Finding right)
+    {
+        if(left.Line != right.Line)
+            return left.Line.Value.CompareTo(right.Line.Value);
+
+        if(left.Column != right.Column)
+            return left.Column.Value.CompareTo(right.Column.Value);
+
+        return string.CompareOrdinal(left.RuleId, right.RuleId);
+    }
+
+    private void Report(StyleOption option, IReadOnlyList<StyleMatch> matches, string absoluteSourcePath, List<Finding> findings)
+    {
+        if(matches.Count == 0)
+            return;
+
+        var rule = RuleOf(option, RelativePath(absoluteSourcePath));
         var severity = Strictness.Standard.EffectOf(option.Severity);
+        var message = MessageOf(option.Choice);
 
-        foreach(var run in runs)
+        foreach(var match in matches)
         {
             findings.Add(new Finding
             {
-                RuleId = Id,
+                RuleId = option.Id,
                 Source = FindingSource.EditorConfig,
                 Severity = severity.Value,
                 FileSeverity = option.Severity,
                 Language = "csharp",
                 File = absoluteSourcePath,
-                Line = run.StartLine,
-                Column = run.StartColumn,
-                Message = Message,
-                Reach = ArtifactReach.OfSpan(run),
+                Line = match.Location.StartLine,
+                Column = match.Location.StartColumn,
+                Message = message,
+                Reach = ArtifactReach.OfSpan(match.Reach),
                 ResolvedFileRule = rule
             });
         }
+    }
 
-        return findings;
+    private static string TitleOf(StylePreference choice)
+    {
+        switch(choice)
+        {
+            case StylePreference.NoMultipleBlankLines:
+                return "Avoid multiple blank lines";
+            case StylePreference.BlockScopedNamespace:
+                return "Convert to block-scoped namespace";
+            case StylePreference.FileScopedNamespace:
+                return "Convert to file-scoped namespace";
+            case StylePreference.UsingsInsideNamespace:
+                return "Place using directives inside the namespace";
+            case StylePreference.UsingsOutsideNamespace:
+                return "Place using directives outside the namespace";
+            case StylePreference.UsingsOutsideNamespaceIgnoringAliases:
+                return "Place using directives outside the namespace, except aliases";
+            case StylePreference.ModifiersInOrder:
+                return "Order modifiers";
+            default:
+                throw new ArgumentOutOfRangeException(nameof(choice), choice, null);
+        }
+    }
+
+    private static string MessageOf(StylePreference choice)
+    {
+        switch(choice)
+        {
+            case StylePreference.NoMultipleBlankLines:
+                return "Avoid multiple blank lines.";
+            case StylePreference.BlockScopedNamespace:
+                return "Declare this namespace with braces around its code.";
+            case StylePreference.FileScopedNamespace:
+                return "Declare this namespace for the whole file, without braces.";
+            case StylePreference.UsingsInsideNamespace:
+                return "Place this using directive inside the namespace.";
+            case StylePreference.UsingsOutsideNamespace:
+            case StylePreference.UsingsOutsideNamespaceIgnoringAliases:
+                return "Place this using directive outside the namespace.";
+            case StylePreference.ModifiersInOrder:
+                return "Put these modifiers in the preferred order.";
+            default:
+                throw new ArgumentOutOfRangeException(nameof(choice), choice, null);
+        }
     }
 
     /// <summary>
     /// The rule as it holds for this one file: its place is the line that gives the severity, for the repository-relative
     /// path alone.
     /// </summary>
-    private static FileRule RuleOf(StyleOption option, string repositoryRoot, string relativePath)
+    private FileRule RuleOf(StyleOption option, string relativePath)
     {
-        var preference = OriginOf(option.Preference, repositoryRoot);
-        var severity = option.SeveritySource == option.Preference ? preference : OriginOf(option.SeveritySource, repositoryRoot);
+        var preference = OriginOf(option.Preference);
+        var severity = option.SeveritySource == option.Preference ? preference : OriginOf(option.SeveritySource);
         var place = new FileRulePlace(severity.Section, severity.Line)
         {
             Setting = option.Severity,
@@ -79,8 +172,8 @@ internal static class StyleFindings
 
         return new FileRule
         {
-            Id = Id,
-            Title = Title,
+            Id = option.Id,
+            Title = TitleOf(option.Choice),
             File = severity.File,
             Language = "C#",
             Main = place,
@@ -90,11 +183,11 @@ internal static class StyleFindings
         };
     }
 
-    private static FileRuleOrigin OriginOf(StyleSetting setting, string repositoryRoot)
+    private FileRuleOrigin OriginOf(StyleSetting setting)
     {
         return new FileRuleOrigin
         {
-            File = RelativePath(repositoryRoot, setting.File),
+            File = RelativePath(setting.File),
             Section = setting.Section,
             Key = setting.Key,
             Value = setting.Value,
@@ -123,8 +216,8 @@ internal static class StyleFindings
         return new FileLine(origin.Line, origin.Key + " = " + origin.Value);
     }
 
-    private static string RelativePath(string repositoryRoot, string path)
+    private string RelativePath(string path)
     {
-        return Path.GetRelativePath(repositoryRoot, path).Replace('\\', '/');
+        return Path.GetRelativePath(_repositoryRoot, path).Replace('\\', '/');
     }
 }

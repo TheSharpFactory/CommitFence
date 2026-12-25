@@ -67,11 +67,20 @@ internal sealed class ProjectEvaluation
     }
 
     /// <summary>
+    /// Whether the evaluation, once it has run, followed every file of the build: no import is made, or may be, that it does
+    /// not follow, neither by an Import nor by a property that names a file to import around Directory.Build.targets or in its
+    /// place, and it is known whether Directory.Build.targets is read.
+    /// </summary>
+    public bool FollowsEveryFile { get; private set; }
+
+    /// <summary>
     /// Runs the evaluation.
     /// </summary>
     /// <returns>The lines of the global usings, each once, in the order of their items.</returns>
     public List<string> Run()
     {
+        var importsCustom = false;
+
         foreach(var file in _files)
         {
             if(file.Role == BuildFileRole.Targets)
@@ -79,8 +88,17 @@ internal sealed class ProjectEvaluation
 
             if(Reads(file))
                 PropertiesIn(file, file.Root.Elements(), ConditionAnswer.True);
+
+            // read as the project leaves it, whether or not Directory.Build.targets is imported
+            if(file.Role == BuildFileRole.Project)
+                importsCustom = MayBeSet(BuildProperties.CustomBeforeDirectoryBuildTargets) || MayImportCustomTargets();
         }
 
+        // read last, as Directory.Build.targets leaves it
+        if(MayBeSet(BuildProperties.CustomAfterDirectoryBuildTargets))
+            importsCustom = true;
+
+        FollowsEveryFile = _imports.Count == 0 && !importsCustom && _readsTargets != ConditionAnswer.Undecided;
         InferFramework();
         ItemsOf(BuildFileRole.Props);
         SdkItems();
@@ -110,6 +128,21 @@ internal sealed class ProjectEvaluation
 
         if(_readsTargets == ConditionAnswer.Undecided)
             _notes.AddUndecided(Properties, reader.UnknownProperty, new BuildOrigin(targets.Path, WhetherTargets), "is not known and the usings of the project are not read");
+    }
+
+    // MSBuild imports the file DirectoryBuildTargetsPath names in place of the nearest Directory.Build.targets, under the same
+    // switch; both are read as the props and the project leave them, whether or not there is a Directory.Build.targets
+    private bool MayImportCustomTargets()
+    {
+        return MayBeSet(BuildProperties.DirectoryBuildTargetsPath) && new BuildCondition(TargetsCondition, Properties).Answer() != ConditionAnswer.False;
+    }
+
+    // whether the files read so far set the property to a text, or to something that cannot be told
+    private bool MayBeSet(string name)
+    {
+        var value = Properties.Get(name);
+
+        return value.Known ? value.Text.Length > 0 : Properties.OriginOf(name) != null;
     }
 
     private bool Reads(BuildFile file)

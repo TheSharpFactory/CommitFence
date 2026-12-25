@@ -1,0 +1,28 @@
+namespace CF.Analysis.Style;
+
+/// <summary>
+/// What a style check asks of a file, as its preference sets it.
+/// </summary>
+internal enum StylePreference
+{
+    /// <summary>At most one blank line in a row, IDE2000.</summary>
+    NoMultipleBlankLines,
+
+    /// <summary>A namespace with braces, IDE0160.</summary>
+    BlockScopedNamespace,
+
+    /// <summary>A namespace declared for the whole file, IDE0161.</summary>
+    FileScopedNamespace,
+
+    /// <summary>Using directives inside the namespace, IDE0065.</summary>
+    UsingsInsideNamespace,
+
+    /// <summary>Using directives outside the namespace, IDE0065.</summary>
+    UsingsOutsideNamespace,
+
+    /// <summary>Using directives outside the namespace, where an alias may stay inside, IDE0065.</summary>
+    UsingsOutsideNamespaceIgnoringAliases,
+
+    /// <summary>The modifiers of a declaration in the order of <see cref="StyleOption.Order" />, IDE0036.</summary>
+    ModifiersInOrder
+}

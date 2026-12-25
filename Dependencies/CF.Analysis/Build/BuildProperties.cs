@@ -35,6 +35,15 @@ internal sealed class BuildProperties
     /// <summary>The switch that tells whether the build imports the nearest Directory.Build.targets.</summary>
     public static string ImportDirectoryBuildTargets { get; } = "ImportDirectoryBuildTargets";
 
+    /// <summary>The file the build imports in place of the nearest Directory.Build.targets, when a file sets it.</summary>
+    public static string DirectoryBuildTargetsPath { get; } = "DirectoryBuildTargetsPath";
+
+    /// <summary>The file the build imports before Directory.Build.targets, when a file sets it.</summary>
+    public static string CustomBeforeDirectoryBuildTargets { get; } = "CustomBeforeDirectoryBuildTargets";
+
+    /// <summary>The file the build imports after Directory.Build.targets, when a file sets it.</summary>
+    public static string CustomAfterDirectoryBuildTargets { get; } = "CustomAfterDirectoryBuildTargets";
+
     private static string Language { get; } = "Language";
 
     private static string CSharp { get; } = "C#";

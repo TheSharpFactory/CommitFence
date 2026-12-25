@@ -16,22 +16,24 @@ namespace CF.Languages.CSharp;
 /// </summary>
 internal sealed class CSharpEditorConfigReview : IEditorConfigReview
 {
-    private static string ScriptNote { get; } = "IDE2000 not checked: the text git holds does not parse as a whole C# file";
+    private static string ScriptReason { get; } = " not checked: the text git holds does not parse as a whole C# file";
 
     private readonly string _root;
+    private readonly StyleFindings _findings;
 
     // by the list itself: the files of one chain come as one list
     private readonly Dictionary<IReadOnlyList<ProjectFileText>, EditorConfigStyle> _styles =
         new Dictionary<IReadOnlyList<ProjectFileText>, EditorConfigStyle>(ReferenceEqualityComparer.Instance);
 
     // holds a source file only when a check is on for it; on Windows the folder may spell a path in another case
-    private readonly Dictionary<string, StyleOption> _options = new Dictionary<string, StyleOption>(FilePaths.Comparer());
+    private readonly Dictionary<string, StyleOptions> _options = new Dictionary<string, StyleOptions>(FilePaths.Comparer());
 
     public CSharpEditorConfigReview(string repositoryFolder)
     {
         ArgumentNullException.ThrowIfNull(repositoryFolder);
 
         _root = Path.GetFullPath(repositoryFolder);
+        _findings = new StyleFindings(_root);
     }
 
     public void Prepare(string absoluteSourcePath, IReadOnlyList<ProjectFileText> configs)
@@ -46,10 +48,10 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
         if(configs.Count == 0)
             return;
 
-        var option = OptionFor(path, configs);
+        var options = OptionsFor(path, configs);
 
-        if(option != null)
-            _options.Add(path, option);
+        if(!options.AreAllOff)
+            _options.Add(path, options);
     }
 
     public IReadOnlyList<Finding> AnalyzeFile(FileToReview file, ProjectContext project, IReadOnlyList<RuleDefinition> rules, out string styleNote)
@@ -61,20 +63,20 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
         var findings = AnalyzeByRules(file, project, rules, out var tree);
         var path = Path.GetFullPath(file.ReadPath);
 
-        if(!_options.TryGetValue(path, out var option))
+        if(!_options.TryGetValue(path, out var options))
             return findings;
 
         // only the text git holds is ever read as a script
         if(tree.Options.Kind == SourceCodeKind.Script)
         {
-            styleNote = ScriptNote;
+            styleNote = IdsOf(options) + ScriptReason;
 
             return findings;
         }
 
         var all = new List<Finding>(findings);
 
-        all.AddRange(StyleFindings.ForFile(tree, path, _root, option));
+        all.AddRange(_findings.ForFile(tree, path, options, project));
 
         return all;
     }
@@ -83,12 +85,25 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
     {
         try
         {
-            return CodeAnalyzer.AnalyzeReviewedFolder(folder, project, above, new FolderChecks(rules, _options, _root));
+            return CodeAnalyzer.AnalyzeReviewedFolder(folder, project, above, new FolderChecks(rules, _options, _findings));
         }
         catch(SdkNotFoundException exception)
         {
             throw new AnalysisNotReadyException(exception.Message);
         }
+    }
+
+    private static string IdsOf(StyleOptions options)
+    {
+        var ids = new List<string>();
+
+        foreach(var option in new StyleOption[] { options.MultipleBlankLines, options.NamespaceDeclaration, options.UsingPlacement, options.ModifierOrder })
+        {
+            if(option != null)
+                ids.Add(option.Id);
+        }
+
+        return string.Join(", ", ids);
     }
 
     private static IReadOnlyList<Finding> AnalyzeByRules(FileToReview file, ProjectContext project, IReadOnlyList<RuleDefinition> rules, out SyntaxTree tree)
@@ -103,7 +118,7 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
         }
     }
 
-    private StyleOption OptionFor(string path, IReadOnlyList<ProjectFileText> configs)
+    private StyleOptions OptionsFor(string path, IReadOnlyList<ProjectFileText> configs)
     {
         if(!_styles.TryGetValue(configs, out var style))
         {
@@ -113,7 +128,7 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
 
         try
         {
-            return style.MultipleBlankLinesFor(path);
+            return style.ForFile(path);
         }
         catch(AnalysisNotReadyException exception)
         {

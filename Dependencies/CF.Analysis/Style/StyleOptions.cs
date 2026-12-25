@@ -1,0 +1,29 @@
+namespace CF.Analysis.Style;
+
+/// <summary>
+/// The style checks as they hold for one source file. A check that is off is null.
+/// </summary>
+internal sealed class StyleOptions
+{
+    public static StyleOptions AllOff { get; } = new StyleOptions();
+
+    /// <summary>IDE2000.</summary>
+    public StyleOption MultipleBlankLines { get; init; }
+
+    /// <summary>IDE0160 or IDE0161, by what the preference asks for.</summary>
+    public StyleOption NamespaceDeclaration { get; init; }
+
+    /// <summary>IDE0065.</summary>
+    public StyleOption UsingPlacement { get; init; }
+
+    /// <summary>IDE0036.</summary>
+    public StyleOption ModifierOrder { get; init; }
+
+    public bool AreAllOff
+    {
+        get
+        {
+            return MultipleBlankLines == null && NamespaceDeclaration == null && UsingPlacement == null && ModifierOrder == null;
+        }
+    }
+}

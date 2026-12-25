@@ -386,6 +386,36 @@ applies the highest one. A program older than that says the review is incomplete
   `warn` or `off`, and is saved as, for example, `{ "error": "block", "warning": "block", "suggestion": "off" }`.
 - The product never writes `.editorconfig`.
 
+## C# style from .editorconfig
+
+A review checks four kinds of C# style itself, from settings `.editorconfig` may already hold:
+
+| Finding | Preference | What it reports |
+|---|---|---|
+| `IDE2000` | `dotnet_style_allow_multiple_blank_lines_experimental` | Several blank lines in a row, when set to `false` |
+| `IDE0160`, `IDE0161` | `csharp_style_namespace_declarations` | A namespace not written as `block_scoped` (`IDE0160`) or `file_scoped` (`IDE0161`) asks |
+| `IDE0065` | `csharp_using_directive_placement` | A `using` directive on the wrong side of the namespace |
+| `IDE0036` | `csharp_preferred_modifier_order` | Modifiers out of the order listed |
+
+```ini
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_preferred_modifier_order = public,private,protected,internal,static,readonly,async
+dotnet_diagnostic.IDE0036.severity = error
+```
+
+- **Only what you set.** A check is off until its preference is written and has a severity. The first of these that is
+  set decides: `dotnet_diagnostic.IDE0036.severity` (the check's own ID), `dotnet_analyzer_diagnostic.category-Style.severity`,
+  `dotnet_analyzer_diagnostic.severity`, then the word after the value. `none` after the value always turns the check
+  off. Strictness then decides whether it blocks or warns.
+- **Nested files.** The files from the source file's folder up to the repository's top apply, and the nearest wins, so a
+  folder can change a preference or only its severity. `root = true` stops the search.
+- **File-scoped namespaces need C# 10.** `IDE0161` is reported only where the project files show C# 10 or newer.
+- **Which copy is read.** `--staged` takes the code and the settings that are staged, and `--push` and `--base` those of
+  the commit under review. `--unstaged`, `--files` and `--all` take those in the working folder. A review of a change
+  reports only what its lines touch.
+- **Nothing is changed.** The checks read the code and never run `dotnet format`. They offer no fix.
+
 ## Excluded folders
 
 `review --all` and the app's folder reviews can leave out folders such as generated code. The list is empty until you

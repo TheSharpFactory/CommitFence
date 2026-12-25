@@ -47,6 +47,15 @@ public sealed class EditorConfigReviewTests
 
     private static string Working { get; } = Head + "\n\n    public int Third;\n\n\n    public int Fourth;\n}\n";
 
+    // the three checks of the C# form, on lines 2, 3 and 4 of a file whose first section is for C#
+    private static string FormWarns { get; } = "[*.cs]\ncsharp_style_namespace_declarations = file_scoped:warning\n"
+        + "csharp_using_directive_placement = outside_namespace:warning\ncsharp_preferred_modifier_order = public,private,static,readonly:warning\n";
+
+    // braces around the namespace, a using directive inside them and a class whose modifiers are out of order
+    private static string Braced { get; } = "namespace Shop\n{\n    using System;\n\n    static public class Order\n    {\n    }\n}\n";
+
+    private static string FileScoped { get; } = "using System;\n\nnamespace Shop;\n\nstatic public class Plain\n{\n}\n";
+
     // a statement that lacks its last semicolon: a script can be read so, a file cannot
     private static string Script { get; } = "var count = 1;\n\n\nSystem.Console.WriteLine(count)";
 
@@ -295,6 +304,63 @@ public sealed class EditorConfigReviewTests
             Assert.Contains("judged one at a time", result.Summary, StringComparison.Ordinal);
             Assert.Equal(ConfigPath, result.RuleOf(FindingIn(result, "src/Good.cs")).File.File);
         }
+    }
+
+    /// <summary>
+    /// Two projects of one folder have the same global using and differ in their C#: only the one that has file-scoped
+    /// namespaces is asked for them, and both get the other checks. A nested file turns the namespaces the other way round
+    /// and makes the modifiers an error. The files judged by name give what the folder gives.
+    /// </summary>
+    [Fact]
+    public void EachProjectAndFolderKeepsItsOwnChecksInAFolderAndByName()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("two-languages");
+
+            repository.Write("commitfence.json", ReviewSources.Settings());
+            repository.Write(".editorconfig", FormWarns);
+            repository.Write("src/Old/Old.csproj", ProjectOf("9.0"));
+            repository.Write("src/Old/Order.cs", Braced);
+            repository.Write("src/New/New.csproj", ProjectOf("10.0"));
+            repository.Write("src/New/Order.cs", Braced);
+            repository.Write("src/New/Strict/.editorconfig", "[*.cs]\ncsharp_style_namespace_declarations = block_scoped:error\ndotnet_diagnostic.IDE0036.severity = error\n");
+            repository.Write("src/New/Strict/Plain.cs", FileScoped);
+            repository.Commit("initial");
+            var files = new List<FileToReview>();
+
+            foreach(var name in new string[] { "src/New/Order.cs", "src/New/Strict/Plain.cs", "src/Old/Order.cs" })
+            {
+                files.Add(new FileToReview(name, Path.GetFullPath(name, repository.Folder)));
+            }
+
+            var service = Compose(sandbox);
+
+            var folder = service.ReviewChanges(repository.Folder, ReviewScope.ForWholeFolder(Path.Combine(repository.Folder, "src")), null);
+            var named = service.ReviewFiles(Path.Combine(repository.Folder, "commitfence.json"), files);
+
+            var expected = new string[]
+            {
+                "IDE0036 src/New/Order.cs:5 Warn",
+                "IDE0036 src/New/Strict/Plain.cs:5 Block",
+                "IDE0036 src/Old/Order.cs:5 Warn",
+                "IDE0065 src/New/Order.cs:3 Warn",
+                "IDE0065 src/Old/Order.cs:3 Warn",
+                "IDE0160 src/New/Strict/Plain.cs:3 Block",
+                "IDE0161 src/New/Order.cs:1 Warn"
+            };
+
+            Assert.Equal(expected, Places(folder));
+            Assert.Equal(expected, Places(named));
+            Assert.Equal(new string[] { "Reviewed src/New/Order.cs", "Reviewed src/New/Strict/Plain.cs", "Reviewed src/Old/Order.cs" }, CoverageOf(named));
+            Assert.DoesNotContain("Failed", string.Join(' ', CoverageOf(folder)), StringComparison.Ordinal);
+        }
+    }
+
+    private static string ProjectOf(string languageVersion)
+    {
+        return "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n    <LangVersion>" + languageVersion
+            + "</LangVersion>\n  </PropertyGroup>\n  <ItemGroup>\n    <Using Include=\"System.Text\" />\n  </ItemGroup>\n</Project>\n";
     }
 
     private static SandboxRepository CommittedRepository(GitSandbox sandbox, string name)

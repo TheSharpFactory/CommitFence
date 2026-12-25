@@ -13,9 +13,10 @@ namespace CF.Analysis;
 /// </summary>
 internal sealed class FolderChecks
 {
-    private readonly IReadOnlyDictionary<string, StyleOption> _options;
-    private readonly string _repositoryRoot;
+    private readonly IReadOnlyDictionary<string, StyleOptions> _options;
+    private readonly StyleFindings _findings;
     private readonly Dictionary<string, WalkedFile> _walked = new Dictionary<string, WalkedFile>(FilePaths.Comparer());
+    private readonly Dictionary<string, ProjectContext> _projects = new Dictionary<string, ProjectContext>(FilePaths.Comparer());
     private readonly Dictionary<string, IReadOnlyList<Finding>> _styles = new Dictionary<string, IReadOnlyList<Finding>>(FilePaths.Comparer());
 
     /// <summary>
@@ -31,19 +32,33 @@ internal sealed class FolderChecks
     /// The team's rules and the style checks.
     /// </summary>
     /// <param name="rules">The rules to judge.</param>
-    /// <param name="options">The check of each file that has one on, by its full path, looked up as the file system compares paths; read, never changed. Null for none.</param>
-    /// <param name="repositoryRoot">The repository's full path, which a style finding's rule is told relative to; null with no options.</param>
-    public FolderChecks(IReadOnlyList<RuleDefinition> rules, IReadOnlyDictionary<string, StyleOption> options, string repositoryRoot)
+    /// <param name="options">The checks of each file that has one on, by its full path, looked up as the file system compares paths; read, never changed. Null for none.</param>
+    /// <param name="findings">What reports the breaches of those checks; null with no options.</param>
+    public FolderChecks(IReadOnlyList<RuleDefinition> rules, IReadOnlyDictionary<string, StyleOptions> options, StyleFindings findings)
     {
         ArgumentNullException.ThrowIfNull(rules);
 
         Rules = rules;
         _options = options;
-        _repositoryRoot = repositoryRoot;
+        _findings = findings;
     }
 
     /// <summary>The team's rules.</summary>
     public IReadOnlyList<RuleDefinition> Rules { get; }
+
+    /// <summary>
+    /// Takes the project of a file before the file is walked. Files of several projects can share a compilation, so each
+    /// keeps its own; it is kept only for a file whose namespace is checked, which depends on the project's C# version.
+    /// </summary>
+    /// <param name="file">The full path of the file.</param>
+    /// <param name="project">The file's own project.</param>
+    public void TakeProject(string file, ProjectContext project)
+    {
+        if(_options == null || !_options.TryGetValue(file, out var options) || options.NamespaceDeclaration == null)
+            return;
+
+        _projects.Add(file, project);
+    }
 
     /// <summary>
     /// Takes a walked file while the analysis that walked it is open: a file with a style check on is checked on the same
@@ -56,10 +71,12 @@ internal sealed class FolderChecks
     {
         _walked.Add(file, walked);
 
-        if(_options == null || !_options.TryGetValue(file, out var option))
+        if(_options == null || !_options.TryGetValue(file, out var options))
             return;
 
-        _styles.Add(file, StyleFindings.ForFile(analysis.TreeOf(file), file, _repositoryRoot, option));
+        _projects.TryGetValue(file, out var project);
+
+        _styles.Add(file, _findings.ForFile(analysis.TreeOf(file), file, options, project));
     }
 
     /// <summary>What the walk made of a file that was taken.</summary>

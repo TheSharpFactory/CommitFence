@@ -62,8 +62,9 @@ internal sealed class FolderProjects
     /// <param name="paths">The full path of each file of code, in ordinal order.</param>
     /// <param name="projectFolders">The project folder of each file that has one.</param>
     /// <param name="analysis">The analysis of all the files, not yet given any global using; asked for the names that exist only when the projects differ.</param>
+    /// <param name="checks">What the files are judged by; it is told each file's own project, which its group does not tell.</param>
     /// <returns>The groups.</returns>
-    public FolderReading Choose(IReadOnlyList<string> paths, Dictionary<string, string> projectFolders, ProjectAnalysis analysis)
+    public FolderReading Choose(IReadOnlyList<string> paths, Dictionary<string, string> projectFolders, ProjectAnalysis analysis, FolderChecks checks)
     {
         var contexts = new List<ProjectContext>(paths.Count);
         var folders = new List<string>(paths.Count);
@@ -71,8 +72,12 @@ internal sealed class FolderProjects
         foreach(var path in paths)
         {
             projectFolders.TryGetValue(path, out var folder);
+
+            var project = Of(folder);
+
             folders.Add(folder);
-            contexts.Add(Of(folder));
+            contexts.Add(project);
+            checks.TakeProject(path, project);
         }
 
         if(AllAlike(contexts))

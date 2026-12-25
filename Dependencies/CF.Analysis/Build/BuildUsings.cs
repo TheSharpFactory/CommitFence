@@ -8,7 +8,7 @@ namespace CF.Analysis.Build;
 
 /// <summary>
 /// Turns the texts of a project's build files into the global usings the SDK would write for the project, with the SDK's own
-/// list read from the installed .NET: nothing is opened, nothing is built.
+/// list read from the installed .NET, and the version of C# those texts prove: nothing is opened, nothing is built.
 /// </summary>
 /// <remarks>
 /// Each project file in the folder is evaluated on its own, and each of its target frameworks on its own; the code gets the
@@ -23,7 +23,7 @@ internal static class BuildUsings
     /// </summary>
     /// <param name="folder">The full path of the project's folder; null when the code has no project.</param>
     /// <param name="files">The texts of the project's build files.</param>
-    /// <returns>The project with its global usings and its notes.</returns>
+    /// <returns>The project with its global usings, its language version and its notes.</returns>
     public static ProjectContext Read(string folder, IReadOnlyList<ProjectFileText> files)
     {
         return Read(folder, files, SdkUsings.Installed);
@@ -35,13 +35,14 @@ internal static class BuildUsings
     /// <param name="folder">The full path of the project's folder; null when the code has no project.</param>
     /// <param name="files">The texts of the project's build files.</param>
     /// <param name="sdk">Gives the SDK's own list, asked only when a file sets ImplicitUsings.</param>
-    /// <returns>The project with its global usings and its notes.</returns>
+    /// <returns>The project with its global usings, its language version and its notes.</returns>
     public static ProjectContext Read(string folder, IReadOnlyList<ProjectFileText> files, Func<SdkUsingList> sdk)
     {
         var notes = new BuildNotes();
         var props = (BuildFile)null;
         var targets = (BuildFile)null;
         var projects = new List<BuildFile>();
+        var language = new ProjectLanguage();
 
         foreach(var text in files)
         {
@@ -53,7 +54,10 @@ internal static class BuildUsings
             var file = Parse(text, role, notes);
 
             if(file == null)
+            {
+                language.AddUnknown();
                 continue;
+            }
 
             if(role == BuildFileRole.Props)
             {
@@ -76,28 +80,32 @@ internal static class BuildUsings
 
         foreach(var project in projects)
         {
-            var ofProject = ReadProjectFile(project, new ProjectFiles(Ordered(props, project, targets), sdk), notes);
+            var ofProject = ReadProjectFile(project, new ProjectFiles(Ordered(props, project, targets), sdk), notes, language);
 
             lines = lines == null ? ofProject : Common(lines, ofProject);
         }
 
-        return new ProjectContext(folder, files, lines, notes.All);
+        return new ProjectContext(folder, files, lines, notes.All) { LanguageVersion = language.Oldest };
     }
 
-    private static List<string> ReadProjectFile(BuildFile project, ProjectFiles files, BuildNotes notes)
+    private static List<string> ReadProjectFile(BuildFile project, ProjectFiles files, BuildNotes notes, ProjectLanguage language)
     {
         var sdkName = SdkNameOf(project.Root);
 
         if(sdkName == null)
+        {
+            language.AddUnknown();
             return new List<string>();
+        }
 
         if(!IsKnownSdk(sdkName))
         {
+            language.AddUnknown();
             notes.Add(project.Path, "the SDK " + sdkName + " is not one the analysis reads, so the usings its build adds are not added.");
             return new List<string>();
         }
 
-        return ReadFrameworks(files, notes);
+        return ReadFrameworks(files, notes, language);
     }
 
     // the order MSBuild imports them in
@@ -117,7 +125,7 @@ internal static class BuildUsings
     }
 
     // a project with several target frameworks is built once for each; the code gets the usings every build gets
-    private static List<string> ReadFrameworks(ProjectFiles project, BuildNotes notes)
+    private static List<string> ReadFrameworks(ProjectFiles project, BuildNotes notes, ProjectLanguage language)
     {
         var first = new ProjectEvaluation(project.Files, project.Sdk, null);
         var lines = first.Run();
@@ -127,6 +135,7 @@ internal static class BuildUsings
         if((single.Known && single.Text.Length > 0) || !several.Known || several.Text.Length == 0)
         {
             notes.AddAll(first.Notes);
+            language.Add(first);
             return lines;
         }
 
@@ -138,6 +147,7 @@ internal static class BuildUsings
             var ofFramework = evaluation.Run();
 
             notes.AddAll(evaluation.Notes);
+            language.Add(evaluation);
             common = common == null ? ofFramework : Common(common, ofFramework);
         }
 

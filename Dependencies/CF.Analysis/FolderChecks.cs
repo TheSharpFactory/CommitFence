@@ -8,8 +8,8 @@ namespace CF.Analysis;
 
 /// <summary>
 /// What one analysis of a folder judges its files by, and what it has read of each: the team's rules, the style checks
-/// that are on for some files, each file as walked and the style findings made while its tree was at hand. It serves one
-/// analysis and is filled from one thread.
+/// that are on for some files, each file as walked and the style findings made while its model was at hand. It serves one
+/// analysis and is filled from one thread, never while files are walked.
 /// </summary>
 internal sealed class FolderChecks
 {
@@ -47,36 +47,58 @@ internal sealed class FolderChecks
     public IReadOnlyList<RuleDefinition> Rules { get; }
 
     /// <summary>
+    /// Whether a body in one of the files taken was left alone only because the file's model could not prove that the change
+    /// keeps its meaning.
+    /// </summary>
+    public bool MissingBinding { get; private set; }
+
+    /// <summary>
     /// Takes the project of a file before the file is walked. Files of several projects can share a compilation, so each
-    /// keeps its own; it is kept only for a file whose namespace is checked, which depends on the project's C# version.
+    /// keeps its own; it is kept only for a file with a check that depends on the project's C# version.
     /// </summary>
     /// <param name="file">The full path of the file.</param>
     /// <param name="project">The file's own project.</param>
     public void TakeProject(string file, ProjectContext project)
     {
-        if(_options == null || !_options.TryGetValue(file, out var options) || options.NamespaceDeclaration == null)
-            return;
-
-        _projects.Add(file, project);
-    }
-
-    /// <summary>
-    /// Takes a walked file while the analysis that walked it is open: a file with a style check on is checked on the same
-    /// tree, which is not kept.
-    /// </summary>
-    /// <param name="analysis">The analysis the file was walked in.</param>
-    /// <param name="file">The full path of the file.</param>
-    /// <param name="walked">What the walk made of it.</param>
-    public void Take(ProjectAnalysis analysis, string file, WalkedFile walked)
-    {
-        _walked.Add(file, walked);
-
         if(_options == null || !_options.TryGetValue(file, out var options))
             return;
 
+        if(options.NamespaceDeclaration != null || options.Bodies.NeedsLanguageVersion)
+            _projects.Add(file, project);
+    }
+
+    /// <summary>
+    /// What the style checks are asked of a file, for its walk to fill in. Files may be asked about at the same time.
+    /// </summary>
+    /// <param name="file">The full path of the file.</param>
+    /// <returns>A new review; null for a file with no check on.</returns>
+    public StyleFileReview StyleReviewOf(string file)
+    {
+        if(_options == null || !_options.TryGetValue(file, out var options))
+            return null;
+
         _projects.TryGetValue(file, out var project);
 
-        _styles.Add(file, _findings.ForFile(analysis.TreeOf(file), file, options, project));
+        return new StyleFileReview { Path = file, Project = project, Options = options, Reporter = _findings };
+    }
+
+    /// <summary>
+    /// Takes a file once it and every file walked beside it are done.
+    /// </summary>
+    /// <param name="file">The full path of the file.</param>
+    /// <param name="walked">What the walk made of it.</param>
+    /// <param name="review">Its style review, filled in; null for a file with no check on.</param>
+    public void Take(string file, WalkedFile walked, StyleFileReview review)
+    {
+        _walked.Add(file, walked);
+
+        if(review == null)
+            return;
+
+        _styles.Add(file, review.Findings);
+
+        if(review.MissingBinding)
+            MissingBinding = true;
     }
 
     /// <summary>What the walk made of a file that was taken.</summary>

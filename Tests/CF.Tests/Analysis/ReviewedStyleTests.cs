@@ -5,6 +5,7 @@ using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Languages.CSharp;
+using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
 using Xunit;
 
@@ -31,6 +32,9 @@ public sealed class ReviewedStyleTests
 
     // a statement that lacks its last semicolon: a script can be read so, a file cannot
     private static string Script { get; } = "var count = 1;\n\n\nSystem.Console.WriteLine(count)";
+
+    // how the note about lambdas whose type the files do not tell starts
+    private static string LambdasLeftOut { get; } = "Some lambdas were left out of the check of their body style (IDE0053)";
 
     private static IReadOnlyList<RuleDefinition> NoRules { get; } = Array.Empty<RuleDefinition>();
 
@@ -192,6 +196,123 @@ public sealed class ReviewedStyleTests
             Assert.DoesNotContain(folder.Path, refused.Message, StringComparison.Ordinal);
             Assert.DoesNotContain(Judge(review, new FileToReview("child/Order.cs", path), Rules()), IsStyle);
         }
+    }
+
+    /// <summary>
+    /// A review of named files says once, for no file in particular, that lambdas were left out. The files keep their other
+    /// findings and count as reviewed, a script git holds keeps the note under its own path, and a file that cannot be read
+    /// still fails.
+    /// </summary>
+    [Fact]
+    public void LambdasLeftOutOfSeveralNamedFilesAreSaidOnceAndFailNone()
+    {
+        using(var harness = CSharpHarness("[*.cs]\n" + Option + " = false:warning\ncsharp_style_expression_bodied_lambdas = true:warning\n"))
+        {
+            WriteTo(harness, "A.cs", Unresolved("A"));
+            WriteTo(harness, "B.cs", Unresolved("B"));
+
+            var result = ReviewNamed(harness, Named(harness, "A.cs"), Named(harness, "B.cs"), Named(harness, "Gone.cs"),
+                new FileToReview("Script.cs", Path.Combine(harness.RepositoryFolder, "Script.cs")) { TextFromGit = Script });
+
+            Assert.Equal(new string[] { "A.cs IDE2000 6 Warn", "B.cs IDE2000 6 Warn" }, PlacesIn(result));
+            Assert.Equal(new string[] { "Failed Gone.cs", "Reviewed A.cs", "Reviewed B.cs", "Reviewed Script.cs" }, CoverageOf(result));
+            AssertSaidOnce(LambdasLeftOut, result.Summary);
+            Assert.DoesNotContain("A.cs", result.Summary, StringComparison.Ordinal);
+            Assert.DoesNotContain("B.cs", result.Summary, StringComparison.Ordinal);
+            AssertSaidOnce("Script.cs: IDE2000, IDE0053 not checked", result.Summary);
+        }
+    }
+
+    /// <summary>
+    /// With no project the C# version is unknown: an arrow is still asked to become braces, an operator and a conversion
+    /// each at the severity of its own ID, and braces are not asked to become an arrow.
+    /// </summary>
+    [Fact]
+    public void WithNoProjectOnlyBracesAreAskedForAndEachOperatorKeepsItsSeverity()
+    {
+        var config = "[*.cs]\ncsharp_style_expression_bodied_operators = false:error\ndotnet_diagnostic.IDE0023.severity = warning\n"
+            + "csharp_style_expression_bodied_methods = true:warning\n";
+
+        using(var harness = CSharpHarness(config))
+        {
+            WriteTo(harness, "Money.cs", "class Money\n{\n    public static Money operator +(Money a, Money b) => a;\n    public static implicit operator int(Money a) => 0;\n"
+                + "    int M() { return 1; }\n}\n");
+
+            var result = ReviewNamed(harness, Named(harness, "Money.cs"));
+
+            Assert.Equal(new string[] { "Money.cs IDE0023 4 Warn", "Money.cs IDE0024 3 Block" }, PlacesIn(result));
+            Assert.Equal(new string[] { "Reviewed Money.cs" }, CoverageOf(result));
+            Assert.DoesNotContain(LambdasLeftOut, result.Summary, StringComparison.Ordinal);
+        }
+    }
+
+    // the product's review of a repository with no team rule and one .editorconfig
+    private static ReviewHarness CSharpHarness(string config)
+    {
+        var harness = new ReviewHarness();
+
+        harness.UseCSharp();
+        WriteTo(harness, "commitfence.json", ReviewSources.Settings());
+        WriteTo(harness, ".editorconfig", config);
+
+        return harness;
+    }
+
+    private static void WriteTo(ReviewHarness harness, string name, string text)
+    {
+        File.WriteAllText(Path.Combine(harness.RepositoryFolder, name), text);
+    }
+
+    private static FileToReview Named(ReviewHarness harness, string name)
+    {
+        return new FileToReview(name, Path.Combine(harness.RepositoryFolder, name));
+    }
+
+    private static ReviewResult ReviewNamed(ReviewHarness harness, params FileToReview[] files)
+    {
+        return harness.Service().ReviewFiles(Path.Combine(harness.RepositoryFolder, "commitfence.json"), files);
+    }
+
+    // a lambda given to a method that no file of the review declares, then two blank lines from line 6
+    private static string Unresolved(string name)
+    {
+        return "class " + name + "\n{\n    void M()\n    {\n        Missing.Take(() => { M(); });\n\n\n        M();\n    }\n}\n";
+    }
+
+    private static void AssertSaidOnce(string words, string summary)
+    {
+        var first = summary.AsSpan().IndexOf(words.AsSpan());
+
+        Assert.True(first >= 0, "Not said: " + summary);
+        Assert.Equal(first, summary.AsSpan().LastIndexOf(words.AsSpan()));
+    }
+
+    private static List<string> CoverageOf(ReviewResult result)
+    {
+        var entries = new List<string>();
+
+        foreach(var entry in result.Coverage)
+        {
+            entries.Add(entry.Status + " " + entry.What);
+        }
+
+        entries.Sort(string.CompareOrdinal);
+
+        return entries;
+    }
+
+    private static List<string> PlacesIn(ReviewResult result)
+    {
+        var places = new List<string>();
+
+        foreach(var finding in result.Findings)
+        {
+            places.Add(finding.File + " " + finding.RuleId + " " + finding.Line + " " + finding.Severity);
+        }
+
+        places.Sort(string.CompareOrdinal);
+
+        return places;
     }
 
     private static IReadOnlyList<RuleDefinition> Rules()

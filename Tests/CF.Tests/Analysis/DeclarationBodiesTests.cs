@@ -160,6 +160,6 @@ public sealed class DeclarationBodiesTests
     // every sample is one line
     private static string CodeAt(string text, SourceSpan span)
     {
-        return text.Substring(span.StartColumn - 1, span.EndColumn - span.StartColumn);
+        return text.AsSpan(span.StartColumn - 1, span.EndColumn - span.StartColumn).ToString();
     }
 }

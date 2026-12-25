@@ -10,7 +10,8 @@ namespace CF.Analysis.Style;
 
 /// <summary>
 /// Reports the breaches of the style checks that are on for a parsed file of one repository, each with the rule as that
-/// file's .editorconfig chain sets it. Nothing is read from disk.
+/// file's .editorconfig chain sets it. Nothing is read from disk and nothing is kept of a file, so files can be checked at
+/// the same time.
 /// </summary>
 internal sealed class StyleFindings
 {
@@ -30,26 +31,35 @@ internal sealed class StyleFindings
     /// <summary>
     /// The style findings of a file, under the path given.
     /// </summary>
-    /// <param name="tree">The parsed file.</param>
-    /// <param name="absoluteSourcePath">The file's full path, as the options were resolved for it.</param>
-    /// <param name="options">The checks as they hold for the file.</param>
-    /// <param name="project">The file's own project; null when none is known.</param>
+    /// <param name="model">The model the file's analysis already has.</param>
+    /// <param name="review">What is asked of the file; it is told whether evidence was missing for a body.</param>
     /// <returns>The findings of all the checks, in the order of the file.</returns>
-    public IReadOnlyList<Finding> ForFile(SyntaxTree tree, string absoluteSourcePath, StyleOptions options, ProjectContext project)
+    public IReadOnlyList<Finding> ForFile(SemanticModel model, StyleFileReview review)
     {
+        var tree = model.SyntaxTree;
+        var options = review.Options;
         var findings = new List<Finding>();
 
         if(options.MultipleBlankLines != null)
-            Report(options.MultipleBlankLines, BlankLineMatches(tree), absoluteSourcePath, findings);
+            Report(options.MultipleBlankLines, BlankLineMatches(tree), review.Path, findings);
 
         if(options.NamespaceDeclaration != null)
-            Report(options.NamespaceDeclaration, NamespaceDeclarations.Find(tree, options.NamespaceDeclaration, project), absoluteSourcePath, findings);
+            Report(options.NamespaceDeclaration, NamespaceDeclarations.Find(tree, options.NamespaceDeclaration, review.Project), review.Path, findings);
 
         if(options.UsingPlacement != null)
-            Report(options.UsingPlacement, UsingPlacement.Find(tree, options.UsingPlacement), absoluteSourcePath, findings);
+            Report(options.UsingPlacement, UsingPlacement.Find(tree, options.UsingPlacement), review.Path, findings);
 
         if(options.ModifierOrder != null)
-            Report(options.ModifierOrder, ModifierOrdering.Find(tree, options.ModifierOrder), absoluteSourcePath, findings);
+            Report(options.ModifierOrder, ModifierOrdering.Find(tree, options.ModifierOrder), review.Path, findings);
+
+        var bodies = BodyChecks.Find(model, options.Bodies, review.Project);
+
+        foreach(var option in bodies.MatchedOptions)
+        {
+            Report(option, bodies.MatchesOf(option), review.Path, findings);
+        }
+
+        review.MissingBinding = bodies.MissingBinding;
 
         findings.Sort(InFileOrder);
 
@@ -88,7 +98,7 @@ internal sealed class StyleFindings
 
         var rule = RuleOf(option, RelativePath(absoluteSourcePath));
         var severity = Strictness.Standard.EffectOf(option.Severity);
-        var message = MessageOf(option.Choice);
+        var message = MessageOf(option);
 
         foreach(var match in matches)
         {
@@ -109,9 +119,9 @@ internal sealed class StyleFindings
         }
     }
 
-    private static string TitleOf(StylePreference choice)
+    private static string TitleOf(StyleOption option)
     {
-        switch(choice)
+        switch(option.Choice)
         {
             case StylePreference.NoMultipleBlankLines:
                 return "Avoid multiple blank lines";
@@ -127,14 +137,18 @@ internal sealed class StyleFindings
                 return "Place using directives outside the namespace, except aliases";
             case StylePreference.ModifiersInOrder:
                 return "Order modifiers";
+            case StylePreference.BlockBody:
+            case StylePreference.ExpressionBody:
+            case StylePreference.SingleLineExpressionBody:
+                return BodyMessages.TitleOf(option);
             default:
-                throw new ArgumentOutOfRangeException(nameof(choice), choice, null);
+                throw new ArgumentOutOfRangeException(nameof(option), option.Choice, null);
         }
     }
 
-    private static string MessageOf(StylePreference choice)
+    private static string MessageOf(StyleOption option)
     {
-        switch(choice)
+        switch(option.Choice)
         {
             case StylePreference.NoMultipleBlankLines:
                 return "Avoid multiple blank lines.";
@@ -149,8 +163,12 @@ internal sealed class StyleFindings
                 return "Place this using directive outside the namespace.";
             case StylePreference.ModifiersInOrder:
                 return "Put these modifiers in the preferred order.";
+            case StylePreference.BlockBody:
+            case StylePreference.ExpressionBody:
+            case StylePreference.SingleLineExpressionBody:
+                return BodyMessages.MessageOf(option);
             default:
-                throw new ArgumentOutOfRangeException(nameof(choice), choice, null);
+                throw new ArgumentOutOfRangeException(nameof(option), option.Choice, null);
         }
     }
 
@@ -173,7 +191,7 @@ internal sealed class StyleFindings
         return new FileRule
         {
             Id = option.Id,
-            Title = TitleOf(option.Choice),
+            Title = TitleOf(option),
             File = severity.File,
             Language = "C#",
             Main = place,

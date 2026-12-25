@@ -6,7 +6,6 @@ using CF.Analysis.Style;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
-using Microsoft.CodeAnalysis;
 
 namespace CF.Languages.CSharp;
 
@@ -18,6 +17,9 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
 {
     private static string ScriptReason { get; } = " not checked: the text git holds does not parse as a whole C# file";
 
+    private static string MissingBindingNote { get; } =
+        "Some lambdas were left out of the check of their body style (IDE0053), because the code read for this review does not show whether the change would keep their meaning.";
+
     private readonly string _root;
     private readonly StyleFindings _findings;
 
@@ -28,12 +30,23 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
     // holds a source file only when a check is on for it; on Windows the folder may spell a path in another case
     private readonly Dictionary<string, StyleOptions> _options = new Dictionary<string, StyleOptions>(FilePaths.Comparer());
 
+    private readonly List<string> _notes = new List<string>();
+
     public CSharpEditorConfigReview(string repositoryFolder)
     {
         ArgumentNullException.ThrowIfNull(repositoryFolder);
 
         _root = Path.GetFullPath(repositoryFolder);
         _findings = new StyleFindings(_root);
+    }
+
+    /// <summary>
+    /// What the style checks could not tell in the files analyzed so far, each a whole sentence that names no file and is
+    /// said once however many files it is true of.
+    /// </summary>
+    public IReadOnlyList<string> Notes
+    {
+        get { return _notes; }
     }
 
     public void Prepare(string absoluteSourcePath, IReadOnlyList<ProjectFileText> configs)
@@ -60,23 +73,25 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
 
         styleNote = null;
 
-        var findings = AnalyzeByRules(file, project, rules, out var tree);
-        var path = Path.GetFullPath(file.ReadPath);
+        var review = StyleReviewOf(file, project);
+        var findings = AnalyzeByRules(file, project, rules, review);
 
-        if(!_options.TryGetValue(path, out var options))
+        if(review == null)
             return findings;
 
-        // only the text git holds is ever read as a script
-        if(tree.Options.Kind == SourceCodeKind.Script)
+        if(review.IsScript)
         {
-            styleNote = IdsOf(options) + ScriptReason;
+            styleNote = IdsOf(review.Options) + ScriptReason;
 
             return findings;
         }
 
+        if(review.MissingBinding)
+            NoteMissingBinding();
+
         var all = new List<Finding>(findings);
 
-        all.AddRange(_findings.ForFile(tree, path, options, project));
+        all.AddRange(review.Findings);
 
         return all;
     }
@@ -85,7 +100,13 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
     {
         try
         {
-            return CodeAnalyzer.AnalyzeReviewedFolder(folder, project, above, new FolderChecks(rules, _options, _findings));
+            var checks = new FolderChecks(rules, _options, _findings);
+            var analysis = CodeAnalyzer.AnalyzeReviewedFolder(folder, project, above, checks);
+
+            if(checks.MissingBinding)
+                NoteMissingBinding();
+
+            return analysis;
         }
         catch(SdkNotFoundException exception)
         {
@@ -93,11 +114,35 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
         }
     }
 
+    // null when no check is on for the file
+    private StyleFileReview StyleReviewOf(FileToReview file, ProjectContext project)
+    {
+        var path = Path.GetFullPath(file.ReadPath);
+
+        if(!_options.TryGetValue(path, out var options))
+            return null;
+
+        return new StyleFileReview { Path = path, Project = project, Options = options, Reporter = _findings };
+    }
+
+    private void NoteMissingBinding()
+    {
+        if(!_notes.Contains(MissingBindingNote))
+            _notes.Add(MissingBindingNote);
+    }
+
     private static string IdsOf(StyleOptions options)
     {
         var ids = new List<string>();
+        var bodies = options.Bodies;
+        var checks = new StyleOption[]
+        {
+            options.MultipleBlankLines, options.NamespaceDeclaration, options.UsingPlacement, options.ModifierOrder,
+            bodies.Constructors, bodies.Methods, bodies.Conversions, bodies.Operators, bodies.Properties, bodies.Indexers,
+            bodies.Accessors, bodies.Lambdas, bodies.LocalFunctions
+        };
 
-        foreach(var option in new StyleOption[] { options.MultipleBlankLines, options.NamespaceDeclaration, options.UsingPlacement, options.ModifierOrder })
+        foreach(var option in checks)
         {
             if(option != null)
                 ids.Add(option.Id);
@@ -106,11 +151,11 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
         return string.Join(", ", ids);
     }
 
-    private static IReadOnlyList<Finding> AnalyzeByRules(FileToReview file, ProjectContext project, IReadOnlyList<RuleDefinition> rules, out SyntaxTree tree)
+    private static IReadOnlyList<Finding> AnalyzeByRules(FileToReview file, ProjectContext project, IReadOnlyList<RuleDefinition> rules, StyleFileReview review)
     {
         try
         {
-            return CodeAnalyzer.AnalyzeSource(file, project, rules, out tree);
+            return CodeAnalyzer.AnalyzeSource(file, project, rules, review);
         }
         catch(SdkNotFoundException exception)
         {

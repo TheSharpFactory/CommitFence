@@ -115,6 +115,7 @@ internal sealed class FolderReviewer
             var leftOut = new List<ListedCode>();
 
             request.Run.AddProjectNotes(answer.Notes, request.TreeFolder);
+            FileReviewer.AddStyleNotes(style, request.Run);
             read = KeysOf(answer.FilesRead);
             SplitByWhatTheWholeRead(readable, read, whole, leftOut);
             ReportFolderFindings(answer.Findings, whole, request);
@@ -415,6 +416,8 @@ internal sealed class FolderReviewer
 
         if(note != null)
             run.AddNote($"{file.ReportedPath}: {note}.");
+
+        FileReviewer.AddStyleNotes(style, run);
 
         return findings;
     }

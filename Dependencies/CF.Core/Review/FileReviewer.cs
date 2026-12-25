@@ -263,7 +263,25 @@ public sealed class FileReviewer
         if(note != null)
             run.AddNote($"{request.Code.Path}: {note}.");
 
+        AddStyleNotes(request.Style, run);
+
         return findings;
+    }
+
+    /// <summary>
+    /// Says what the style checks noted about the review as a whole; a sentence the run already has is not said again.
+    /// </summary>
+    /// <param name="style">The style checks, after they analyzed a file or a folder; null when none were prepared.</param>
+    /// <param name="run">The run that collects the notes.</param>
+    internal static void AddStyleNotes(IEditorConfigReview style, ReviewRun run)
+    {
+        if(style == null)
+            return;
+
+        foreach(var note in style.Notes)
+        {
+            run.AddNote(note);
+        }
     }
 
     /// <summary>

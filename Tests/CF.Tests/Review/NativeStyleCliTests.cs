@@ -30,6 +30,18 @@ public sealed class NativeStyleCliTests
 
     private static string Working { get; } = Head + "    public static int First;\n    public static int Second;\n    public static int Third;\n    static public int Fourth;\n}\n";
 
+    private static string PricesPath { get; } = "src/Prices.cs";
+
+    private static string CompactPath { get; } = "src/Compact/Prices.cs";
+
+    private static string SiblingPath { get; } = "src/Sibling.cs";
+
+    private static string CompactConfigPath { get; } = "src/Compact/.editorconfig";
+
+    private static string Braces { get; } = "root = true\n[*.cs]\ncsharp_style_expression_bodied_methods = false:";
+
+    private static string Arrows { get; } = "[*.cs]\ncsharp_style_expression_bodied_methods = true:";
+
     /// <summary>
     /// One file is staged and then edited again, and so is its .editorconfig: the staged review blocks on the field and with
     /// the severity git holds, the unstaged review warns of the field on disk with the severity on disk, and neither
@@ -52,8 +64,53 @@ public sealed class NativeStyleCliTests
             repository.Write(".editorconfig", Preference + "warning\n");
             repository.Write(OrderPath, Working);
 
-            Assert.Equal(new string[] { Place(OrderPath, Staged, "static public int Second", "error") }, Review(sandbox, repository, 1, "--staged"));
-            Assert.Equal(new string[] { Place(OrderPath, Working, "static public int Fourth", "warning") }, Review(sandbox, repository, 0, "--unstaged"));
+            Assert.Equal(new string[] { Place(OrderPath, Staged, "static public int Second", "error IDE0036") }, Review(sandbox, repository, 1, "--staged"));
+            Assert.Equal(new string[] { Place(OrderPath, Working, "static public int Fourth", "warning IDE0036") }, Review(sandbox, repository, 0, "--unstaged"));
+        }
+    }
+
+    /// <summary>
+    /// Every change adds a method with an arrow and one with braces, in two folders that ask for opposite forms: each
+    /// folder reports the one its nearest file does not want, in the text and with the severity of the version under
+    /// review. The methods next to the change and the file beside it break the preference too, and are not reported. Of two
+    /// such methods, a new name leaves the body alone, while a comment after the closing brace has the return reported.
+    /// </summary>
+    [Fact]
+    public void EachFolderAsksForItsOwnBodiesInTheVersionUnderReview()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("bodies");
+            var committed = Prices(Methods(1));
+            var staged = Prices(Methods(1) + Methods(2));
+            var working = Prices(Methods(1) + Methods(3) + Methods(2));
+
+            repository.WriteProject(ReviewSources.Settings());
+            repository.Write(SiblingPath, committed);
+            WriteBodies(repository, committed, "suggestion", "suggestion");
+            repository.Commit("initial");
+            WriteBodies(repository, staged, "error", "warning");
+            repository.Git("add", "-A");
+            WriteBodies(repository, working, "warning", "error");
+
+            Assert.Equal(
+                new string[] { Place(CompactPath, staged, "return 2;", "warning IDE0022"), Place(PricesPath, staged, "=> 2", "error IDE0022") },
+                Review(sandbox, repository, 1, "--staged"));
+
+            Assert.Equal(
+                new string[] { Place(CompactPath, working, "return 3;", "error IDE0022"), Place(PricesPath, working, "=> 3", "warning IDE0022") },
+                Review(sandbox, repository, 1, "--unstaged"));
+
+            Assert.Equal(new string[] { Place(SiblingPath, committed, "=> 1", "warning IDE0022") }, Review(sandbox, repository, 0, "--files", SiblingPath));
+
+            repository.Commit("bodies");
+
+            var renamed = working.Replace("Braces1()", "Renamed()", StringComparison.Ordinal);
+            var touched = renamed.Replace("return 2;\n    }", "return 2;\n    } // end", StringComparison.Ordinal);
+
+            repository.Write(CompactPath, touched);
+
+            Assert.Equal(new string[] { Place(CompactPath, touched, "return 2;", "error IDE0022") }, Review(sandbox, repository, 1, "--unstaged"));
         }
     }
 
@@ -67,7 +124,7 @@ public sealed class NativeStyleCliTests
         using(var sandbox = new GitSandbox())
         {
             var repository = sandbox.CreateRepository("left-out");
-            var made = Place(MadePath, Committed, "static public class", "warning");
+            var made = Place(MadePath, Committed, "static public class", "warning IDE0036");
 
             repository.Write("commitfence.json", /*lang=json,strict*/ "{ \"excludeFolders\": [\"**/Made\"], \"rules\": [] }\n");
             repository.Write(".editorconfig", Preference + "warning\n");
@@ -75,14 +132,32 @@ public sealed class NativeStyleCliTests
             repository.Write(MadePath, Committed);
             repository.Commit("initial");
 
-            Assert.Equal(new string[] { Place(OrderPath, Committed, "static public class", "warning") }, Review(sandbox, repository, 0, "--all"));
+            Assert.Equal(new string[] { Place(OrderPath, Committed, "static public class", "warning IDE0036") }, Review(sandbox, repository, 0, "--all"));
             Assert.Equal(new string[] { made }, Review(sandbox, repository, 0, "--files", MadePath));
 
             repository.Write(MadePath, Staged);
             repository.Git("add", MadePath);
 
-            Assert.Equal(new string[] { Place(MadePath, Staged, "static public int Second", "warning") }, Review(sandbox, repository, 0, "--staged"));
+            Assert.Equal(new string[] { Place(MadePath, Staged, "static public int Second", "warning IDE0036") }, Review(sandbox, repository, 0, "--staged"));
         }
+    }
+
+    private static void WriteBodies(SandboxRepository repository, string text, string braces, string arrows)
+    {
+        repository.Write(".editorconfig", Braces + braces + "\n");
+        repository.Write(CompactConfigPath, Arrows + arrows + "\n");
+        repository.Write(PricesPath, text);
+        repository.Write(CompactPath, text);
+    }
+
+    private static string Prices(string methods)
+    {
+        return "namespace Shop;\n\npublic class Prices\n{" + methods + "}\n";
+    }
+
+    private static string Methods(int number)
+    {
+        return $"\n    public int Arrow{number}() => {number};\n\n    public int Braces{number}()\n    {{\n        return {number};\n    }}\n";
     }
 
     /// <summary>
@@ -128,12 +203,12 @@ public sealed class NativeStyleCliTests
     /// <summary>
     /// The finding on the line that holds the marker, at the marker's first character.
     /// </summary>
-    private static string Place(string file, string text, string marker, string level)
+    private static string Place(string file, string text, string marker, string finding)
     {
         var before = text.AsSpan(0, text.AsSpan().IndexOf(marker, StringComparison.Ordinal));
         var column = before.Length - before.LastIndexOf('\n');
 
-        return file + "(" + ReviewSources.LineOf(text, marker) + "," + column + "): " + level + " IDE0036";
+        return file + "(" + ReviewSources.LineOf(text, marker) + "," + column + "): " + finding;
     }
 
     private static string Describe(string what, ProcessResult result)

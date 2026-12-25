@@ -388,7 +388,7 @@ applies the highest one. A program older than that says the review is incomplete
 
 ## C# style from .editorconfig
 
-A review checks four kinds of C# style itself, from settings `.editorconfig` may already hold:
+A review checks five kinds of C# style itself, from settings `.editorconfig` may already hold:
 
 | Finding | Preference | What it reports |
 |---|---|---|
@@ -396,6 +396,7 @@ A review checks four kinds of C# style itself, from settings `.editorconfig` may
 | `IDE0160`, `IDE0161` | `csharp_style_namespace_declarations` | A namespace not written as `block_scoped` (`IDE0160`) or `file_scoped` (`IDE0161`) asks |
 | `IDE0065` | `csharp_using_directive_placement` | A `using` directive on the wrong side of the namespace |
 | `IDE0036` | `csharp_preferred_modifier_order` | Modifiers out of the order listed |
+| Nine IDs | Eight `csharp_style_expression_bodied_*` settings | A body in braces or behind an arrow, when you ask for the other ([bodies](#bodies-braces-or-an-arrow)) |
 
 ```ini
 [*.cs]
@@ -415,6 +416,52 @@ dotnet_diagnostic.IDE0036.severity = error
   the commit under review. `--unstaged`, `--files` and `--all` take those in the working folder. A review of a change
   reports only what its lines touch.
 - **Nothing is changed.** The checks read the code and never run `dotnet format`. They offer no fix.
+
+### Bodies: braces or an arrow
+
+Each setting starts with `csharp_style_expression_bodied_`:
+
+| Setting ends in | Finding | Body of |
+|---|---|---|
+| `methods` | `IDE0022` | A method |
+| `constructors` | `IDE0021` | A constructor |
+| `operators` | `IDE0023`, `IDE0024` | A conversion operator (`IDE0023`), any other operator (`IDE0024`) |
+| `local_functions` | `IDE0061` | A local function |
+| `properties` | `IDE0025` | A property with only a getter |
+| `indexers` | `IDE0026` | An indexer with only a getter |
+| `accessors` | `IDE0027` | One `get`, `set`, `init`, `add` or `remove` |
+| `lambdas` | `IDE0053` | A lambda |
+
+| Value | Asks for | Reports |
+|---|---|---|
+| `false` | Braces | A body behind an arrow |
+| `true` | An arrow | Braces that hold one expression, one `return` with a value or one `throw` |
+| `when_on_single_line` | An arrow, if the expression fits on one line | The same, but only when it fits. An arrow over several lines stays |
+
+```ini
+[*.cs]
+csharp_style_expression_bodied_methods = false:warning
+csharp_style_expression_bodied_properties = when_on_single_line:suggestion
+csharp_style_expression_bodied_operators = false:warning
+dotnet_diagnostic.IDE0023.severity = none
+```
+
+- **Severity.** The order above applies. The two kinds of operator share one value, and each ID has its own severity: the
+  example checks `operator +` and leaves conversions alone. `IDE0053` also needs `suggestion`, `warning` or `error` after
+  the value of `lambdas`; the ID's own line can then change that severity or turn the check off, but cannot turn it on.
+- **Property before getter.** Where both settings apply to a lone getter, only the property or indexer is reported. With
+  `true` or `when_on_single_line` that includes `{ get => x; }`, which can be shortened to `=> x;`. The setting for
+  `properties` or `indexers` still comes first when it ends in `suggestion`, `warning` or `error` but its ID is set to
+  `none`: if the property or indexer could change, neither it nor its getter is reported.
+- **Language version.** An arrow is asked for only where the project files show a C# that has it: C# 6 for methods,
+  operators, properties and indexers, C# 7 for constructors, accessors, local functions and any `throw`. Lambdas need no
+  such proof otherwise, and braces never do.
+- **When it is not safe to say.** A body with `#if` in it is left alone, and so is a lambda whose other form could change
+  its type or the overload called. A lambda passed to an extension method such as `Enumerable.Where` may therefore get no
+  `IDE0053` suggestion: a file the review did not read could add another overload. If the code read cannot settle that for
+  some lambdas, the review says so once in a note, and still passes or fails on the rest.
+- **Changed lines.** A review of a change reports a body when a changed line touches it, from its brace or arrow to its
+  end. The members next to it are not reported.
 
 ## Excluded folders
 

@@ -1,20 +1,23 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
+using CF.Analysis.Style;
 using CF.Core.Code;
 
 namespace CF.Analysis;
 
 /// <summary>
-/// The artifacts of the files of one folder, read at the same time: each file has its own place in the result, so the
-/// order of the result does not depend on the order of the work.
+/// The artifacts and the style findings of the files of one folder, read at the same time: each file has its own place in
+/// the result, so the order of the result does not depend on the order of the work.
 /// </summary>
 internal sealed class FolderArtifacts
 {
     private readonly ProjectAnalysis _analysis;
     private readonly IReadOnlyList<string> _paths;
     private readonly Dictionary<string, string> _projectFolders;
+    private readonly FolderChecks _checks;
     private readonly WalkedFile[] _files;
+    private readonly StyleFileReview[] _styles;
     private readonly Exception[] _failures;
 
     /// <summary>
@@ -23,12 +26,15 @@ internal sealed class FolderArtifacts
     /// <param name="analysis">What the compiler says of the files.</param>
     /// <param name="paths">The full paths of the files.</param>
     /// <param name="projectFolders">The project folder of each file that has one, keyed by the file's path; read, never changed.</param>
-    public FolderArtifacts(ProjectAnalysis analysis, IReadOnlyList<string> paths, Dictionary<string, string> projectFolders)
+    /// <param name="checks">What the files are judged by; only asked, never told anything here.</param>
+    public FolderArtifacts(ProjectAnalysis analysis, IReadOnlyList<string> paths, Dictionary<string, string> projectFolders, FolderChecks checks)
     {
         _analysis = analysis;
         _paths = paths;
         _projectFolders = projectFolders;
+        _checks = checks;
         _files = new WalkedFile[paths.Count];
+        _styles = new StyleFileReview[paths.Count];
         _failures = new Exception[paths.Count];
     }
 
@@ -38,13 +44,19 @@ internal sealed class FolderArtifacts
         get { return _files; }
     }
 
+    /// <summary>The style review of each file with its findings, in the order of the paths; null for a file with no check on.</summary>
+    public IReadOnlyList<StyleFileReview> Styles
+    {
+        get { return _styles; }
+    }
+
     /// <summary>Walks one file; may run for different files at the same time. A failure is kept for <see cref="ThrowFirstFailure" />.</summary>
     /// <param name="index">The place of the file in the paths.</param>
     public void Walk(int index)
     {
         try
         {
-            _files[index] = WalkFile(_paths[index]);
+            WalkFile(index);
         }
         catch(Exception exception)
         {
@@ -63,14 +75,24 @@ internal sealed class FolderArtifacts
         }
     }
 
-    private WalkedFile WalkFile(string path)
+    // both answers come from the one model of the file, which is not kept
+    private void WalkFile(int index)
     {
+        var path = _paths[index];
         var model = _analysis.ModelOf(path);
 
         FileWalking.RejectSyntaxErrors(model.SyntaxTree, path);
 
         _projectFolders.TryGetValue(path, out var projectFolder);
 
-        return FileWalking.Walk(model, new FileWalk { Path = path, NamedPath = path.Replace('\\', '/'), ProjectFolder = projectFolder, JoinsConstFields = true });
+        _files[index] = FileWalking.Walk(model, new FileWalk { Path = path, NamedPath = path.Replace('\\', '/'), ProjectFolder = projectFolder, JoinsConstFields = true });
+
+        var review = _checks.StyleReviewOf(path);
+
+        if(review == null)
+            return;
+
+        review.Findings = review.Reporter.ForFile(model, review);
+        _styles[index] = review;
     }
 }

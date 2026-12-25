@@ -44,6 +44,8 @@ public sealed class EditorConfigFindingTests
     // what only the disk holds: it moves every line, and says nothing of the version git holds
     private static string Unrelated { get; } = "# one\n# two\n# three\n# four\n";
 
+    private static string ProjectFile { get; } = "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n";
+
     private static int ShortCommitLength { get; } = 7;
 
     /// <summary>
@@ -158,7 +160,7 @@ public sealed class EditorConfigFindingTests
         using(var repository = new SandboxedRepository())
         {
             repository.Write("commitfence.json", /*lang=json,strict*/ """{ "rules": [] }""");
-            repository.Write("App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net11.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+            repository.Write("App.csproj", ProjectFile);
             repository.Write(RootConfigPath, "[*.cs]\ncsharp_style_namespace_declarations = file_scoped:warning\n"
                 + "csharp_using_directive_placement = outside_namespace:warning\ncsharp_preferred_modifier_order = public,static:warning\n");
             repository.Write(NestedConfigPath, "[*.cs]\ndotnet_diagnostic.IDE0036.severity = error\ncsharp_style_namespace_declarations = block_scoped:error\n");
@@ -191,6 +193,45 @@ public sealed class EditorConfigFindingTests
     }
 
     /// <summary>
+    /// The checks of bodies on files that are staged and then edited again, as are both .editorconfig files: for the staged
+    /// and for the unstaged changes the desktop and the command line report the same bodies, and the desktop names the line
+    /// that set each in the version under review. The two kinds of operator share a preference and not a severity. The
+    /// nested file wants its getter as the property's own arrow when staged, and in braces on disk.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task TheDesktopAndTheCommandLineAgreeOnTheBodiesOfAPartlyStagedFile()
+    {
+        using(var repository = new SandboxedRepository())
+        {
+            repository.Write("commitfence.json", /*lang=json,strict*/ """{ "rules": [] }""");
+            repository.Write("App.csproj", ProjectFile);
+            WriteBodies(repository, Operators("byte"), Getter("First"));
+            WriteBodySettings(repository, OperatorSettings("suggestion", "suggestion"), PropertySettings("true:suggestion"));
+            repository.Git("add", "-A");
+            repository.Git("commit", "-q", "-m", "baseline");
+            WriteBodies(repository, Operators("byte") + Operators("int"), Getter("First") + Getter("Second"));
+            WriteBodySettings(repository, OperatorSettings("warning", "error"), PropertySettings("true:error"));
+            repository.Git("add", "-A");
+            WriteBodies(repository, Operators("byte") + Operators("long") + Operators("int"), Getter("First") + Getter("Third") + Getter("Second"), "// moved\n");
+            WriteBodySettings(repository, Unrelated + OperatorSettings("error", "warning"), Unrelated + PropertySettings("false:error"));
+
+            await AssertBothReportAsync(repository, 1, "--staged", new string[]
+            {
+                "Top.cs(5): IDE0023 warning. From .editorconfig in the staged copy, set for *.cs on line 2",
+                "Top.cs(6): IDE0024 error. From .editorconfig in the staged copy, set for *.cs on line 3",
+                "src/Nested.cs(4): IDE0025 error. From src/.editorconfig in the staged copy, set for *.cs on line 2"
+            });
+
+            await AssertBothReportAsync(repository, 3, "--unstaged", new string[]
+            {
+                "Top.cs(6): IDE0023 error. From .editorconfig, set for *.cs on line 6",
+                "Top.cs(7): IDE0024 warning. From .editorconfig, set for *.cs on line 7",
+                "src/Nested.cs(5): IDE0027 warning. From src/.editorconfig, set for *.cs on line 7"
+            });
+        }
+    }
+
+    /// <summary>
     /// The desktop lists the findings expected, and each names, and opens, the setting at its place in the other list.
     /// </summary>
     private static void AssertDesktopFindings(ReviewViewModel model, SandboxedRepository repository, string[] expected, string[] settings)
@@ -217,6 +258,40 @@ public sealed class EditorConfigFindingTests
 
         Assert.Equal(expected, found.Keys);
         Assert.Equal(settings, found.Values);
+    }
+
+    /// <summary>
+    /// The desktop reports the places, each with the line that set it, and the command line reports the same places.
+    /// </summary>
+    /// <param name="repository">The repository under review.</param>
+    /// <param name="choice">The choice of the review bar.</param>
+    /// <param name="scope">The same scope on the command line.</param>
+    /// <param name="expected">Each place, a full stop and the start of the line that tells its setting.</param>
+    private static async Task AssertBothReportAsync(SandboxedRepository repository, int choice, string scope, string[] expected)
+    {
+        var model = await ReviewAsync(repository, choice, new List<string>());
+        var command = repository.RunCommandLine("review", scope, "--format", "sarif", "--output", repository.ReportPath);
+        var places = new List<string>();
+        var told = new List<string>();
+
+        foreach(var group in model.FileGroups)
+        {
+            foreach(var finding in group.Findings)
+            {
+                var place = Place(group.Path, finding.Line.Value, finding.RuleId, finding.IsBlock ? "error" : "warning");
+                var origin = finding.SourceLine.AsSpan(0, finding.SourceLine.AsSpan().IndexOf(", where", StringComparison.Ordinal));
+
+                places.Add(place);
+                told.Add(place + ". " + origin.ToString());
+            }
+        }
+
+        places.Sort(string.CompareOrdinal);
+        told.Sort(string.CompareOrdinal);
+
+        Assert.Equal(expected, told);
+        Assert.True(command.ExitCode == 1, command.Output + command.Error);
+        Assert.Equal(places, CommandLineFindings(repository.ReportPath));
     }
 
     private static List<string> CommandLineFindings(string reportPath)
@@ -262,6 +337,40 @@ public sealed class EditorConfigFindingTests
     {
         repository.Write(RootConfigPath, Unrelated + RootConfig);
         repository.Write(NestedConfigPath, Unrelated + NestedConfig);
+    }
+
+    private static void WriteBodies(SandboxedRepository repository, string operators, string getters, string above = "")
+    {
+        repository.Write(TopPath, above + "public class Top\n{\n" + operators + "}\n");
+        repository.Write(NestedPath, above + "public class Nested\n{\n" + getters + "}\n");
+    }
+
+    private static string Operators(string type)
+    {
+        return $"    public static implicit operator {type}(Top top) => 0;\n    public static int operator +(Top top, {type} more) => 0;\n";
+    }
+
+    private static string Getter(string name)
+    {
+        return $"    public int {name} {{ get => 1; }}\n";
+    }
+
+    private static void WriteBodySettings(SandboxedRepository repository, string root, string nested)
+    {
+        repository.Write(RootConfigPath, root);
+        repository.Write(NestedConfigPath, nested);
+    }
+
+    // the preference is on line 2 with the severity of the conversions, and the other operators have theirs on line 3
+    private static string OperatorSettings(string conversions, string others)
+    {
+        return "[*.cs]\ncsharp_style_expression_bodied_operators = false:" + conversions + "\ndotnet_diagnostic.IDE0024.severity = " + others + "\n";
+    }
+
+    // properties on line 2 and accessors on line 3
+    private static string PropertySettings(string properties)
+    {
+        return "[*.cs]\ncsharp_style_expression_bodied_properties = " + properties + "\ncsharp_style_expression_bodied_accessors = false:warning\n";
     }
 
     private static string Class(string name, string more)

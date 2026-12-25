@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading.Tasks;
 using CF.Analysis.Build;
 using CF.Analysis.Fixing;
+using CF.Analysis.Style;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Fixes;
@@ -299,14 +300,14 @@ public static class CodeAnalyzer
         analysis.AddGlobalUsings(group.Lines);
         analysis.MakeCompilation();
 
-        var artifacts = new FolderArtifacts(analysis, group.Files, projectFolders);
+        var artifacts = new FolderArtifacts(analysis, group.Files, projectFolders, checks);
 
         Parallel.For(0, group.Files.Count, artifacts.Walk);
         artifacts.ThrowFirstFailure();
 
         for(var i = 0; i < group.Files.Count; i++)
         {
-            checks.Take(analysis, group.Files[i], artifacts.Files[i]);
+            checks.Take(group.Files[i], artifacts.Files[i], artifacts.Styles[i]);
         }
     }
 
@@ -373,7 +374,7 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(code);
         ArgumentNullException.ThrowIfNull(rules);
 
-        var walked = WalkText(FragmentSource(code, project), out _);
+        var walked = WalkText(FragmentSource(code, project), null);
 
         return new RuleJudge(rules).Judge(walked);
     }
@@ -431,7 +432,7 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(rules);
 
-        var walked = WalkDisk(file, project, out _);
+        var walked = WalkDisk(file, project, null);
 
         return new RuleJudge(rules).Judge(walked);
     }
@@ -462,33 +463,34 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(rules);
 
-        var walked = WalkCaptured(file, text, project, out _);
+        var walked = WalkCaptured(file, text, project, null);
 
         return new RuleJudge(rules).Judge(walked);
     }
 
-    // one file under review, from the text it was given or from disk, with the tree the walk read: a check of the same
-    // syntax needs no second parse
-    internal static IReadOnlyList<Finding> AnalyzeSource(FileToReview file, ProjectContext project, IReadOnlyList<RuleDefinition> rules, out SyntaxTree tree)
+    // one file under review, from the text it was given or from disk; its style checks, null for none, are made on the
+    // model the walk read, and what they find goes into the review given
+    internal static IReadOnlyList<Finding> AnalyzeSource(FileToReview file, ProjectContext project, IReadOnlyList<RuleDefinition> rules, StyleFileReview review)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(rules);
 
-        var walked = WalkSource(file, project, out tree);
+        var walked = WalkSource(file, project, review);
 
         return new RuleJudge(rules).Judge(walked);
     }
 
-    // what git holds is another version than the working folder: the rules judge it as code with no file
-    private static WalkedFile WalkSource(FileToReview file, ProjectContext project, out SyntaxTree tree)
+    // what git holds is another version than the working folder: the rules judge it as code with no file, while the style
+    // review names the file it is a version of
+    private static WalkedFile WalkSource(FileToReview file, ProjectContext project, StyleFileReview review)
     {
         if(file.TextFromGit != null)
-            return WalkText(FragmentSource(file.TextFromGit, project), out tree);
+            return WalkText(FragmentSource(file.TextFromGit, project), review);
 
         if(file.TextFromWorkingFolder != null)
-            return WalkCaptured(file.ReadPath, file.TextFromWorkingFolder, project, out tree);
+            return WalkCaptured(file.ReadPath, file.TextFromWorkingFolder, project, review);
 
-        return WalkDisk(file.ReadPath, project, out tree);
+        return WalkDisk(file.ReadPath, project, review);
     }
 
     /// <summary>
@@ -511,7 +513,7 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(code);
         ArgumentNullException.ThrowIfNull(rule);
 
-        var walked = WalkText(FragmentSource(code, null), out _);
+        var walked = WalkText(FragmentSource(code, null), null);
 
         return TrialJudge.Judge(walked, rule);
     }
@@ -560,7 +562,7 @@ public static class CodeAnalyzer
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(rule);
 
-        var walked = WalkDisk(file, project, out _);
+        var walked = WalkDisk(file, project, null);
 
         return TrialJudge.Judge(walked, rule);
     }
@@ -584,14 +586,14 @@ public static class CodeAnalyzer
         return source;
     }
 
-    private static WalkedFile WalkDisk(string file, ProjectContext project, out SyntaxTree tree)
+    private static WalkedFile WalkDisk(string file, ProjectContext project, StyleFileReview review)
     {
         var path = ExistingFile(file);
 
-        return WalkNamed(SourceOf(new string[] { path }, null, GlobalUsingsOf(project)), path, FolderOf(project), out tree);
+        return WalkNamed(SourceOf(new string[] { path }, null, GlobalUsingsOf(project)), path, FolderOf(project), review);
     }
 
-    private static WalkedFile WalkCaptured(string file, string text, ProjectContext project, out SyntaxTree tree)
+    private static WalkedFile WalkCaptured(string file, string text, ProjectContext project, StyleFileReview review)
     {
         var path = Path.GetFullPath(file);
         var source = SourceOf(Array.Empty<string>(), null, GlobalUsingsOf(project));
@@ -599,31 +601,49 @@ public static class CodeAnalyzer
         source.CapturedFile = path;
         source.CapturedText = text;
 
-        return WalkNamed(source, path, FolderOf(project), out tree);
+        return WalkNamed(source, path, FolderOf(project), review);
     }
 
-    private static WalkedFile WalkText(ProjectSource source, out SyntaxTree tree)
+    private static WalkedFile WalkText(ProjectSource source, StyleFileReview review)
     {
         using(var analysis = new ProjectAnalysis(source))
         {
             var model = analysis.ModelOf(analysis.FragmentFile);
+            var walked = FileWalking.Walk(model, new FileWalk { Path = null, NamedPath = null, JoinsConstFields = false });
 
-            tree = model.SyntaxTree;
+            CheckStyle(model, review);
 
-            return FileWalking.Walk(model, new FileWalk { Path = null, NamedPath = null, JoinsConstFields = false });
+            return walked;
         }
     }
 
-    private static WalkedFile WalkNamed(ProjectSource source, string path, string projectFolder, out SyntaxTree tree)
+    private static WalkedFile WalkNamed(ProjectSource source, string path, string projectFolder, StyleFileReview review)
     {
         using(var analysis = new ProjectAnalysis(source))
         {
             var model = analysis.ModelOf(path);
+            var walked = WalkFile(model, path, projectFolder);
 
-            tree = model.SyntaxTree;
+            CheckStyle(model, review);
 
-            return WalkFile(model, path, projectFolder);
+            return walked;
         }
+    }
+
+    private static void CheckStyle(SemanticModel model, StyleFileReview review)
+    {
+        if(review == null)
+            return;
+
+        // only the text git holds is ever read as a script
+        if(model.SyntaxTree.Options.Kind == SourceCodeKind.Script)
+        {
+            review.IsScript = true;
+
+            return;
+        }
+
+        review.Findings = review.Reporter.ForFile(model, review);
     }
 
     private static WalkedFile WalkFile(SemanticModel model, string path, string projectFolder)

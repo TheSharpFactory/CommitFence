@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using CF.Analysis;
 using CF.Analysis.Style;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
+using CF.Languages.CSharp;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
@@ -28,14 +31,83 @@ public sealed class StyleFindingsTests
     private static string FourChecks { get; } = "[*.cs]\n" + Option + " = false\ncsharp_style_namespace_declarations = file_scoped:warning\n"
         + "csharp_using_directive_placement = outside_namespace:warning\ncsharp_preferred_modifier_order = public,static:suggestion\ndotnet_diagnostic.IDE2000.severity = warning\n";
 
+    /// <summary>One body of every kind, all behind arrows, and two blank lines on lines 12 and 13.</summary>
+    private static string Money { get; } = """
+        namespace Shop;
+
+        public class Money
+        {
+            private int _n;
+            public Money() => _n = 1;
+            public int Cents => _n;
+            public int this[int i] => i;
+            public int Rest { get => _n; }
+            public static Money operator +(Money a, Money b) => a;
+            public static implicit operator int(Money money) => money._n;
+
+
+            public int Sum()
+                => _n;
+            public void Run()
+            {
+                int Twice() => 2;
+                System.Func<int> one = () => 1;
+            }
+        }
+        """;
+
+    /// <summary>
+    /// Asks for braces everywhere. The operators share a preference and not a severity, and the severity of methods has a
+    /// line of its own.
+    /// </summary>
+    private static string Braces { get; } = "[*.cs]\n" + Option + " = false:warning\n" + Bodies("constructors", "false:error") + Bodies("properties", "false:warning")
+        + Bodies("indexers", "false:warning") + Bodies("accessors", "false:suggestion") + Bodies("operators", "false:error") + Bodies("methods", "false")
+        + Bodies("local_functions", "false:error") + Bodies("lambdas", "false:suggestion")
+        + "dotnet_diagnostic.IDE0022.severity = error\ndotnet_diagnostic.IDE0023.severity = suggestion\n";
+
+    /// <summary>A class whose one lambda is given to something no file here declares, so its type is not known.</summary>
+    private static string Unresolved { get; } = "class A\n{\n    void M()\n    {\n        Missing.Take(() => { M(); });\n\n\n        M();\n    }\n}\n";
+
     /// <summary>A .editorconfig chain whose preference and severity come from two lines; see <see cref="Expand" />.</summary>
     private static string BaseConfig { get; } = "[*.cs] P # [*.cs] S #";
 
     private int _listings;
 
-    private static SyntaxTree Parse(string code)
+    /// <summary>The line that sets the preference for one kind of body.</summary>
+    private static string Bodies(string kind, string value)
     {
-        return CSharpSyntaxTree.ParseText(code, cancellationToken: TestContext.Current.CancellationToken);
+        return "csharp_style_expression_bodied_" + kind + " = " + value + "\n";
+    }
+
+    private static SemanticModel ModelOf(string code)
+    {
+        var tree = CSharpSyntaxTree.ParseText(code, cancellationToken: TestContext.Current.CancellationToken);
+        var references = new List<MetadataReference>();
+
+        foreach(var path in ReferenceAssemblies.Installed())
+        {
+            references.Add(LoadedReferences.Of(path));
+        }
+
+        return CSharpCompilation.Create("Sample", new SyntaxTree[] { tree }, references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)).GetSemanticModel(tree);
+    }
+
+    private static StyleFileReview ReviewOf(string source, StyleOptions options, ProjectContext project)
+    {
+        return new StyleFileReview { Path = source, Project = project, Options = options, Reporter = new StyleFindings(Root) };
+    }
+
+    private static IReadOnlyList<Finding> Check(string code, StyleFileReview review)
+    {
+        return review.Reporter.ForFile(ModelOf(code), review);
+    }
+
+    /// <summary>The findings of a file at the root, under one .editorconfig.</summary>
+    private static IReadOnlyList<Finding> Check(string code, string config)
+    {
+        var source = Root + "/A.cs";
+
+        return Check(code, ReviewOf(source, OptionsUnder(source, config, string.Empty), ProjectOf(12)));
     }
 
     private static ProjectContext ProjectOf(int version)
@@ -60,7 +132,7 @@ public sealed class StyleFindingsTests
         var source = Root + "/child/Order.cs";
         var options = OptionsUnder(source, FourChecks, "[Order.cs]\ndotnet_diagnostic.IDE0065.severity = error\n");
 
-        return new StyleFindings(Root).ForFile(Parse(Order), source, options, ProjectOf(version));
+        return Check(Order, ReviewOf(source, options, ProjectOf(version)));
     }
 
     /// <summary>
@@ -79,7 +151,7 @@ public sealed class StyleFindingsTests
     {
         var source = Root + "/" + path;
 
-        var finding = Assert.Single(new StyleFindings(Root).ForFile(Parse(Code), source, OptionsUnder(source, root, child), null));
+        var finding = Assert.Single(Check(Code, ReviewOf(source, OptionsUnder(source, root, child), null)));
 
         return finding.InFile(path);
     }
@@ -202,15 +274,250 @@ public sealed class StyleFindingsTests
     public void TheWordsFollowThePreference(string namespaces, string usings, string code, string expected)
     {
         var config = "[*.cs]\ncsharp_style_namespace_declarations = " + namespaces + ":warning\ncsharp_using_directive_placement = " + usings + ":warning\n";
-        var source = Root + "/A.cs";
+
+        Assert.Equal(expected, Told(Check(code, config)));
+    }
+
+    private static string Told(IReadOnlyList<Finding> findings)
+    {
         var told = new List<string>();
 
-        foreach(var finding in new StyleFindings(Root).ForFile(Parse(code), source, OptionsUnder(source, config, string.Empty), ProjectOf(10)))
+        foreach(var finding in findings)
         {
             told.Add(finding.ResolvedFileRule.Title + ": " + finding.Message);
         }
 
-        Assert.Equal(expected, string.Join(" | ", told));
+        return string.Join(" | ", told);
+    }
+
+    /// <summary>
+    /// Every check of bodies on one file with a check of the text: each finding has the ID, place, reach, severity and
+    /// title of its own check, and they come in the order of the file. The method's severity stands on its own line, so
+    /// its whole declaration is marked, while a change still has to touch the body.
+    /// </summary>
+    [Fact]
+    public void EachBodyReportsUnderItsOwnRuleInTheOrderOfTheFile()
+    {
+        var findings = Check(Money, Braces);
+        var places = new List<string>();
+
+        foreach(var finding in findings)
+        {
+            places.Add(Placed(finding) + " " + finding.ResolvedFileRule.Title);
+        }
+
+        var expected = new string[]
+        {
+            "IDE0021 6:20 in 6:20-6:30 Block error Use block body for constructor",
+            "IDE0025 7:22 in 7:22-7:28 Warn warning Use block body for property",
+            "IDE0026 8:28 in 8:28-8:33 Warn warning Use block body for indexer",
+            "IDE0027 9:27 in 9:27-9:33 Warn suggestion Use block body for accessor",
+            "IDE0024 10:54 in 10:54-10:59 Block error Use block body for operator",
+            "IDE0023 11:54 in 11:54-11:66 Warn suggestion Use block body for conversion operator",
+            "IDE2000 12:1 in 12:1-13:1 Warn warning Avoid multiple blank lines",
+            "IDE0022 14:5 in 15:9-15:15 Block error Use block body for method",
+            "IDE0061 18:21 in 18:21-18:26 Block error Use block body for local function",
+            "IDE0053 19:32 in 19:35-19:39 Warn suggestion Use block body for lambda"
+        };
+
+        Assert.Equal(expected, places);
+        Assert.Equal(Describe(findings[4].ResolvedFileRule.Preference), Describe(findings[5].ResolvedFileRule.Preference));
+        Assert.EndsWith("dotnet_diagnostic.IDE0023.severity=suggestion", Describe(findings[5].ResolvedFileRule.SeveritySource), StringComparison.Ordinal);
+        Assert.EndsWith("csharp_style_expression_bodied_operators=false:error", Describe(findings[4].ResolvedFileRule.SeveritySource), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The words tell which form is asked for, and the one that depends on the line says so.
+    /// </summary>
+    /// <param name="value">The preference for methods.</param>
+    /// <param name="body">A body of the other form.</param>
+    /// <param name="expected">What is told.</param>
+    [Theory]
+    [InlineData("false", "=> 1;", "Use block body for method: Write the body of this method with braces.")]
+    [InlineData("true", "{ return 1; }", "Use expression body for method: Write the body of this method as an expression after an arrow, without braces.")]
+    [InlineData("when_on_single_line", "{ return 1; }",
+        "Use expression body for method when it fits on one line: Write the body of this method as an expression after an arrow, without braces.")]
+    public void TheWordsOfABodyFollowThePreference(string value, string body, string expected)
+    {
+        Assert.Equal(expected, Told(Check("class A { int M() " + body + " }", "[*.cs]\n" + Bodies("methods", value + ":warning"))));
+    }
+
+    /// <summary>
+    /// The findings of one check in a file share its rule. A change counts for a body it touches, for the arrow around a
+    /// lambda too, and never for a member beside it, a signature, or a block that only holds an arrow.
+    /// </summary>
+    [Fact]
+    public void AChangeInABodyReachesThatBodyAndTheArrowsAroundIt()
+    {
+        var code = "class A\n{\n    int First()\n        => 1;\n    int Second()\n        => Keep(\n            () => 2);\n    int Keep(System.Func<int> work)\n    {\n"
+            + "        int Inner() => work();\n        return Inner();\n    }\n}\n";
+        var findings = new List<Finding>(Check(code, Braces)).ToArray();
+
+        Assert.Equal(new string[] { "IDE0022", "IDE0022", "IDE0053", "IDE0061" }, IdsOf(findings));
+        Assert.Same(findings[0].ResolvedFileRule, findings[1].ResolvedFileRule);
+
+        Assert.Empty(KeptAfter(LineRange.ForLines(3, 3), findings));
+        Assert.Same(findings[0], Assert.Single(KeptAfter(LineRange.ForLines(4, 4), findings)));
+        Assert.Same(findings[1], Assert.Single(KeptAfter(LineRange.ForLines(6, 6), findings)));
+        Assert.Equal(new string[] { "IDE0022", "IDE0053" }, IdsOf(KeptAfter(LineRange.ForLines(7, 7), findings)));
+        Assert.Equal(new string[] { "IDE0061" }, IdsOf(KeptAfter(LineRange.ForLines(10, 10), findings)));
+        Assert.Empty(KeptAfter(LineRange.ForLines(11, 11), findings));
+    }
+
+    /// <summary>
+    /// A lambda is told when its type is proven to stay. Only one whose type the file does not tell is missing evidence:
+    /// not one known to change, not one that is not checked, and not a method whose C# version is unknown.
+    /// </summary>
+    /// <param name="setting">The preference, and a severity after a bar.</param>
+    /// <param name="call">What the lambda is given to.</param>
+    /// <param name="ids">What is told of the file.</param>
+    /// <param name="isMissing">Whether evidence was missing.</param>
+    [Theory]
+    [InlineData("lambdas = true:warning", "One", "IDE0053", false)]
+    [InlineData("lambdas = true:warning", "Two", "", false)]
+    [InlineData("lambdas = true:warning", "Missing.Take", "", true)]
+    [InlineData("lambdas = true:warning|dotnet_diagnostic.IDE0053.severity = none", "Missing.Take", "", false)]
+    [InlineData("methods = true:warning", "Missing.Take", "", false)]
+    public void OnlyALambdaOfUnknownTypeIsMissingEvidence(string setting, string call, string ids, bool isMissing)
+    {
+        var code = "class A\n{\n    int _n;\n    void One(System.Action work) { }\n    void Two(System.Action work) { }\n    void Two(System.Func<int> work) { }\n"
+            + "    void M() { " + call + "(() => { _n = 1; }); }\n}\n";
+        var source = Root + "/A.cs";
+        var review = ReviewOf(source, OptionsUnder(source, "[*.cs]\ncsharp_style_expression_bodied_" + setting.Replace('|', '\n') + "\n", string.Empty), null);
+
+        Assert.Equal(ids, string.Join(' ', IdsOf(Check(code, review))));
+        Assert.Equal(isMissing, review.MissingBinding);
+    }
+
+    /// <summary>
+    /// The bodies checked are those of the text under review: the file on disk, the text captured from it, or the text git
+    /// holds. The finding names the source file whichever it is.
+    /// </summary>
+    [Fact]
+    public void TheBodiesOfTheTextUnderReviewAreChecked()
+    {
+        using(var folder = new TestFolder())
+        {
+            var path = Write(folder, "A.cs", "class A\n{\n    int M() => 1;\n}\n");
+            var review = Prepared(folder, Braces, path);
+            var onDisk = new FileToReview("A.cs", path);
+            var captured = new FileToReview("A.cs", path) { TextFromWorkingFolder = "class A\n{\n\n    int M() => 1;\n}\n" };
+            var fromGit = new FileToReview("A.cs", path) { TextFromGit = "class A\n{\n    int _n;\n\n    int M() => 1;\n}\n" };
+
+            Assert.Equal("IDE0022 3 " + path, PlaceOf(review, onDisk));
+            Assert.Equal("IDE0022 4 " + path, PlaceOf(review, captured));
+            Assert.Equal("IDE0022 5 " + path, PlaceOf(review, fromGit));
+            Assert.Empty(review.Notes);
+        }
+    }
+
+    /// <summary>
+    /// A text from git that reads only as a script is not checked, and the note names every check that was on for it.
+    /// </summary>
+    [Fact]
+    public void AScriptNamesEveryCheckLeftOut()
+    {
+        using(var folder = new TestFolder())
+        {
+            var path = Path.Combine(folder.Path, "A.cs");
+            var file = new FileToReview("A.cs", path) { TextFromGit = "System.Action a = () => Missing.Take();\nMissing.Take(() => 1)" };
+            var review = Prepared(folder, Braces, path);
+
+            Assert.Empty(review.AnalyzeFile(file, null, Array.Empty<RuleDefinition>(), out var note));
+            Assert.StartsWith("IDE2000, IDE0021, IDE0022, IDE0023, IDE0024, IDE0025, IDE0026, IDE0027, IDE0053, IDE0061 not checked", note, StringComparison.Ordinal);
+            Assert.Empty(review.Notes);
+        }
+    }
+
+    /// <summary>
+    /// Missing evidence in two files is told in one sentence that names neither, whether they are read one at a time or as
+    /// a folder, and their other findings stay.
+    /// </summary>
+    [Fact]
+    public void MissingEvidenceIsNotedOnceForAllFiles()
+    {
+        using(var folder = new TestFolder())
+        {
+            var config = "[*.cs]\n" + Option + " = false:warning\n" + Bodies("lambdas", "true:warning");
+            var a = Write(folder, "A.cs", Unresolved);
+            var b = Write(folder, "B.cs", Unresolved.Replace("class A", "class B", StringComparison.Ordinal));
+            var alone = Prepared(folder, config, a, b);
+            var together = Prepared(folder, config, a, b);
+
+            Assert.Equal("IDE2000 6 " + a, PlaceOf(alone, new FileToReview("A.cs", a)));
+            Assert.Equal("IDE2000 6 " + b, PlaceOf(alone, new FileToReview("B.cs", b)));
+            Assert.Equal(new string[] { "IDE2000", "IDE2000" }, IdsOf(together.AnalyzeFolder(folder.Path, null, null, Array.Empty<RuleDefinition>()).Findings));
+
+            var note = Assert.Single(alone.Notes);
+
+            Assert.Equal(note, Assert.Single(together.Notes));
+            Assert.Contains("IDE0053", note, StringComparison.Ordinal);
+            Assert.DoesNotContain(".cs", note, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// Two projects read in one compilation: a body is asked to become an arrow only in the one whose C# has it, and to
+    /// lose its arrow in both.
+    /// </summary>
+    [Fact]
+    public void EachFileOfAFolderIsCheckedForTheVersionOfItsOwnProject()
+    {
+        using(var folder = new TestFolder())
+        {
+            var code = "\n{\n    int _n;\n    int P => _n;\n    int M() { return _n; }\n}\n";
+
+            Write(folder, "new/New.csproj", ProjectFile("12.0"));
+            Write(folder, "old/Old.csproj", ProjectFile("5"));
+
+            var late = Write(folder, "new/New.cs", "class New" + code);
+            var early = Write(folder, "old/Old.cs", "class Old" + code);
+            var review = Prepared(folder, "[*.cs]\n" + Bodies("methods", "true:warning") + Bodies("properties", "false:warning"), late, early);
+
+            var findings = review.AnalyzeFolder(folder.Path, null, null, Array.Empty<RuleDefinition>()).Findings;
+
+            Assert.Equal(new string[] { "IDE0025", "IDE0022", "IDE0025" }, IdsOf(findings));
+            Assert.Equal(new string[] { late, late, early }, new string[] { findings[0].File, findings[1].File, findings[2].File });
+        }
+    }
+
+    private static string ProjectFile(string version)
+    {
+        return "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net11.0</TargetFramework><LangVersion>" + version + "</LangVersion></PropertyGroup></Project>";
+    }
+
+    private static string Write(TestFolder folder, string name, string text)
+    {
+        var path = Path.GetFullPath(name, folder.Path);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        File.WriteAllText(path, text);
+
+        return path;
+    }
+
+    /// <summary>A review with one .editorconfig for each of the source files.</summary>
+    private static CSharpEditorConfigReview Prepared(TestFolder folder, string config, params string[] sources)
+    {
+        var configs = new ProjectFileText[] { new ProjectFileText(Path.Combine(folder.Path, ".editorconfig"), config) };
+        var review = new CSharpEditorConfigReview(folder.Path);
+
+        foreach(var source in sources)
+        {
+            review.Prepare(source, configs);
+        }
+
+        return review;
+    }
+
+    /// <summary>The place of the one finding of a file, which has no note of its own.</summary>
+    private static string PlaceOf(CSharpEditorConfigReview review, FileToReview file)
+    {
+        var finding = Assert.Single(review.AnalyzeFile(file, null, Array.Empty<RuleDefinition>(), out var note));
+
+        Assert.Null(note);
+
+        return finding.RuleId + " " + finding.Line + " " + finding.File;
     }
 
     /// <summary>
@@ -227,7 +534,7 @@ public sealed class StyleFindingsTests
         var result = run.ToResult(TimeSpan.Zero);
 
         Assert.Equal(0, _listings);
-        Assert.Empty(new StyleFindings(Root).ForFile(Parse(Code), Root + "/A.cs", StyleOptions.AllOff, null));
+        Assert.Empty(Check(Code, ReviewOf(Root + "/A.cs", StyleOptions.AllOff, null)));
 
         var outer = result.Findings[0];
         var inner = result.Findings[1];

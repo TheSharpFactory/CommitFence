@@ -13,6 +13,12 @@ namespace CF.Core.Rules;
 public interface IEditorConfigReview
 {
     /// <summary>
+    /// What the style checks could not tell in the files analyzed so far: whole sentences about the review, none of which
+    /// names a file. A sentence is here once however many files it is true of. Empty when there is nothing to say.
+    /// </summary>
+    IReadOnlyList<string> Notes { get; }
+
+    /// <summary>
     /// Takes the .editorconfig files that apply to a source file, before the file is analyzed. Nothing is read from disk.
     /// </summary>
     /// <param name="absoluteSourcePath">The full path of the source file in the working folder.</param>

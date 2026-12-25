@@ -26,11 +26,28 @@ internal sealed class EditorConfigStyle
     private static string NamespaceKey { get; } = "csharp_style_namespace_declarations";
     private static string UsingKey { get; } = "csharp_using_directive_placement";
     private static string ModifiersKey { get; } = "csharp_preferred_modifier_order";
+    private static string MethodBodiesKey { get; } = "csharp_style_expression_bodied_methods";
+    private static string ConstructorBodiesKey { get; } = "csharp_style_expression_bodied_constructors";
+    private static string OperatorBodiesKey { get; } = "csharp_style_expression_bodied_operators";
+    private static string LocalFunctionBodiesKey { get; } = "csharp_style_expression_bodied_local_functions";
+    private static string PropertyBodiesKey { get; } = "csharp_style_expression_bodied_properties";
+    private static string IndexerBodiesKey { get; } = "csharp_style_expression_bodied_indexers";
+    private static string AccessorBodiesKey { get; } = "csharp_style_expression_bodied_accessors";
+    private static string LambdaBodiesKey { get; } = "csharp_style_expression_bodied_lambdas";
     private static string BlankLinesId { get; } = "IDE2000";
     private static string BlockNamespaceId { get; } = "IDE0160";
     private static string FileNamespaceId { get; } = "IDE0161";
     private static string UsingId { get; } = "IDE0065";
     private static string ModifiersId { get; } = "IDE0036";
+    private static string ConstructorBodyId { get; } = "IDE0021";
+    private static string MethodBodyId { get; } = "IDE0022";
+    private static string ConversionBodyId { get; } = "IDE0023";
+    private static string OperatorBodyId { get; } = "IDE0024";
+    private static string PropertyBodyId { get; } = "IDE0025";
+    private static string IndexerBodyId { get; } = "IDE0026";
+    private static string AccessorBodyId { get; } = "IDE0027";
+    private static string LambdaBodyId { get; } = "IDE0053";
+    private static string LocalFunctionBodyId { get; } = "IDE0061";
     private static string CategoryKey { get; } = "dotnet_analyzer_diagnostic.category-Style.severity";
     private static string GeneralKey { get; } = "dotnet_analyzer_diagnostic.severity";
     private static string GeneratedKey { get; } = "generated_code";
@@ -45,11 +62,28 @@ internal sealed class EditorConfigStyle
         NamespaceKey,
         UsingKey,
         ModifiersKey,
+        MethodBodiesKey,
+        ConstructorBodiesKey,
+        OperatorBodiesKey,
+        LocalFunctionBodiesKey,
+        PropertyBodiesKey,
+        IndexerBodiesKey,
+        AccessorBodiesKey,
+        LambdaBodiesKey,
         SeverityKeyOf(BlankLinesId),
         SeverityKeyOf(BlockNamespaceId),
         SeverityKeyOf(FileNamespaceId),
         SeverityKeyOf(UsingId),
         SeverityKeyOf(ModifiersId),
+        SeverityKeyOf(ConstructorBodyId),
+        SeverityKeyOf(MethodBodyId),
+        SeverityKeyOf(ConversionBodyId),
+        SeverityKeyOf(OperatorBodyId),
+        SeverityKeyOf(PropertyBodyId),
+        SeverityKeyOf(IndexerBodyId),
+        SeverityKeyOf(AccessorBodyId),
+        SeverityKeyOf(LambdaBodyId),
+        SeverityKeyOf(LocalFunctionBodyId),
         CategoryKey,
         GeneralKey,
         GeneratedKey
@@ -122,7 +156,8 @@ internal sealed class EditorConfigStyle
             MultipleBlankLines = MultipleBlankLines(lines),
             NamespaceDeclaration = NamespaceDeclaration(lines),
             UsingPlacement = UsingPlacement(lines),
-            ModifierOrder = Modifiers(lines)
+            ModifierOrder = Modifiers(lines),
+            Bodies = Bodies(lines)
         };
     }
 
@@ -219,25 +254,138 @@ internal sealed class EditorConfigStyle
         return order;
     }
 
+    private BodyOptions Bodies(Dictionary<string, List<MarkedSetting>> lines)
+    {
+        var operators = SettingOf(lines, OperatorBodiesKey);
+        var properties = SettingOf(lines, PropertyBodiesKey);
+        var indexers = SettingOf(lines, IndexerBodiesKey);
+        var propertyBodies = BodyOptionOf(lines, properties, PropertyBodyId);
+        var indexerBodies = BodyOptionOf(lines, indexers, IndexerBodyId);
+        var accessorBodies = BodyOptionOf(lines, SettingOf(lines, AccessorBodiesKey), AccessorBodyId);
+
+        var bodies = new BodyOptions
+        {
+            Methods = BodyOptionOf(lines, SettingOf(lines, MethodBodiesKey), MethodBodyId),
+            Constructors = BodyOptionOf(lines, SettingOf(lines, ConstructorBodiesKey), ConstructorBodyId),
+            Conversions = BodyOptionOf(lines, operators, ConversionBodyId),
+            Operators = BodyOptionOf(lines, operators, OperatorBodyId),
+            LocalFunctions = BodyOptionOf(lines, SettingOf(lines, LocalFunctionBodiesKey), LocalFunctionBodyId),
+            Properties = propertyBodies,
+            Indexers = indexerBodies,
+            Accessors = accessorBodies,
+            Lambdas = LambdaBodies(lines),
+            PropertyPriority = PriorityOf(accessorBodies, propertyBodies, properties),
+            IndexerPriority = PriorityOf(accessorBodies, indexerBodies, indexers)
+        };
+
+        return bodies.AreAllOff ? BodyOptions.AllOff : bodies;
+    }
+
+    /// <summary>
+    /// Unlike the other checks, the SDK's check of lambdas is on only when the preference's own suffix reports. A
+    /// severity line can then change what it reports as, or turn it off.
+    /// </summary>
+    private StyleOption LambdaBodies(Dictionary<string, List<MarkedSetting>> lines)
+    {
+        var preference = SettingOf(lines, LambdaBodiesKey);
+
+        if(preference == null)
+            return null;
+
+        var suffix = SuffixOf(preference);
+
+        // a word that is no severity goes on, to be told unless the check is off
+        if(suffix == null || (IsSuffix(suffix) && !IsReported(suffix)))
+            return null;
+
+        return BodyOptionOf(lines, preference, LambdaBodyId);
+    }
+
+    /// <summary>
+    /// A body check with its severity, or null when it reports nothing. The preference is read only when it reports.
+    /// </summary>
+    private StyleOption BodyOptionOf(Dictionary<string, List<MarkedSetting>> lines, StyleSetting preference, string id)
+    {
+        if(preference == null)
+            return null;
+
+        var source = SeveritySourceOf(lines, preference, id);
+
+        if(source == null)
+            return null;
+
+        if(!TryReadBody(preference, out var choice))
+            throw Unreadable(preference);
+
+        return new StyleOption
+        {
+            Id = id,
+            Choice = choice,
+            HasVisibleSuffix = IsReported(SuffixOf(preference)),
+            Severity = SeverityOf(source, preference),
+            Preference = preference,
+            SeveritySource = source
+        };
+    }
+
+    /// <summary>
+    /// What a property or indexer preference still asks for when its own check is turned off, or null when that does not
+    /// matter. The SDK leaves a getter alone when the member's preference would convert the member, even if a severity
+    /// line keeps the member's check from reporting. A preference without a visible suffix does not count.
+    /// </summary>
+    private static StylePreference? PriorityOf(StyleOption accessors, StyleOption member, StyleSetting preference)
+    {
+        if(accessors == null || member != null || preference == null)
+            return null;
+
+        // a check that is off does not need a value that can be read
+        if(!IsReported(SuffixOf(preference)) || !TryReadBody(preference, out var choice))
+            return null;
+
+        return choice;
+    }
+
+    private static bool TryReadBody(StyleSetting preference, out StylePreference choice)
+    {
+        var value = ValueOf(preference);
+
+        choice = StylePreference.BlockBody;
+
+        if(value.SequenceEqual("when_on_single_line"))
+        {
+            choice = StylePreference.SingleLineExpressionBody;
+
+            return true;
+        }
+
+        if(!bool.TryParse(value, out var expression))
+            return false;
+
+        if(expression)
+            choice = StylePreference.ExpressionBody;
+
+        return true;
+    }
+
     /// <summary>
     /// The line of a preference that applies, or null when there is none or it is unset.
     /// </summary>
     /// <exception cref="AnalysisNotReadyException">The word behind its colon is not a severity.</exception>
     private StyleSetting PreferenceOf(Dictionary<string, List<MarkedSetting>> lines, string key)
     {
-        var line = Last(lines, key);
+        var preference = SettingOf(lines, key);
 
-        if(!Sets(line))
-            return null;
-
-        var preference = Setting(line, key);
-        var suffix = SuffixOf(preference);
-
-        // the compiler reads the severity behind the colon in lower case only
-        if(suffix != null && !IsSeverity(suffix, StringComparison.Ordinal))
+        if(preference != null && !IsSuffix(SuffixOf(preference)))
             throw Unreadable(preference);
 
         return preference;
+    }
+
+    private StyleSetting SettingOf(Dictionary<string, List<MarkedSetting>> lines, string key)
+    {
+        var line = Last(lines, key);
+
+        return Sets(line) ? Setting(line, key) : null;
     }
 
     private static ReadOnlySpan<char> ValueOf(StyleSetting preference)
@@ -260,22 +408,23 @@ internal sealed class EditorConfigStyle
     }
 
     /// <summary>
+    /// Whether the word behind a preference's colon, if there is one, is a severity. The compiler reads it in lower case
+    /// only.
+    /// </summary>
+    private static bool IsSuffix(string suffix)
+    {
+        return suffix == null || IsSeverity(suffix, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The check with its severity, or null when that reports nothing.
     /// </summary>
     private StyleOption OptionOf(Dictionary<string, List<MarkedSetting>> lines, StyleSetting preference, StylePreference choice, ModifierOrder order)
     {
         var id = IdOf(choice);
-        var suffix = SuffixOf(preference);
+        var source = SeveritySourceOf(lines, preference, id);
 
-        // "none" behind the colon turns the check off, whatever else sets a severity
-        if(string.CompareOrdinal(suffix, "none") == 0)
-            return null;
-
-        var line = SeverityLineOf(lines, id);
-        var severity = line == null ? suffix : line.Value.ToLowerInvariant();
-
-        // no severity, "none", "silent" and "refactoring" report nothing
-        if(!IsReported(severity))
+        if(source == null)
             return null;
 
         return new StyleOption
@@ -283,11 +432,44 @@ internal sealed class EditorConfigStyle
             Id = id,
             Choice = choice,
             Order = order,
-            HasVisibleSuffix = IsReported(suffix),
-            Severity = severity,
+            HasVisibleSuffix = IsReported(SuffixOf(preference)),
+            Severity = SeverityOf(source, preference),
             Preference = preference,
-            SeveritySource = line == null ? preference : line
+            SeveritySource = source
         };
+    }
+
+    /// <summary>
+    /// The line that sets the check's severity, which is the preference itself when its suffix does, or null when the
+    /// check reports nothing.
+    /// </summary>
+    /// <exception cref="AnalysisNotReadyException">The severity, or the suffix of a check that is on, is not one.</exception>
+    private StyleSetting SeveritySourceOf(Dictionary<string, List<MarkedSetting>> lines, StyleSetting preference, string id)
+    {
+        var suffix = SuffixOf(preference);
+
+        // "none" behind the colon turns the check off, whatever else sets a severity
+        if(string.CompareOrdinal(suffix, "none") == 0)
+            return null;
+
+        var line = SeverityLineOf(lines, id);
+
+        // "none", "silent" and "refactoring" report nothing
+        if(line != null && !IsReported(line.Value.ToLowerInvariant()))
+            return null;
+
+        if(!IsSuffix(suffix))
+            throw Unreadable(preference);
+
+        if(line != null)
+            return line;
+
+        return IsReported(suffix) ? preference : null;
+    }
+
+    private static string SeverityOf(StyleSetting source, StyleSetting preference)
+    {
+        return ReferenceEquals(source, preference) ? SuffixOf(preference) : source.Value.ToLowerInvariant();
     }
 
     private static string IdOf(StylePreference choice)

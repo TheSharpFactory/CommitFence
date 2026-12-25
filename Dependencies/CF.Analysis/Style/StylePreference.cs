@@ -24,5 +24,14 @@ internal enum StylePreference
     UsingsOutsideNamespaceIgnoringAliases,
 
     /// <summary>The modifiers of a declaration in the order of <see cref="StyleOption.Order" />, IDE0036.</summary>
-    ModifiersInOrder
+    ModifiersInOrder,
+
+    /// <summary>A body with braces, under any of the nine IDs of <see cref="BodyOptions" />.</summary>
+    BlockBody,
+
+    /// <summary>A body behind an arrow wherever one expression is enough, under the same IDs.</summary>
+    ExpressionBody,
+
+    /// <summary>A body behind an arrow where that expression fits on one line, under the same IDs.</summary>
+    SingleLineExpressionBody
 }

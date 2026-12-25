@@ -19,11 +19,15 @@ internal sealed class StyleOptions
     /// <summary>IDE0036.</summary>
     public StyleOption ModifierOrder { get; init; }
 
+    /// <summary>IDE0021 to IDE0027, IDE0053 and IDE0061. Never null.</summary>
+    public BodyOptions Bodies { get; init; } = BodyOptions.AllOff;
+
     public bool AreAllOff
     {
         get
         {
-            return MultipleBlankLines == null && NamespaceDeclaration == null && UsingPlacement == null && ModifierOrder == null;
+            return MultipleBlankLines == null && NamespaceDeclaration == null && UsingPlacement == null && ModifierOrder == null
+                && Bodies.AreAllOff;
         }
     }
 }

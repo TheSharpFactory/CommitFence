@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0.28 - 2026-12-25
+- Check C# namespaces, using placement and modifier order from .editorconfig
+  Report IDE0160 and IDE0161, IDE0065 and IDE0036 in CLI and desktop reviews.
+  Resolve each file's active preferences alongside IDE2000 and reuse the syntax
+  tree already being reviewed. Keep the source setting, severity and precise
+  changed-line reach without starting dotnet format or loading a solution.
+  Keep language evidence per project when files share a compilation. Only
+  suggest file-scoped namespaces when each target supports C# 10 or later.
+  Account for conditional and custom target imports without extra file reads.
+  Cover nested settings, Git snapshots, partially staged changes, mixed target
+  frameworks, folder exclusions and desktop navigation to the setting. Document
+  severity precedence and which copy each review reads.
+- Check EditorConfig paths against Git’s repository root in linked checkouts
+  Git resolves a symlink in a temporary checkout before reporting its root. Use that root for tree reads and for the expected desktop navigation paths so Linux and macOS tests compare the actual repository paths. Keep exact settings file and line assertions and the missing-tree check.
+
 ## 1.0.0.27 - 2026-12-24
 - Check for consecutive blank lines using the reviewed file’s EditorConfig settings
   Run IDE2000 on the C# syntax tree CommitFence already has. Resolve the

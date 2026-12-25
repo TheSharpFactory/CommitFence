@@ -71,11 +71,13 @@ public sealed class EditorConfigFindingTests
             Assert.Equal("Open .editorconfig at line 2", top.OpenLineText);
             Assert.Equal("Open .editorconfig at line 3", nested.OpenLineText);
 
+            // by the folder git names: the temporary folder may be reached through a link, which git resolves
+            var root = repository.Git("rev-parse", "--show-toplevel").TrimEnd('\r', '\n');
             var opened = new OpenLineRequests();
 
             model.OpenLineRequested += opened.OnOpenLineRequested;
-            AssertOpens(top, opened, new OpenLineRequest(Path.Combine(repository.Folder, ".editorconfig"), 2));
-            AssertOpens(nested, opened, new OpenLineRequest(Path.Combine(repository.Folder, "src", ".editorconfig"), 3));
+            AssertOpens(top, opened, new OpenLineRequest(Path.GetFullPath(Path.Combine(root, ".editorconfig")), 2));
+            AssertOpens(nested, opened, new OpenLineRequest(Path.GetFullPath(Path.Combine(root, "src", ".editorconfig")), 3));
             AssertNoRulePage(nested, shownRules);
 
             var clipboard = new FakeClipboard();

@@ -179,14 +179,15 @@ public sealed class EditorConfigFilesTests : IDisposable
             repository.Write(".editorconfig", Root);
             repository.Write("src/.editorconfig", Child);
 
-            var source = Path.Combine(repository.Folder, "src", "A.cs");
-            var files = new EditorConfigFiles(new GitTreeFileStore(git, location, tree), repository.Folder, EditorConfigStyle.IsRoot);
+            // by the folder git names, as a review does: the sandbox may be reached through a link, which git resolves
+            var source = Path.Combine(location.WorkFolder, "src", "A.cs");
+            var files = new EditorConfigFiles(new GitTreeFileStore(git, location, tree), location.WorkFolder, EditorConfigStyle.IsRoot);
             var configs = files.ForFile(source);
 
             Assert.Equal(new string[] { Top }, Texts(configs));
-            Assert.Equal(Path.GetFullPath(Path.Combine(repository.Folder, ".editorconfig")), configs[0].Path);
+            Assert.Equal(Path.GetFullPath(Path.Combine(location.WorkFolder, ".editorconfig")), configs[0].Path);
 
-            _refused = new EditorConfigFiles(new GitTreeFileStore(git, location, "no-such-tree"), repository.Folder, EditorConfigStyle.IsRoot);
+            _refused = new EditorConfigFiles(new GitTreeFileStore(git, location, "no-such-tree"), location.WorkFolder, EditorConfigStyle.IsRoot);
             _refusedSource = source;
 
             Assert.Throws<GitException>(AskRefused);

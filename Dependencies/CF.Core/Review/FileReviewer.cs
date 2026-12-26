@@ -98,7 +98,15 @@ public sealed class FileReviewer
 
             var projects = run.ProjectsOf(language, analysis, _fileSystem);
             var project = ProjectOf(file, projects, repositoryFolder, run);
-            var request = new CodeAnalysisRequest { File = file, Code = codeFile, Analysis = analysis, Rules = applicable, Project = project };
+            var request = new CodeAnalysisRequest
+            {
+                File = file,
+                Code = codeFile,
+                Analysis = analysis,
+                Rules = applicable,
+                Project = project,
+                IsNamedFile = IsNamedFile(file, run)
+            };
 
             request.PrepareStyle(projects, repositoryFolder);
             JudgeWithAnalysis(request, run);
@@ -137,6 +145,15 @@ public sealed class FileReviewer
             throw new ArgumentException("The file must hold the text read from the working folder and its change, and no text from git.", nameof(file));
 
         Review(file, rules, run, repositoryFolder);
+    }
+
+    // a file of a change, a text the review was given and a file of a whole folder are never named files
+    private static bool IsNamedFile(FileToReview file, ReviewRun run)
+    {
+        if(file.Change != null || file.HasTextGiven)
+            return false;
+
+        return !run.Scope.HasValue && !run.ReviewsFolder;
     }
 
     private static bool IsCapturedWorkingFile(FileToReview file)

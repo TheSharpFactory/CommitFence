@@ -468,27 +468,18 @@ public static class CodeAnalyzer
         return new RuleJudge(rules).Judge(walked);
     }
 
-    // one file under review, from the text it was given or from disk; its style checks, null for none, are made on the
-    // model the walk read, and what they find goes into the review given
-    internal static IReadOnlyList<Finding> AnalyzeSource(FileToReview file, ProjectContext project, IReadOnlyList<RuleDefinition> rules, StyleFileReview review)
-    {
-        ArgumentNullException.ThrowIfNull(file);
-        ArgumentNullException.ThrowIfNull(rules);
-
-        var walked = WalkSource(file, project, review);
-
-        return new RuleJudge(rules).Judge(walked);
-    }
-
     // what git holds is another version than the working folder: the rules judge it as code with no file, while the style
-    // review names the file it is a version of
-    private static WalkedFile WalkSource(FileToReview file, ProjectContext project, StyleFileReview review)
+    // review names the file it is a version of; only a named file of a project is walked by the analysis of the review
+    internal static WalkedFile WalkSource(FileToReview file, ProjectContext project, StyleFileReview review, SourceAnalysis analysis)
     {
         if(file.TextFromGit != null)
             return WalkText(FragmentSource(file.TextFromGit, project), review);
 
         if(file.TextFromWorkingFolder != null)
             return WalkCaptured(file.ReadPath, file.TextFromWorkingFolder, project, review);
+
+        if(file.IsNamedFile && FolderOf(project) != null)
+            return analysis.WalkNamedFile(file.ReadPath, project, review);
 
         return WalkDisk(file.ReadPath, project, review);
     }
@@ -567,7 +558,7 @@ public static class CodeAnalyzer
         return TrialJudge.Judge(walked, rule);
     }
 
-    private static string ExistingFile(string file)
+    internal static string ExistingFile(string file)
     {
         var path = Path.GetFullPath(file);
 
@@ -590,7 +581,12 @@ public static class CodeAnalyzer
     {
         var path = ExistingFile(file);
 
-        return WalkNamed(SourceOf(new string[] { path }, null, GlobalUsingsOf(project)), path, FolderOf(project), review);
+        return WalkNamed(DiskSource(path, project), path, FolderOf(project), review);
+    }
+
+    internal static ProjectSource DiskSource(string path, ProjectContext project)
+    {
+        return SourceOf(new string[] { path }, null, GlobalUsingsOf(project));
     }
 
     private static WalkedFile WalkCaptured(string file, string text, ProjectContext project, StyleFileReview review)
@@ -621,13 +617,17 @@ public static class CodeAnalyzer
     {
         using(var analysis = new ProjectAnalysis(source))
         {
-            var model = analysis.ModelOf(path);
-            var walked = WalkFile(model, path, projectFolder);
-
-            CheckStyle(model, review);
-
-            return walked;
+            return WalkModel(analysis.ModelOf(path), path, projectFolder, review);
         }
+    }
+
+    internal static WalkedFile WalkModel(SemanticModel model, string path, string projectFolder, StyleFileReview review)
+    {
+        var walked = WalkFile(model, path, projectFolder);
+
+        CheckStyle(model, review);
+
+        return walked;
     }
 
     private static void CheckStyle(SemanticModel model, StyleFileReview review)

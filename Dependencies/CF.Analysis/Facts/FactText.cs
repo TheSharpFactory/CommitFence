@@ -1,3 +1,5 @@
+using System;
+using System.Buffers;
 using System.Text;
 
 namespace CF.Analysis.Facts;
@@ -12,39 +14,47 @@ namespace CF.Analysis.Facts;
 /// </remarks>
 internal static class FactText
 {
+    private static readonly SearchValues<char> _escapedLetters = SearchValues.Create("%|\n\r");
+
     public static string Join(params string[] fields)
     {
-        var escaped = new string[fields.Length];
-
-        for(var i = 0; i < fields.Length; i++)
+        foreach(var field in fields)
         {
-            escaped[i] = Escape(fields[i]);
+            if(field.AsSpan().ContainsAny(_escapedLetters))
+                return JoinEscaped(fields);
         }
 
-        return string.Join("|", escaped);
+        // almost every key: nothing to escape, so the key is the only string made
+        return string.Join('|', fields);
     }
 
-    private static string Escape(string field)
+    private static string JoinEscaped(string[] fields)
     {
         var builder = new StringBuilder();
 
-        foreach(var letter in field)
+        for(var i = 0; i < fields.Length; i++)
         {
-            AppendLetter(builder, letter);
+            if(i > 0)
+                builder.Append('|');
+
+            AppendEscaped(builder, fields[i]);
         }
 
         return builder.ToString();
     }
 
-    private static void AppendLetter(StringBuilder builder, char letter)
+    private static void AppendEscaped(StringBuilder builder, string field)
     {
-        if(letter == '%' || letter == '|' || letter == '\n' || letter == '\r')
+        foreach(var letter in field)
         {
-            builder.Append('%').Append(((int)letter).ToString("X2"));
-        }
-        else
-        {
-            builder.Append(letter);
+            if(_escapedLetters.Contains(letter))
+            {
+                builder.Append('%').Append(((int)letter).ToString("X2"));
+            }
+            else
+            {
+                builder.Append(letter);
+            }
         }
     }
 }

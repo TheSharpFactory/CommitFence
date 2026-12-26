@@ -49,6 +49,12 @@ public sealed class FileToReview
     public string TextFromWorkingFolder { get; init; }
 
     /// <summary>
+    /// Whether the file was named for the review and is read from disk: the review has no change, no given text and no scope,
+    /// and is not of a whole folder. Only then may an analysis reuse what it prepared for an earlier file of the project.
+    /// </summary>
+    public bool IsNamedFile { get; internal init; }
+
+    /// <summary>
     /// Whether the review was given the file's text, from git or from the working folder, instead of reading it.
     /// </summary>
     internal bool HasTextGiven

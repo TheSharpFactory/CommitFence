@@ -25,6 +25,9 @@ internal sealed class CodeAnalysisRequest
     /// <summary>The file's project as the analysis read it; null when the review has no repository's folder.</summary>
     public ProjectContext Project { get; init; }
 
+    /// <summary>Whether the file was named for the review and is read from disk; passed on in <see cref="StyleFile" />.</summary>
+    public bool IsNamedFile { get; init; }
+
     /// <summary>
     /// The style checks, ready for the file; null when the language has none, the review has no repository's folder, or
     /// they could not be prepared.
@@ -73,7 +76,8 @@ internal sealed class CodeAnalysisRequest
         {
             Change = File.Change,
             TextFromGit = File.TextFromGit,
-            TextFromWorkingFolder = File.TextFromWorkingFolder
+            TextFromWorkingFolder = File.TextFromWorkingFolder,
+            IsNamedFile = IsNamedFile
         };
     }
 }

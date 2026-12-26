@@ -23,6 +23,9 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
     private readonly string _root;
     private readonly StyleFindings _findings;
 
+    // of this review alone, whether or not a style check is on
+    private readonly SourceAnalysis _analysis = new SourceAnalysis();
+
     // by the list itself: the files of one chain come as one list
     private readonly Dictionary<IReadOnlyList<ProjectFileText>, EditorConfigStyle> _styles =
         new Dictionary<IReadOnlyList<ProjectFileText>, EditorConfigStyle>(ReferenceEqualityComparer.Instance);
@@ -151,11 +154,11 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
         return string.Join(", ", ids);
     }
 
-    private static IReadOnlyList<Finding> AnalyzeByRules(FileToReview file, ProjectContext project, IReadOnlyList<RuleDefinition> rules, StyleFileReview review)
+    private IReadOnlyList<Finding> AnalyzeByRules(FileToReview file, ProjectContext project, IReadOnlyList<RuleDefinition> rules, StyleFileReview review)
     {
         try
         {
-            return CodeAnalyzer.AnalyzeSource(file, project, rules, review);
+            return _analysis.AnalyzeSource(file, project, rules, review);
         }
         catch(SdkNotFoundException exception)
         {

@@ -327,6 +327,21 @@ public sealed class StyleFindingsTests
     }
 
     /// <summary>
+    /// With only the check of local functions on, one inside a method is still found, and the arrows of the property and
+    /// the lambda beside it are left alone.
+    /// </summary>
+    [Fact]
+    public void ALocalFunctionIsFoundWhenOnlyItsOwnCheckIsOn()
+    {
+        var code = "class A\n{\n    int P => 1;\n    int M()\n    {\n        int Twice() => 2;\n        System.Func<int> one = () => 1;\n"
+            + "        return Twice() + one();\n    }\n}\n";
+
+        var finding = Assert.Single(Check(code, "[*.cs]\n" + Bodies("local_functions", "false:warning")));
+
+        Assert.Equal("IDE0061 6:21 in 6:21-6:26 Warn warning", Placed(finding));
+    }
+
+    /// <summary>
     /// The words tell which form is asked for, and the one that depends on the line says so.
     /// </summary>
     /// <param name="value">The preference for methods.</param>

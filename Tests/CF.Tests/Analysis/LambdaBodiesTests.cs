@@ -90,40 +90,41 @@ public sealed class LambdaBodiesTests
         }
         """;
 
+    private static string ActionOperator { get; } = "public static C operator +(C c, Action work) { return c; } ";
+    private static string FuncOperator { get; } = "public static C operator +(C c, Func<int> work) { return c; } ";
+
     /// <summary>
     /// Where the delegate is written in the code, or a call can only choose what it chose, the braces go. What the
     /// expression gives does not matter then, not even when its method is in a file that is not there.
     /// </summary>
     /// <param name="code">The statements.</param>
+    /// <param name="expected">The place marked and the code replaced.</param>
     [Theory]
-    [InlineData("Action a = () => { Api.Next(); };")]
-    [InlineData("Action a = () => { Elsewhere.Next(); };")]
-    [InlineData("Func<int, int> a = x => { return x + 1; };")]
-    [InlineData("Func<Task> a = async () => { await Api.NextAsync(); };")]
-    [InlineData("Func<int> a = () => { throw new Exception(); };")]
-    [InlineData("var a = (Action)(() => { Api.Next(); });")]
-    [InlineData("AppDomain.CurrentDomain.ProcessExit += (sender, e) => { Api.Next(); };")]
-    [InlineData("Api.Only(() => { Api.Next(); });")]
-    [InlineData("new List<int>().ForEach(x => { Api.Next(); });")]
-    [InlineData("Api.Take(() => { Api.Go(); });")]
-    [InlineData("Api.Take(() => { return Api.Next(); });")]
-    [InlineData("Task.Run(() => { Api.Go(); });")]
-    [InlineData("var a = Api.Infer(() => { return 1; });")]
-    [InlineData("var a = () => { Api.Go(); };")]
-    [InlineData("var a = () => { return Api.Next(); };")]
-    [InlineData("var a = new List<Action> { () => { Api.Next(); } };")]
-    [InlineData("List<Action> a = [() => { Api.Next(); }];")]
-    [InlineData("Delegate[] a = new[] { () => { Api.Go(); } };")]
-    [InlineData("Action a = null; Api.All(new[] { a, () => { Api.Next(); } });")]
-    [InlineData("List<int> a = null; a?.ForEach(x => { Api.Next(); });")]
-    [InlineData("List<int> a = null; Api.Take(() => { a?.Clear(); });")]
-    [InlineData("Lazy<List<int>> a = null; var b = () => { a?.Value?.Clear(); };")]
-    public void BracesGoWhereNothingElseChanges(string code)
+    [InlineData("Action a = () => { Api.Next(); };", "() => in => { Api.Next(); }")]
+    [InlineData("Action a = () => { Elsewhere.Next(); };", "() => in => { Elsewhere.Next(); }")]
+    [InlineData("Func<int, int> a = x => { return x + 1; };", "x => in => { return x + 1; }")]
+    [InlineData("Func<Task> a = async () => { await Api.NextAsync(); };", "async () => in => { await Api.NextAsync(); }")]
+    [InlineData("Func<int> a = () => { throw new Exception(); };", "() => in => { throw new Exception(); }")]
+    [InlineData("var a = (Action)(() => { Api.Next(); });", "() => in => { Api.Next(); }")]
+    [InlineData("AppDomain.CurrentDomain.ProcessExit += (sender, e) => { Api.Next(); };", "(sender, e) => in => { Api.Next(); }")]
+    [InlineData("Api.Only(() => { Api.Next(); });", "() => in => { Api.Next(); }")]
+    [InlineData("new List<int>().ForEach(x => { Api.Next(); });", "x => in => { Api.Next(); }")]
+    [InlineData("Api.Take(() => { Api.Go(); });", "() => in => { Api.Go(); }")]
+    [InlineData("Api.Take(() => { return Api.Next(); });", "() => in => { return Api.Next(); }")]
+    [InlineData("Task.Run(() => { Api.Go(); });", "() => in => { Api.Go(); }")]
+    [InlineData("var a = Api.Infer(() => { return 1; });", "() => in => { return 1; }")]
+    [InlineData("var a = () => { Api.Go(); };", "() => in => { Api.Go(); }")]
+    [InlineData("var a = () => { return Api.Next(); };", "() => in => { return Api.Next(); }")]
+    [InlineData("var a = new List<Action> { () => { Api.Next(); } };", "() => in => { Api.Next(); }")]
+    [InlineData("List<Action> a = [() => { Api.Next(); }];", "() => in => { Api.Next(); }")]
+    [InlineData("Delegate[] a = new[] { () => { Api.Go(); } };", "() => in => { Api.Go(); }")]
+    [InlineData("Action a = null; Api.All(new[] { a, () => { Api.Next(); } });", "() => in => { Api.Next(); }")]
+    [InlineData("List<int> a = null; a?.ForEach(x => { Api.Next(); });", "x => in => { Api.Next(); }")]
+    [InlineData("List<int> a = null; Api.Take(() => { a?.Clear(); });", "() => in => { a?.Clear(); }")]
+    [InlineData("Lazy<List<int>> a = null; var b = () => { a?.Value?.Clear(); };", "() => in => { a?.Value?.Clear(); }")]
+    public void BracesGoWhereNothingElseChanges(string code, string expected)
     {
-        var told = Told(StylePreference.ExpressionBody, code);
-
-        Assert.EndsWith("}", told, StringComparison.Ordinal);
-        Assert.Contains("=> in => {", told, StringComparison.Ordinal);
+        Assert.Equal(expected, Told(StylePreference.ExpressionBody, code));
     }
 
     /// <summary>
@@ -210,7 +211,7 @@ public sealed class LambdaBodiesTests
     [InlineData("expression", "Lazy<Lazy<Part>> a = null; var b = () => { a?.Value?.Value?.Save(1); };")]
     public void AnOverloadCanBeInAnotherFile(string form, string code)
     {
-        Assert.EndsWith("?", Told(form == "block" ? StylePreference.BlockBody : StylePreference.ExpressionBody, code), StringComparison.Ordinal);
+        Assert.Equal("?", Told(form == "block" ? StylePreference.BlockBody : StylePreference.ExpressionBody, code));
     }
 
     /// <summary>
@@ -271,6 +272,69 @@ public sealed class LambdaBodiesTests
     }
 
     /// <summary>
+    /// An operator chooses among its overloads by the lambda too: behind the arrow the assignment has a value, so the one
+    /// that takes a Func would run instead. That is known, so nothing is said.
+    /// </summary>
+    /// <param name="statement">What is done with the lambda.</param>
+    [Theory]
+    [InlineData("C a = this + (() => { n = 1; });")]
+    [InlineData("var a = this; a += () => { n = 1; };")]
+    public void BracesStayWhereAnotherOperatorWouldBeChosen(string statement)
+    {
+        Assert.Equal("", ToldOf(StylePreference.ExpressionBody, "class C { " + ActionOperator + FuncOperator + "void M() { var n = 0; " + statement + " } }"));
+    }
+
+    /// <summary>
+    /// The only overload of a whole type stays the choice. Another part of a partial type can hold more overloads, or the
+    /// operator itself.
+    /// </summary>
+    /// <param name="statement">What is done with the lambda.</param>
+    [Theory]
+    [InlineData("C a = this + (() => { n = 1; });")]
+    [InlineData("var a = this; a += () => { n = 1; };")]
+    public void TheOnlyOperatorIsKnownInAWholeType(string statement)
+    {
+        var method = "void M() { var n = 0; " + statement + " } }";
+
+        Assert.Equal("() => in => { n = 1; }", ToldOf(StylePreference.ExpressionBody, "class C { " + ActionOperator + method));
+        Assert.Equal("?", ToldOf(StylePreference.ExpressionBody, "partial class C { " + ActionOperator + method));
+        Assert.Equal("?", ToldOf(StylePreference.ExpressionBody, "partial class C { " + method));
+    }
+
+    /// <summary>
+    /// An assignment takes an instance operator of a base type before a static one, and another part of that base can hold
+    /// it. With that part there the change is known to be wrong, and nothing is said. Without an assignment the static
+    /// operator is the only kind there is.
+    /// </summary>
+    [Fact]
+    public void AnAssignmentLooksForAnOperatorInEveryBaseType()
+    {
+        var option = new StyleOption { Choice = StylePreference.ExpressionBody, HasVisibleSuffix = true };
+        var derived = "class C : B { " + ActionOperator + "void M() { var n = 0; ";
+        var assignment = derived + "var a = this; a += () => { n = 1; }; } }";
+        var otherPart = "partial class B { public void operator +=(System.Func<int> work) { } }";
+
+        Assert.Equal("?", Found(option, "partial class B { } " + assignment, null));
+        Assert.Equal("", Found(option, "partial class B { } " + assignment, otherPart));
+        Assert.Equal("?", Found(option, "class B : Missing { } " + assignment, null));
+        Assert.Equal("() => in => { n = 1; }", Found(option, "class B { } " + assignment, null));
+        Assert.Equal("() => in => { n = 1; }", Found(option, "partial class B { } " + derived + "C a = this + (() => { n = 1; }); } }", null));
+    }
+
+    /// <summary>
+    /// The operator that combines two delegates is not one of a type's own, so the lambda stays what the other side is.
+    /// </summary>
+    /// <param name="code">The statements.</param>
+    [Theory]
+    [InlineData("Action a = null; Action b = a + (() => { Api.Next(); });")]
+    [InlineData("Action a = null; a += () => { Api.Next(); };")]
+    [InlineData("Action a = null; var b = (a ?? (() => { Api.Next(); })) == null;")]
+    public void DelegatesAreCombinedAsBefore(string code)
+    {
+        Assert.Equal("() => in => { Api.Next(); }", Told(StylePreference.ExpressionBody, code));
+    }
+
+    /// <summary>
     /// As in the SDK, the two sides of a condition are left alone. So is everything while the check is off, whatever the
     /// file could tell.
     /// </summary>
@@ -316,16 +380,19 @@ public sealed class LambdaBodiesTests
             LambdaBodies.Check(node, context, result);
         }
 
-        return option == null ? Written(tree, Array.Empty<StyleMatch>(), result) : Written(tree, result.MatchesOf(option), result);
+        return Written(tree, result);
     }
 
-    private static string Written(SyntaxTree tree, IReadOnlyList<StyleMatch> matches, BodyResult result)
+    private static string Written(SyntaxTree tree, BodyResult result)
     {
         var places = new List<string>();
 
-        foreach(var match in matches)
+        foreach(var option in result.MatchedOptions)
         {
-            places.Add(CodeAt(tree, match.Location) + " in " + CodeAt(tree, match.Reach));
+            foreach(var match in result.MatchesOf(option))
+            {
+                places.Add(CodeAt(tree, match.Location) + " in " + CodeAt(tree, match.Reach));
+            }
         }
 
         return string.Join("; ", places) + (result.MissingBinding ? "?" : "");

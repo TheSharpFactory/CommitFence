@@ -7,8 +7,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace CF.Analysis.Style;
 
 /// <summary>
-/// What gives a lambda its type, read from the lambda outwards: the lambdas around it and the calls that choose an overload
-/// by it. It tells whether the lambda's other body would leave all of that as it is.
+/// What gives a lambda its type, read from the lambda outwards: the lambdas around it and the calls and operators that
+/// choose an overload by it. It tells whether the lambda's other body would leave all of that as it is.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -34,7 +34,7 @@ internal sealed class LambdaBinding
     // the lambda, then those around it whose own type matters for it
     private readonly List<AnonymousFunctionExpressionSyntax> _functions = new List<AnonymousFunctionExpressionSyntax>();
 
-    // calls, and elements of a collection initializer, which are calls of Add
+    // calls, elements of a collection initializer, which are calls of Add, and operators that a type declares
     private readonly List<SyntaxNode> _calls = new List<SyntaxNode>();
 
     // the part of a query that is a lambda without being written as one
@@ -170,6 +170,13 @@ internal sealed class LambdaBinding
         if(node is CastExpressionSyntax || node is ArrayCreationExpressionSyntax)
             return false;
 
+        if(IsDeclaredOperator(node))
+        {
+            _calls.Add(node);
+
+            return false;
+        }
+
         if(node is AssignmentExpressionSyntax assignment)
         {
             // "var (a, b) = ..." and its like
@@ -205,6 +212,26 @@ internal sealed class LambdaBinding
             _isNatural = true;
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether an operator chooses its overload by the lambda: one that a type declares does, and one the model does not find
+    /// can be declared in another file. Delegates are combined, and events subscribed to, without a choice.
+    /// </summary>
+    private bool IsDeclaredOperator(SyntaxNode node)
+    {
+        if(!(node is BinaryExpressionSyntax) && !(node is AssignmentExpressionSyntax))
+            return false;
+
+        if(node.IsKind(SyntaxKind.SimpleAssignmentExpression) || node.IsKind(SyntaxKind.CoalesceAssignmentExpression))
+            return false;
+
+        if(node.IsKind(SyntaxKind.CoalesceExpression) || node.IsKind(SyntaxKind.IsExpression) || node.IsKind(SyntaxKind.AsExpression))
+            return false;
+
+        var symbol = _model.GetSymbolInfo(node).Symbol;
+
+        return !(symbol is IMethodSymbol method) || method.MethodKind == MethodKind.UserDefinedOperator;
     }
 
     // an array or a collection of the framework takes its elements as they are, others can have several Add
@@ -319,6 +346,9 @@ internal sealed class LambdaBinding
         if(call is InvocationExpressionSyntax || call is BaseObjectCreationExpressionSyntax || call is ConstructorInitializerSyntax)
             return _model.GetSymbolInfo(call).Symbol as IMethodSymbol;
 
+        if(IsDeclaredOperator(call))
+            return _model.GetSymbolInfo(call).Symbol as IMethodSymbol;
+
         if(call is ExpressionSyntax element && call.Parent.IsKind(SyntaxKind.CollectionInitializerExpression))
             return _model.GetCollectionInitializerSymbolInfo(element).Symbol as IMethodSymbol;
 
@@ -351,6 +381,15 @@ internal sealed class LambdaBinding
 
         if(method.MethodKind == MethodKind.Constructor)
             return !IsPartial(method.ContainingType);
+
+        if(method.MethodKind == MethodKind.UserDefinedOperator)
+        {
+            // "a += b" takes an instance operator of any base type before a static one
+            if(method.IsStatic && call is AssignmentExpressionSyntax && !AreBasesClosed(method.ContainingType))
+                return false;
+
+            return IsClosedBetween(OtherOperandOf(call), method.ContainingType);
+        }
 
         // an override is chosen where the method was first declared, among the overloads there
         while(method.OverriddenMethod != null)
@@ -403,6 +442,27 @@ internal sealed class LambdaBinding
         return owner is ExpressionSyntax collection ? _model.GetTypeInfo(collection).Type as INamedTypeSymbol : null;
     }
 
+    // the type beside the lambda, where the overloads of the operator are looked up
+    private INamedTypeSymbol OtherOperandOf(SyntaxNode call)
+    {
+        ExpressionSyntax other;
+
+        if(call is BinaryExpressionSyntax binary)
+        {
+            other = binary.Left.Span.Contains(_lambda.Span) ? binary.Right : binary.Left;
+        }
+        else
+        {
+            other = ((AssignmentExpressionSyntax)call).Left;
+        }
+
+        if(!(_model.GetTypeInfo(other).Type is INamedTypeSymbol type))
+            return null;
+
+        // the operators of "S?" are those of S
+        return type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ? type.TypeArguments[0] as INamedTypeSymbol : type;
+    }
+
     // what stands before the "?" of a binding: "a" for the M of "a?.M()", and ".B" for that of "a?.B?.M()"
     private static ExpressionSyntax ReceiverOf(MemberBindingExpressionSyntax binding)
     {
@@ -423,7 +483,7 @@ internal sealed class LambdaBinding
     {
         for(var type = first; type != null; type = type.BaseType)
         {
-            if(type.TypeKind == TypeKind.Error || IsPartial(type))
+            if(IsOpen(type))
                 return false;
 
             if(SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, last.OriginalDefinition))
@@ -431,6 +491,23 @@ internal sealed class LambdaBinding
         }
 
         return false;
+    }
+
+    private static bool AreBasesClosed(INamedTypeSymbol type)
+    {
+        for(var baseType = type.BaseType; baseType != null; baseType = baseType.BaseType)
+        {
+            if(IsOpen(baseType))
+                return false;
+        }
+
+        return true;
+    }
+
+    // a type that can have members the model does not show
+    private static bool IsOpen(INamedTypeSymbol type)
+    {
+        return type.TypeKind == TypeKind.Error || IsPartial(type);
     }
 
     private static bool IsPartial(INamedTypeSymbol type)

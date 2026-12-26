@@ -202,20 +202,10 @@ public sealed class BodyConversionTests
         var model = CSharpCompilation.Create("Sample", new SyntaxTree[] { tree }).GetSemanticModel(tree);
         var options = new BodyOptions { Methods = Option(StylePreference.ExpressionBody), Constructors = Option(StylePreference.ExpressionBody) };
         var project = new ProjectContext(null, null, null, null) { LanguageVersion = new Version(7, 0) };
-        var context = new BodyContext(options, project, model);
-        var result = new BodyResult();
 
-        foreach(var node in context.Model.SyntaxTree.GetRoot(TestContext.Current.CancellationToken).DescendantNodes())
-        {
-            if(node is BaseMethodDeclarationSyntax)
-            {
-                var option = node is ConstructorDeclarationSyntax ? context.Options.Constructors : context.Options.Methods;
+        var result = BodyChecks.Find(model, options, project);
 
-                Assert.True(BodyConversion.IsDue(node, BodyOf(node), option.Choice, context.Project));
-                result.Add(option, BodyConversion.MatchAt(node, BodyOf(node), option));
-            }
-        }
-
+        Assert.False(result.MissingBinding);
         Assert.Equal(2, result.MatchedOptions.Count);
         Assert.Equal("3:15-3:24 in 3:13-3:26, 9:9-9:18 in 8:5-10:6", Places(result.MatchesOf(options.Methods)));
         Assert.Equal("5:11-5:15 in 5:9-5:17", Places(result.MatchesOf(options.Constructors)));

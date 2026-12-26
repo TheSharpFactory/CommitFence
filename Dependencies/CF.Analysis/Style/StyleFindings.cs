@@ -40,6 +40,8 @@ internal sealed class StyleFindings
         var options = review.Options;
         var findings = new List<Finding>();
 
+        review.MissingBinding = false;
+
         if(options.MultipleBlankLines != null)
             Report(options.MultipleBlankLines, BlankLineMatches(tree), review.Path, findings);
 
@@ -52,14 +54,17 @@ internal sealed class StyleFindings
         if(options.ModifierOrder != null)
             Report(options.ModifierOrder, ModifierOrdering.Find(tree, options.ModifierOrder), review.Path, findings);
 
-        var bodies = BodyChecks.Find(model, options.Bodies, review.Project);
-
-        foreach(var option in bodies.MatchedOptions)
+        if(!options.Bodies.AreAllOff)
         {
-            Report(option, bodies.MatchesOf(option), review.Path, findings);
-        }
+            var bodies = BodyChecks.Find(model, options.Bodies, review.Project);
 
-        review.MissingBinding = bodies.MissingBinding;
+            foreach(var option in bodies.MatchedOptions)
+            {
+                Report(option, bodies.MatchesOf(option), review.Path, findings);
+            }
+
+            review.MissingBinding = bodies.MissingBinding;
+        }
 
         findings.Sort(InFileOrder);
 

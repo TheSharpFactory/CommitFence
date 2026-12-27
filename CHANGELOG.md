@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0.32 - 2026-12-27
+- Honor saved folder exclusions in every review
+  Apply excludeFolders to named files, staged and unstaged changes, pushes
+  and revision ranges, including Git hooks and desktop reviews. Keep the
+  existing folder review behavior and report how many files were left out.
+  Apply the selection before reading patches, retrying binary diffs as text
+  or checking Git filters. Preserve failures on included paths and unresolved
+  index entries. Ignore changes to excluded generated files during review.
+  Resolve named-file exclusions from the invocation repository even when
+  settings live elsewhere. Check supplied paths before Git maps junctions
+  to their targets, and check resolved paths too. Keep external files in scope.
+  Update CLI help, settings output, the schema and README. Exercise the
+  selection and error cases with real Git and CLI regression tests.
+
 ## 1.0.0.31 - 2026-12-27
 - Read each named C# file once so findings match the quoted source
   Give analysis the text already read by Core, including the first file

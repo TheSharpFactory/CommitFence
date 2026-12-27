@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using CF.Core.Code;
 using static CF.Analysis.Catalog.CatalogProperties;
 
-namespace CF.Languages.CSharp.Catalog.Types;
+namespace CF.Analysis.Catalog.Types;
 
 /// <summary>
 /// The compiler-warning artifact type, known only from the build.

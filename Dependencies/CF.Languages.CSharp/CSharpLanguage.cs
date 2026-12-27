@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CF.Analysis.Catalog.Types;
 using CF.Core.Code;
 using CF.Core.Ports;
 using CF.Core.Setup;

@@ -4,6 +4,7 @@ using System.IO;
 using System.Xml;
 using System.Xml.Linq;
 using CF.Analysis.Catalog;
+using CF.Analysis.Catalog.Types;
 using CF.Analysis.Reader;
 using CF.Core.Code;
 using CF.Languages.CSharp.Catalog.Types;

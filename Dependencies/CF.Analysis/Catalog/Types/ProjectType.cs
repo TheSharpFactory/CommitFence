@@ -1,9 +1,8 @@
 using System.Collections.Generic;
-using CF.Analysis.Catalog;
 using CF.Core.Code;
 using static CF.Analysis.Catalog.CatalogProperties;
 
-namespace CF.Languages.CSharp.Catalog.Types;
+namespace CF.Analysis.Catalog.Types;
 
 /// <summary>
 /// The project artifact type: the syntax and MSBuild-evaluated facts of a project file.

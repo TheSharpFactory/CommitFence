@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.0.0.30 - 2026-12-27
+- Reduce temporary allocations when checking code against rules
+  Read properties, property names, artifacts and conditions by index in
+  Artifact.FindProperty, RuleJudge.HasEveryProperty, RuleEvaluator.Evaluate
+  and RuleEvaluator.AllHold. Iterating the lists through IReadOnlyList
+  created a boxed enumerator on each nonempty pass. The four loops keep
+  the same order, first match and early exits.
+  The 100-file CLI benchmark allocated 37.8 MB less per review across
+  26 paired rounds with identical output. Windows and Linux x64 builds,
+  format checks and Release test suites passed.
+- Reduce allocations and reuse C# project setup when reviewing named files
+  Keep a compilation template for each project within a single named-file
+  review. Dispose the first workspace and remove the reviewed source before
+  reusing its project references and generated imports. Bind each subsequent
+  file independently so aliases and partial declarations cannot leak between
+  files. Leave folder and Git reviews on their existing paths.
+  Join usage keys directly when they contain no reserved characters. Escape
+  the entire key with one builder otherwise, preserving exact separators,
+  encoding and ordinal order.
+  Check key encoding and ordering, and run the CLI against interleaved files
+  from projects with different implicit imports. Verify the exact locations
+  and coverage, including isolation from sibling aliases and partial types.
+- Avoid recommending lambda changes that select a different operator
+  Check the delegate and the selected user-defined operator before
+  suggesting IDE0053. For compound assignments, account for instance
+  operators inherited from base classes. Skip the suggestion when an
+  unresolved or partial type leaves the choice uncertain.
+  Skip the body analysis pass when no body style is enabled. Exercise
+  the real checker in the conversion test, check exact lambda matches
+  and verify IDE0061 with only the local-function preference enabled.
+
 ## 1.0.0.29 - 2026-12-25
 - Report expression-body preferences in CLI and desktop C# reviews
   Run the configured .editorconfig checks on each selected file using its

@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.0.0.31 - 2026-12-27
+- Read each named C# file once so findings match the quoted source
+  Give analysis the text already read by Core, including the first file
+  of a project, subsequent files sharing a compilation template and files
+  without a usable EditorConfig session. Keep the real path for project
+  resolution and diagnostics. Preserve the configuration error when a
+  style check cannot run.
+  Exercise saved or deleted files after capture and verify the no-style
+  path uses the supplied text. All 908 benchmark runs matched their
+  reference output. Against 1.0.0.30 the combined changes allocated about
+  6.6 MB less for 100 files in one project but used about 2-3% more CPU.
+  The CPU cause is unresolved. No elapsed-time improvement was confirmed.
+- Keep C# reviews consistent through one analysis API
+  Move the artifact catalog, project and solution reader, source syntax
+  reader and EditorConfig session into CF.Analysis. Let the C# plug-in
+  request only the operations it needs and remove its assembly-wide
+  access to internals. Keep syntax diagnostics, rule applicability and
+  per-review style state with their implementations.
+  Exercise the real style factory through IEditorConfigReview. The full
+  Windows and Linux suites passed, and the catalog and all 47 CLI cases
+  matched the original output.
+- Keep project and compiler-warning rule definitions together in C# analysis
+  Move ProjectType and CompilerWarningType into CF.Analysis alongside the
+  other C# catalog definitions. Update the language and project reader to
+  use them there, reducing the plug-in's reliance on analysis internals.
+  The available properties, display order and rule descriptions stay the
+  same. The catalog output matched byte for byte and all 195 integration
+  tests passed.
+
 ## 1.0.0.30 - 2026-12-27
 - Reduce temporary allocations when checking code against rules
   Read properties, property names, artifacts and conditions by index in

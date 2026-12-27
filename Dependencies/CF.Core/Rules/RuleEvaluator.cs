@@ -23,8 +23,10 @@ public static class RuleEvaluator
     {
         var findings = new List<Finding>();
 
-        foreach(var artifact in artifacts)
+        for(var i = 0; i < artifacts.Count; i++)
         {
+            var artifact = artifacts[i];
+
             if(IsLookedAt(rule, artifact) && IsBroken(rule, artifact))
                 findings.Add(CreateFinding(rule, artifact));
         }
@@ -53,8 +55,10 @@ public static class RuleEvaluator
 
     private static bool AllHold(IReadOnlyList<RuleCondition> conditions, Artifact artifact)
     {
-        foreach(var condition in conditions)
+        for(var i = 0; i < conditions.Count; i++)
         {
+            var condition = conditions[i];
+
             if(!condition.IsMetBy(ValueOf(condition.PropertyName, artifact)))
                 return false;
         }

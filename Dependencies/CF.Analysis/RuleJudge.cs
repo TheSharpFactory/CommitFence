@@ -98,8 +98,10 @@ internal sealed class RuleJudge
 
     private static bool HasEveryProperty(Artifact artifact, IReadOnlyList<string> names)
     {
-        foreach(var name in names)
+        for(var i = 0; i < names.Count; i++)
         {
+            var name = names[i];
+
             if(artifact.FindProperty(name) == null)
                 return false;
         }

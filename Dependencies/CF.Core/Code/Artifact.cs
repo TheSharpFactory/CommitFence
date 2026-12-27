@@ -63,8 +63,10 @@ public sealed class Artifact
     /// <returns>The matching property, or <c>null</c> when the artifact does not define <paramref name="name"/>.</returns>
     public Property FindProperty(string name)
     {
-        foreach(var property in Properties)
+        for(var i = 0; i < Properties.Count; i++)
         {
+            var property = Properties[i];
+
             if(string.CompareOrdinal(property.Name, name) == 0)
                 return property;
         }

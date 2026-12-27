@@ -335,10 +335,11 @@ public sealed class UnstagedCapturedSourceTests
     }
 
     /// <summary>
-    /// A file named on the command line is still read from disk and judged as a file.
+    /// A file named on the command line is read from disk once, and with no style checks to make the analysis is given that
+    /// text as the file at its full path: it is asked neither to read the file nor to judge code with no file.
     /// </summary>
     [Fact]
-    public void ANamedFileIsStillJudgedAsTheFileOnDisk()
+    public void ANamedFileWithNoStyleChecksIsReadOnceAndJudgedByThatText()
     {
         using(var workspace = new Workspace(ReviewSources.Team010))
         {
@@ -348,10 +349,16 @@ public sealed class UnstagedCapturedSourceTests
 
             var result = workspace.Review(new FileToReview(ExamplePath, workspace.Full(ExamplePath)));
 
-            Assert.Equal(ReviewSources.LineOf(onDisk, "if(x > 0)"), Assert.Single(result.Findings).Line);
-            Assert.Equal(FullFile(workspace.Full(ExamplePath)), FullFile(Assert.Single(workspace.Analysis.FilesAnalyzed)));
+            var finding = Assert.Single(result.Findings);
+
+            Assert.Equal("TEAM010", finding.RuleId);
+            Assert.Equal(ExamplePath, finding.File);
+            Assert.Equal(ReviewSources.LineOf(onDisk, "if(x > 0)"), finding.Line);
+            Assert.Equal(1, workspace.FileSystem.OpensOf(ExampleName));
+            Assert.Empty(workspace.Analysis.FilesAnalyzed);
             Assert.Empty(workspace.Analysis.FragmentsAnalyzed);
-            Assert.Empty(workspace.Analysis.CapturedFiles);
+            Assert.Equal(FullFile(workspace.Full(ExamplePath)), FullFile(Assert.Single(workspace.Analysis.CapturedFiles)));
+            Assert.Equal(onDisk, Assert.Single(workspace.Analysis.CapturedTexts));
         }
     }
 

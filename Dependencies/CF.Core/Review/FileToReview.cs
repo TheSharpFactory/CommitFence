@@ -42,15 +42,17 @@ public sealed class FileToReview
     public string TextFromGit { get; init; }
 
     /// <summary>
-    /// The text of the file as the caller read it once from the working folder, for a review of changes not yet staged: the
-    /// analysis, the allow comments and the quoted lines all use it, and the file is not opened again. Nothing for any other
-    /// review. <see cref="ReadPath" /> stays the file's place in the working folder, where its project is looked for.
+    /// The text of the file as it was read once from the working folder: the analysis, the allow comments and the quoted
+    /// lines all use it, and the file is not opened again. The caller gives it for a review of changes not yet staged; for a
+    /// named file the review reads it, and gives it to the analysis only, together with <see cref="IsNamedFile" />. Nothing
+    /// for any other review. <see cref="ReadPath" /> stays the file's place, where its project is looked for.
     /// </summary>
     public string TextFromWorkingFolder { get; init; }
 
     /// <summary>
-    /// Whether the file was named for the review and is read from disk: the review has no change, no given text and no scope,
-    /// and is not of a whole folder. Only then may an analysis reuse what it prepared for an earlier file of the project.
+    /// Whether the file was named for the review, which read it from disk: the review was given no change, no text and no
+    /// scope, and is not of a whole folder. The text the review read is then in <see cref="TextFromWorkingFolder" /> and
+    /// does not change this. Only then may an analysis reuse what it prepared for an earlier file of the project.
     /// </summary>
     public bool IsNamedFile { get; internal init; }
 

@@ -498,11 +498,11 @@ public static class CodeAnalyzer
         if(file.TextFromGit != null)
             return WalkText(FragmentSource(file.TextFromGit, project), review);
 
+        if(file.IsNamedFile && file.TextFromWorkingFolder != null && FolderOf(project) != null)
+            return analysis.WalkNamedFile(file, project, review);
+
         if(file.TextFromWorkingFolder != null)
             return WalkCaptured(file.ReadPath, file.TextFromWorkingFolder, project, review);
-
-        if(file.IsNamedFile && FolderOf(project) != null)
-            return analysis.WalkNamedFile(file.ReadPath, project, review);
 
         return WalkDisk(file.ReadPath, project, review);
     }
@@ -581,7 +581,7 @@ public static class CodeAnalyzer
         return TrialJudge.Judge(walked, rule);
     }
 
-    internal static string ExistingFile(string file)
+    private static string ExistingFile(string file)
     {
         var path = Path.GetFullPath(file);
 
@@ -607,7 +607,7 @@ public static class CodeAnalyzer
         return WalkNamed(DiskSource(path, project), path, FolderOf(project), review);
     }
 
-    internal static ProjectSource DiskSource(string path, ProjectContext project)
+    private static ProjectSource DiskSource(string path, ProjectContext project)
     {
         return SourceOf(new string[] { path }, null, GlobalUsingsOf(project));
     }
@@ -615,12 +615,18 @@ public static class CodeAnalyzer
     private static WalkedFile WalkCaptured(string file, string text, ProjectContext project, StyleFileReview review)
     {
         var path = Path.GetFullPath(file);
+
+        return WalkNamed(CapturedSource(path, text, project), path, FolderOf(project), review);
+    }
+
+    internal static ProjectSource CapturedSource(string path, string text, ProjectContext project)
+    {
         var source = SourceOf(Array.Empty<string>(), null, GlobalUsingsOf(project));
 
         source.CapturedFile = path;
         source.CapturedText = text;
 
-        return WalkNamed(source, path, FolderOf(project), review);
+        return source;
     }
 
     private static WalkedFile WalkText(ProjectSource source, StyleFileReview review)

@@ -25,7 +25,10 @@ internal sealed class CodeAnalysisRequest
     /// <summary>The file's project as the analysis read it; null when the review has no repository's folder.</summary>
     public ProjectContext Project { get; init; }
 
-    /// <summary>Whether the file was named for the review and is read from disk; passed on in <see cref="StyleFile" />.</summary>
+    /// <summary>
+    /// Whether the file was named for the review, which read its text from disk; passed on in <see cref="StyleFile" />, with
+    /// that text.
+    /// </summary>
     public bool IsNamedFile { get; init; }
 
     /// <summary>
@@ -72,11 +75,12 @@ internal sealed class CodeAnalysisRequest
         if(Style == null)
             return;
 
+        // the text of a named file is the one the review read; only then is the code there for certain: a folder has none
         StyleFile = new FileToReview(File.ReportedPath, sourcePath)
         {
             Change = File.Change,
             TextFromGit = File.TextFromGit,
-            TextFromWorkingFolder = File.TextFromWorkingFolder,
+            TextFromWorkingFolder = IsNamedFile ? Code.Content : File.TextFromWorkingFolder,
             IsNamedFile = IsNamedFile
         };
     }

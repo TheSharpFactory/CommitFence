@@ -246,8 +246,8 @@ public sealed class FileReviewer
             if(request.File.TextFromGit != null)
                 return request.Analysis.AnalyzeFragment(request.Code.Content, request.Project, request.Rules);
 
-            // the text read once from the working folder is judged as the file at its place, which is not opened again
-            if(request.File.TextFromWorkingFolder != null)
+            // the text read once, by the caller or here for a named file, is judged as the file at its place, not opened again
+            if(request.IsNamedFile || request.File.TextFromWorkingFolder != null)
                 return request.Analysis.AnalyzeFile(request.File.ReadPath, request.Code.Content, request.Project, request.Rules);
 
             return request.Analysis.AnalyzeFile(request.File.ReadPath, request.Project, request.Rules);

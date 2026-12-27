@@ -21,7 +21,7 @@ internal sealed class SourceAnalysis
     // the compilation of a project with its global usings and no file of the person's: nothing of a workspace is kept
     private readonly Dictionary<ProjectContext, Compilation> _templates = new Dictionary<ProjectContext, Compilation>(ReferenceEqualityComparer.Instance);
 
-    // one file under review, from the text it was given or from disk; its style checks, null for none, are made on the
+    // one file under review, from the text it holds or from disk; its style checks, null for none, are made on the
     // model the walk read, and what they find goes into the review given
     public IReadOnlyList<Finding> AnalyzeSource(FileToReview file, ProjectContext project, IReadOnlyList<RuleDefinition> rules, StyleFileReview review)
     {
@@ -34,20 +34,22 @@ internal sealed class SourceAnalysis
     }
 
     /// <summary>
-    /// Walks a named file on disk as a compilation of that file alone, with the global usings of its project.
+    /// Walks a named file as a compilation of that file alone, with the global usings of its project. The text is the one the
+    /// review read: the file is not opened, and need not be there any more.
     /// </summary>
-    /// <param name="file">The path of the file.</param>
+    /// <param name="file">The file, with its text.</param>
     /// <param name="project">The project of the file, which has a folder.</param>
     /// <param name="review">The style checks of the file; null for none.</param>
     /// <returns>The walked file.</returns>
-    public WalkedFile WalkNamedFile(string file, ProjectContext project, StyleFileReview review)
+    public WalkedFile WalkNamedFile(FileToReview file, ProjectContext project, StyleFileReview review)
     {
-        var path = CodeAnalyzer.ExistingFile(file);
+        var path = Path.GetFullPath(file.ReadPath);
+        var text = file.TextFromWorkingFolder;
 
         if(_templates.TryGetValue(project, out var template))
-            return CodeAnalyzer.WalkModel(ModelOf(path, template), path, project.Folder, review);
+            return CodeAnalyzer.WalkModel(ModelOf(path, text, template), path, project.Folder, review);
 
-        using(var analysis = new ProjectAnalysis(CodeAnalyzer.DiskSource(path, project)))
+        using(var analysis = new ProjectAnalysis(CodeAnalyzer.CapturedSource(path, text, project)))
         {
             var model = analysis.ModelOf(path);
             var walked = CodeAnalyzer.WalkModel(model, path, project.Folder, review);
@@ -60,10 +62,9 @@ internal sealed class SourceAnalysis
     }
 
     // the file comes before the global usings, as in the compilation of a workspace
-    private static SemanticModel ModelOf(string path, Compilation template)
+    private static SemanticModel ModelOf(string path, string text, Compilation template)
     {
-        var text = SourceText.From(File.ReadAllText(path), Encoding.UTF8);
-        var source = CSharpSyntaxTree.ParseText(text, ProjectAnalysis.ParseOptionsOf(CodeAnalyzer.Symbols), path);
+        var source = CSharpSyntaxTree.ParseText(SourceText.From(text, Encoding.UTF8), ProjectAnalysis.ParseOptionsOf(CodeAnalyzer.Symbols), path);
         var trees = new List<SyntaxTree> { source };
 
         trees.AddRange(template.SyntaxTrees);

@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using CF.Core.Changes;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Rules;
+using CF.Core.Rules.Settings;
 
 namespace CF.Core.Review;
 
@@ -16,14 +18,20 @@ namespace CF.Core.Review;
 /// working folder, never from git or a second read of the disk.
 /// </summary>
 /// <remarks>
-/// The steps in the order a review takes them: <see cref="FilesToReview" />, <see cref="RefusesOlderProgram" />, then,
-/// when there are files to judge or <see cref="ChangesTheSettings" />, <see cref="Load" />; after the files are judged,
-/// <see cref="Apply" />, also when judging them failed.
+/// The steps in the order a review takes them: <see cref="ReadSettings" />, the discovery with <see cref="LanguageIdOf" />
+/// and <see cref="SkipExcluded" />, <see cref="WithoutExcluded" />, <see cref="FilesToReview" />, <see cref="NoteExcluded" />,
+/// <see cref="RefusesOlderProgram" />, then, when there are files to judge or <see cref="ChangesTheSettings" />,
+/// <see cref="Load" />; after the files are judged, <see cref="Apply" />, also when judging them failed.
 /// </remarks>
 internal sealed class UnstagedPolicies
 {
     private readonly IReadOnlyList<ILanguage> _languages;
     private readonly SettingsInTree _settings;
+    private readonly HashSet<string> _leftOut = new HashSet<string>(StringComparer.Ordinal);
+    private bool _settingsRead;
+    private RuleSettings _present;
+    private ExceptionDispatchInfo _settingsFailure;
+    private FolderExclusions _exclusions;
 
     /// <summary>
     /// Creates the policy of a review of the repository's working folder.
@@ -65,6 +73,104 @@ internal sealed class UnstagedPolicies
     public string SharedFallbackFolder { get; }
 
     /// <summary>
+    /// Says to a discovery whether a path lies in a folder left out, and counts the file for <see cref="NoteExcluded" />; null
+    /// when the settings leave no folder out.
+    /// </summary>
+    public Func<string, bool> SkipExcluded
+    {
+        get
+        {
+            if(_exclusions == null)
+                return null;
+
+            return LeavesOut;
+        }
+    }
+
+    /// <summary>
+    /// Reads the settings that are there, once, for the folders they leave out. Settings that are missing or wrong leave
+    /// nothing out; what is wrong with them is kept for <see cref="Load" />, because a review that finds nothing to judge
+    /// does not need them.
+    /// </summary>
+    public void ReadSettings()
+    {
+        if(_settingsRead)
+            return;
+
+        _settingsRead = true;
+
+        try
+        {
+            _present = _settings.Load(SettingsPath, false, SharedFallbackFolder);
+        }
+        catch(SettingsException exception)
+        {
+            _settingsFailure = ExceptionDispatchInfo.Capture(exception);
+            return;
+        }
+
+        if(_present != null && _present.ExcludeFolders.Count > 0)
+            _exclusions = new FolderExclusions(WorkFolder, _present.ExcludeFolders);
+    }
+
+    /// <summary>
+    /// The language a discovery treats a path as a source of. A path in a folder left out has none, so that git is not asked
+    /// for its lines and a filter on it does not fail the discovery.
+    /// </summary>
+    /// <param name="path">The path git gives, relative to the top of the repository.</param>
+    /// <returns>The identifier of the language, or null when none reads the path.</returns>
+    public string LanguageIdOf(string path)
+    {
+        if(IsExcluded(path))
+            return null;
+
+        var language = ReviewLanguages.OwnerOf(_languages, path);
+
+        return language == null ? null : language.Id;
+    }
+
+    /// <summary>
+    /// The changes of a successful discovery outside the folders left out, compared by the path git gives alone. The files
+    /// dropped here are counted for <see cref="NoteExcluded" /> with those the discovery skipped.
+    /// </summary>
+    /// <param name="changes">The changes a successful discovery found.</param>
+    /// <returns>The same discovery without the files of the folders left out.</returns>
+    public UnstagedChangeList WithoutExcluded(UnstagedChangeList changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+
+        if(_exclusions == null)
+            return changes;
+
+        var kept = new List<ChangedFile>(changes.Files.Count);
+        var fingerprints = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach(var file in changes.Files)
+        {
+            if(LeavesOut(file.Path))
+                continue;
+
+            kept.Add(file);
+            fingerprints[file.Path] = changes.FingerprintOf(file.Path);
+        }
+
+        return UnstagedChangeList.Found(changes.IndexIdentity, kept, fingerprints, changes.Notes);
+    }
+
+    /// <summary>
+    /// Notes how many changed files, of any language, the folder settings left out so far, in the words of a review of a whole
+    /// folder: each file once, whether the discovery skipped it or listed it.
+    /// </summary>
+    /// <param name="run">The review, which receives the note; none when nothing was left out.</param>
+    public void NoteExcluded(ReviewRun run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+
+        if(_leftOut.Count > 0)
+            run.AddNote(ChangeSetReview.DescribeExcluded(_leftOut.Count));
+    }
+
+    /// <summary>
     /// The changed files to judge: those of a known language that are still in the working folder. The files of no known
     /// language are counted in one note; a deleted file has no source to judge.
     /// </summary>
@@ -100,7 +206,7 @@ internal sealed class UnstagedPolicies
     /// <summary>
     /// Whether the review stops because the program is older than the settings, or a shared file they extend, ask for:
     /// then the review is incomplete and judges nothing. A shared file that cannot be found is named first, by a
-    /// <see cref="Rules.Settings.SettingsException" />.
+    /// <see cref="SettingsException" />.
     /// </summary>
     /// <param name="run">The review, which receives the refusal.</param>
     /// <returns>True when the review was refused.</returns>
@@ -156,17 +262,27 @@ internal sealed class UnstagedPolicies
 
     /// <summary>
     /// The settings of the review, with the shared files they extend, and the notes on those shared files. A settings
-    /// file that exists is always read strictly; a missing one is an error only when <see cref="NeedsSettings" />.
+    /// file that exists is always read strictly; a missing one is an error only when <see cref="NeedsSettings" />. Settings
+    /// that <see cref="ReadSettings" /> read are not read again.
     /// </summary>
     /// <param name="files">The files to judge; empty when only the settings changed.</param>
     /// <param name="run">The review, which receives the notes on shared rules.</param>
     /// <returns>The settings; null when there are none and none are needed.</returns>
-    /// <exception cref="Rules.Settings.SettingsException">The settings file is missing when needed, or it or a shared file is wrong.</exception>
+    /// <exception cref="SettingsException">The settings file is missing when needed, or it or a shared file is wrong.</exception>
     public RuleSettings Load(IReadOnlyList<ChangedFile> files, ReviewRun run)
     {
         ArgumentNullException.ThrowIfNull(run);
 
-        var settings = _settings.Load(SettingsPath, NeedsSettings(files), SharedFallbackFolder);
+        ReadSettings();
+
+        if(_settingsFailure != null)
+            _settingsFailure.Throw();
+
+        var settings = _present;
+
+        // settings that are missing are asked for once more only to say so
+        if(settings == null && NeedsSettings(files))
+            settings = _settings.Load(SettingsPath, true, SharedFallbackFolder);
 
         SettingsInTree.NoteSharedRules(settings, run);
 
@@ -191,6 +307,23 @@ internal sealed class UnstagedPolicies
         var rules = settings == null ? null : settings.ActiveRules;
 
         run.ApplyPolicies(strictness, policy.ReadExemptions, rules, policy.ReadFileRules);
+    }
+
+    private bool IsExcluded(string path)
+    {
+        return _exclusions != null && _exclusions.ExcludesFile(path);
+    }
+
+    private bool LeavesOut(string path)
+    {
+        if(!IsExcluded(path))
+            return false;
+
+        // git lists a nested repository as its folder, with a slash at the end, which is no file to count
+        if(!path.EndsWith('/'))
+            _leftOut.Add(path);
+
+        return true;
     }
 
     private static string NotLookedAtNote(int count)

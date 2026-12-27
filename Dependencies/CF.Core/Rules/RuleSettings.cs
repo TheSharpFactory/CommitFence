@@ -122,10 +122,10 @@ public sealed class RuleSettings
     public StructureRules Structure { get; init; }
 
     /// <summary>
-    /// The folders of the repository that <c>review --all</c> and the app's folder reviews leave out, normalized: forward
-    /// slashes, no trailing slash, each a literal path relative to the repository or <c>**/</c> before one for that path at
-    /// any depth. <c>review --files</c>, <c>--staged</c>, <c>--unstaged</c>, <c>--push</c>, <c>--base</c> and the hooks
-    /// review every file they are given. Empty when the file names none.
+    /// The folders of the repository that every review leaves out, normalized: forward slashes, no trailing slash, each a
+    /// literal path relative to the repository or <c>**/</c> before one for that path at any depth. They apply to
+    /// <c>review --all</c>, <c>--files</c> (even for a file it names), <c>--staged</c>, <c>--unstaged</c>, <c>--push</c> and
+    /// <c>--base</c>, to the Git hooks and to the reviews in the app. Empty when the file names none.
     /// </summary>
     public IReadOnlyList<string> ExcludeFolders { get; internal init; } = Array.Empty<string>();
 

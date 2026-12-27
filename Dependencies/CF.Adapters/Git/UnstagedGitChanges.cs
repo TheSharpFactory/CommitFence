@@ -26,6 +26,9 @@ namespace CF.Adapters.Git;
 /// and a file git reached through a linked folder (as git for Windows does through a junction), are left out with a note.
 /// The fingerprint of an untracked file is its size with a digest of its bytes when a language reads it, and its size with
 /// its time of last writing otherwise.</para>
+/// <para>A path the caller leaves out, tracked or not, is dropped by its name alone, before any of this: git is asked for no
+/// patch of it, and a filter on it, a file that a generator removes after git listed it, a link or a nested repository there
+/// neither fails the discovery nor gets a note. The conflict check and the identity of the index cover every path.</para>
 /// </remarks>
 public sealed class UnstagedGitChanges : IUnstagedChanges
 {
@@ -51,12 +54,12 @@ public sealed class UnstagedGitChanges : IUnstagedChanges
     }
 
     /// <inheritdoc />
-    public UnstagedChangeList Read(RepositoryLocation repository, Func<string, string> languageOf)
+    public UnstagedChangeList Read(RepositoryLocation repository, Func<string, string> languageOf, Func<string, bool> skipExcluded = null)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(languageOf);
 
-        return Read(repository, UnstagedGitDiff.ActiveIndexOf(repository), languageOf);
+        return Read(repository, UnstagedGitDiff.ActiveIndexOf(repository), languageOf, skipExcluded);
     }
 
     /// <summary>
@@ -65,9 +68,10 @@ public sealed class UnstagedGitChanges : IUnstagedChanges
     /// <param name="repository">The repository.</param>
     /// <param name="indexFile">The absolute path of the index to compare with.</param>
     /// <param name="languageOf">Gives the identifier of the language that owns a path, or nothing when no language does.</param>
+    /// <param name="skipExcluded">Says whether the caller leaves a path out, or null when it leaves none out.</param>
     /// <returns>The changed files with their lines and the identity of the discovery, or a failed list that says why.</returns>
     /// <exception cref="GitException">Git could not run one of its commands, or ran out of time.</exception>
-    internal UnstagedChangeList Read(RepositoryLocation repository, string indexFile, Func<string, string> languageOf)
+    internal UnstagedChangeList Read(RepositoryLocation repository, string indexFile, Func<string, string> languageOf, Func<string, bool> skipExcluded = null)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(indexFile);
@@ -87,7 +91,7 @@ public sealed class UnstagedGitChanges : IUnstagedChanges
         if(unmerged.Count > 0)
             return UnstagedChangeList.Unmerged(unmerged);
 
-        var tracked = _tracked.Read(repository, indexFile, languageOf);
+        var tracked = _tracked.Read(repository, indexFile, languageOf, skipExcluded);
 
         if(!tracked.Succeeded)
             return tracked;
@@ -95,7 +99,9 @@ public sealed class UnstagedGitChanges : IUnstagedChanges
         if(string.CompareOrdinal(before, tracked.IndexIdentity) != 0)
             return UnstagedChangeList.Failed(IndexChanged);
 
-        var untracked = ReadUntracked(repository, environment, languageOf);
+        var untracked = new UntrackedReading(repository.WorkFolder, languageOf);
+
+        ReadUntracked(repository, environment, untracked, skipExcluded);
 
         if(untracked.Failure != null)
             return UnstagedChangeList.Failed(untracked.Failure);
@@ -174,27 +180,30 @@ public sealed class UnstagedGitChanges : IUnstagedChanges
         return paths;
     }
 
-    private UntrackedReading ReadUntracked(RepositoryLocation repository, Dictionary<string, string> environment, Func<string, string> languageOf)
+    private void ReadUntracked(RepositoryLocation repository, Dictionary<string, string> environment, UntrackedReading reading, Func<string, bool> skipExcluded)
     {
         var arguments = CommonArguments();
 
         arguments.AddRange(new string[] { "ls-files", "--others", "--exclude-standard", "-z" });
 
         var listing = _git.RunChecked(repository, arguments, environment, null);
-        var reading = new UntrackedReading(repository.WorkFolder, languageOf);
         var remaining = listing.AsSpan();
 
         while(remaining.Length > 0 && reading.Failure == null)
         {
-            var path = TextPieces.TakeNext(ref remaining, '\0');
+            var record = TextPieces.TakeNext(ref remaining, '\0');
 
-            if(path.IsEmpty)
+            if(record.IsEmpty)
                 continue;
 
-            ReadUntrackedEntry(reading, path.ToString());
-        }
+            var path = record.ToString();
 
-        return reading;
+            // a path left out may be gone already, or lead anywhere: only its name is looked at
+            if(skipExcluded != null && skipExcluded(path))
+                continue;
+
+            ReadUntrackedEntry(reading, path);
+        }
     }
 
     private static void ReadUntrackedEntry(UntrackedReading reading, string path)

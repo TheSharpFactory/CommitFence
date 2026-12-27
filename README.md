@@ -87,7 +87,7 @@ be reviewed, each with how to fix it.
 | `commitfence init [--hook pre-push\|pre-commit] [--print]` | Starts `commitfence.json` and adds the line to a supported hook. `--print` previews the changes. |
 | `commitfence doctor` | Checks whether pushes from this repository will be reviewed and explains how to fix failed checks |
 | `commitfence settings show`, `set strictness <quiet\|standard\|strict>` | Shows or changes how the severity words in `.editorconfig` mark its rules: block, warn or off. `show` also lists the excluded folders |
-| `commitfence settings exclude-folder <pattern>`, `include-folder <pattern>` | Saves a folder that `review --all` and the app's folder reviews leave out, or removes that saved pattern again ([excluded folders](#excluded-folders)) |
+| `commitfence settings exclude-folder <pattern>`, `include-folder <pattern>` | Saves a folder that every review leaves out, or removes that saved pattern again ([excluded folders](#excluded-folders)) |
 | `commitfence stats [--all]` | Shows the push reviews on this machine from the last 30 days, from the hook, the command line and the app's Review: the rules they found and how long they took. Use `--all` to list every rule that never fired |
 | `commitfence structure show`, `structure set` | Shows modules and allowed directions, or edits a module, part or direction |
 | `commitfence exemptions list [--rule <id>]` | Lists the lines of the last commit that set a rule aside, by file, with the reason each one gives |
@@ -465,9 +465,9 @@ dotnet_diagnostic.IDE0023.severity = none
 
 ## Excluded folders
 
-`review --all` and the app's folder reviews can leave out folders such as generated code. The list is empty until you
-add to it. From the repository root, use these commands to manage `excludeFolders` in `commitfence.json`. They preserve
-other settings and use the standard file layout. Quote each pattern to prevent the shell from expanding it.
+Every review leaves out the folders you list, such as a folder of generated code. The list is empty until you add to
+it. From the repository root, use these commands to manage `excludeFolders` in `commitfence.json`. They preserve other
+settings and use the standard file layout. Quote each pattern to prevent the shell from expanding it.
 
 ```
 commitfence settings exclude-folder "**/Generated"
@@ -483,8 +483,8 @@ commitfence settings include-folder "src/Generated"
 - `include-folder` removes the pattern exactly as it was saved; another saved pattern that covers the same folder stays.
   Adding a pattern already saved, or removing one that is not, changes nothing and says so.
 - `settings show` lists the saved patterns under the strictness; with none it prints what it always did.
-- Only `review --all` and the app's folder reviews use the list. `review --files`, `--staged`, `--unstaged`, `--push`,
-  `--base` and the hooks review every file they are given.
+- The list applies to `review --all`, `--files`, `--staged`, `--unstaged`, `--push` and `--base`, to the Git hooks and to
+  every review in the app. A file in an excluded folder is left out even when `--files` names it.
 - Adding or removing a pattern leaves every other setting as it was, including a `requires` that the team supplied.
 
 ## Building

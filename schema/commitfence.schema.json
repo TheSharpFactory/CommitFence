@@ -73,7 +73,7 @@
     },
     "excludeFolders": {
       "type": "array",
-      "description": "Folders of the repository that review --all and the app's folder reviews leave out, as paths relative to the repository; review --files, --staged, --unstaged, --push, --base and the hooks review every file they are given. Each is a literal folder path, such as generated/code, or **/ before one for that folder at any depth, the root included, such as **/bin. Backslashes and one trailing slash are accepted; rooted paths, drives, empty, . or .. segments and other wildcards are refused, and no folder may be named twice. Only the repository's commitfence.json has it; a shared rule file refuses it.",
+      "description": "Folders of the repository that every review leaves out, as paths relative to the repository: review --all, --files (even for a file it names), --staged, --unstaged, --push and --base, the Git hooks and the reviews in the app. Manage the list with commitfence settings exclude-folder, include-folder and show. Each is a literal folder path, such as generated/code, or **/ before one for that folder at any depth, the root included, such as **/bin. Backslashes and one trailing slash are accepted; rooted paths, drives, empty, . or .. segments and other wildcards are refused, and no folder may be named twice. Only the repository's commitfence.json has it; a shared rule file refuses it.",
       "uniqueItems": true,
       "items": {
         "type": "string",

@@ -18,6 +18,8 @@ namespace CF.Tests.Review;
 /// </summary>
 public sealed class UnstagedGitTests
 {
+    private readonly List<string> _leftOut = new List<string>();
+
     private static string Eight { get; } = Text("one", "two", "three", "four", "five", "six", "seven", "eight");
 
     private static string Text(params string[] lines)
@@ -48,6 +50,45 @@ public sealed class UnstagedGitTests
     private static UnstagedChangeList Read(GitSandbox sandbox, SandboxRepository repository)
     {
         return Read(sandbox.Runner, repository, IndexOf(repository));
+    }
+
+    /// <summary>
+    /// The discovery of a caller that leaves <c>src/Gen</c> out; <see cref="_leftOut" /> gets the paths it left out.
+    /// </summary>
+    private UnstagedChangeList ReadWithoutGenerated(IProcessRunner runner, SandboxRepository repository)
+    {
+        return new UnstagedGitChanges(runner).Read(LocationOf(repository), IndexOf(repository), LanguageOf, LeavesOut);
+    }
+
+    /// <summary>
+    /// What git said when that discovery failed; empty when it did not.
+    /// </summary>
+    private string GitFailureWithoutGenerated(IProcessRunner runner, SandboxRepository repository)
+    {
+        try
+        {
+            ReadWithoutGenerated(runner, repository);
+        }
+        catch(GitException exception)
+        {
+            return exception.Message;
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// Whether a path lies in the folder left out. As in a review, a folder, given with a slash at its end, is not counted.
+    /// </summary>
+    private bool LeavesOut(string path)
+    {
+        if(!path.StartsWith("src/Gen/", StringComparison.Ordinal))
+            return false;
+
+        if(!path.EndsWith('/'))
+            _leftOut.Add(path);
+
+        return true;
     }
 
     private static ChangedFile FileOf(UnstagedChangeList list, string path)
@@ -155,6 +196,22 @@ public sealed class UnstagedGitTests
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The commands that asked git for a patch, which are the ones that read the files.
+    /// </summary>
+    private static List<List<string>> PatchCommandsOf(RecordingRunner runner)
+    {
+        var commands = new List<List<string>>();
+
+        foreach(var arguments in runner.Commands)
+        {
+            if(arguments.Contains("-p"))
+                commands.Add(arguments);
+        }
+
+        return commands;
     }
 
     /// <summary>
@@ -527,6 +584,231 @@ public sealed class UnstagedGitTests
             Assert.True(first.IsConsistentWith(again));
             Assert.False(first.IsConsistentWith(changed));
             Assert.Equal(new string[] { "data.txt", "src/Edited.cs" }, first.PathsThatDifferFrom(changed));
+        }
+    }
+
+    /// <summary>
+    /// Tracked files of a folder left out, behind a filter that always fails, stop nothing and are named to git in no
+    /// command, while the files beside them keep the lines, statuses and fingerprints they have without that folder: an edit
+    /// under a name with a pathspec's brackets, a source marked as having no text patch, a deletion and an intended addition.
+    /// </summary>
+    [Fact]
+    public void TrackedFilesLeftOutNeverReachGitsPatchBesideOtherChanges()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("left-out-mixed");
+
+            repository.Write(".gitattributes", Text("src/Marked.cs -diff", "src/Gen/*.cs -diff filter=broken"));
+            repository.Write("src/a[b].cs", Eight);
+            repository.Write("src/Marked.cs", Eight);
+            repository.Write("src/Gone.cs", Eight);
+            repository.Write("src/Gen/Edited.cs", Eight);
+            repository.Write("src/Gen/Gone.cs", Eight);
+            repository.Commit("initial");
+            repository.Write("src/a[b].cs", Eight.Replace("two", "TWO", StringComparison.Ordinal));
+            repository.Write("src/Marked.cs", Eight.Replace("five", "FIVE", StringComparison.Ordinal));
+            repository.Write("src/Intent.cs", Eight);
+            repository.Git("add", "-N", "src/Intent.cs");
+            File.Delete(Path.Combine(repository.Folder, "src", "Gone.cs"));
+            var alone = Read(sandbox, repository);
+
+            repository.Write("src/Gen/Edited.cs", Eight.Replace("one", "ONE", StringComparison.Ordinal));
+            File.Delete(Path.Combine(repository.Folder, "src", "Gen", "Gone.cs"));
+            repository.Git("config", "filter.broken.clean", "exit 1");
+            repository.Git("config", "filter.broken.required", "true");
+            var unfiltered = sandbox.RunGit(repository.Folder, "diff-files", "-p");
+            var runner = new RecordingRunner(sandbox.Runner);
+
+            var list = ReadWithoutGenerated(runner, repository);
+
+            Assert.NotEqual(0, unfiltered.ExitCode);
+            Assert.True(list.Succeeded, list.Failure);
+            Assert.Equal(new string[] { "src/Gone.cs Deleted none", "src/Intent.cs Added whole", "src/Marked.cs Modified 5-5", "src/a[b].cs Modified 2-2" }, Describe(list));
+            Assert.True(alone.IsConsistentWith(list));
+            Assert.Empty(list.Notes);
+            Assert.Equal(new string[] { "src/Gen/Edited.cs", "src/Gen/Gone.cs" }, _leftOut);
+            Assert.DoesNotContain("src/Gen/", string.Join('\n', CommandsOf(runner)), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// A filter that fails on a file left out while git lists the changes stops nothing, though git runs it on a file of the
+    /// same size and time as its entry in the index. Such a file that did not change is not counted as left out, and still
+    /// reaches no patch when nothing else is left out. A filter that fails so on a file that is kept ends the discovery, also
+    /// when that file did not change.
+    /// </summary>
+    [Fact]
+    public void AFilterThatFailsWhileGitListsStopsTheDiscoveryOnlyOnAFileThatIsKept()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("left-out-listing");
+
+            // later than the index, so that only the contents tell such a file apart, on every system
+            var later = new DateTime(2035, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var generated = Path.Combine(repository.Folder, "src", "Gen", "Edited.cs");
+            var runner = new RecordingRunner(sandbox.Runner);
+
+            repository.Git("config", "core.trustctime", "false");
+            repository.Write(".gitattributes", Text("src/Gen/*.cs filter=broken", "src/Same.cs filter=kept"));
+            repository.Write("src/Gen/Edited.cs", Eight);
+            repository.Write("src/Gen/Same.cs", Eight);
+            repository.Write("src/Same.cs", Eight);
+            repository.Write("src/Plain.cs", Eight);
+            File.SetLastWriteTimeUtc(generated, later);
+            File.SetLastWriteTimeUtc(Path.Combine(repository.Folder, "src", "Gen", "Same.cs"), later);
+            File.SetLastWriteTimeUtc(Path.Combine(repository.Folder, "src", "Same.cs"), later);
+            repository.Commit("initial");
+            repository.Write("src/Gen/Edited.cs", Eight.Replace("one", "ONE", StringComparison.Ordinal));
+            File.SetLastWriteTimeUtc(generated, later);
+            repository.Write("src/Plain.cs", Eight.Replace("two", "2", StringComparison.Ordinal));
+            repository.Git("config", "filter.broken.clean", "exit 1");
+            repository.Git("config", "filter.broken.required", "true");
+            repository.Git("config", "filter.kept.clean", "cat");
+            repository.Git("config", "filter.kept.required", "true");
+            var plainListing = sandbox.RunGit(repository.Folder, "diff-files", "--raw");
+            var before = InventoryOf(Path.Combine(repository.Folder, ".git"));
+
+            var list = ReadWithoutGenerated(sandbox.Runner, repository);
+
+            Assert.NotEqual(0, plainListing.ExitCode);
+            Assert.True(list.Succeeded, list.Failure);
+            Assert.Equal(new string[] { "src/Plain.cs Modified 2-2" }, Describe(list));
+            Assert.Equal(new string[] { "src/Gen/Edited.cs" }, _leftOut);
+            Assert.Equal(before, InventoryOf(Path.Combine(repository.Folder, ".git")));
+
+            // now no file left out changed, and their filter still keeps git from listing
+            repository.Write("src/Gen/Edited.cs", Eight);
+            File.SetLastWriteTimeUtc(generated, later);
+            _leftOut.Clear();
+
+            var unchanged = ReadWithoutGenerated(runner, repository);
+
+            Assert.True(unchanged.Succeeded, unchanged.Failure);
+            Assert.Equal(new string[] { "src/Plain.cs Modified 2-2" }, Describe(unchanged));
+            Assert.Empty(_leftOut);
+            Assert.DoesNotContain("src/Gen/", string.Join('\n', CommandsOf(runner)), StringComparison.Ordinal);
+
+            repository.Git("config", "filter.kept.clean", "exit 1");
+
+            Assert.Contains("src/Same.cs", GitFailureWithoutGenerated(sandbox.Runner, repository), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// When every tracked change is left out git is asked for no patch, and a changed link and a changed binary file there get
+    /// no note, as they do when nothing is left out. A submodule that moved there is no file, so it is not left out as one.
+    /// </summary>
+    [Fact]
+    public void OnlyFilesLeftOutAskForNoPatchAndGiveNoNote()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("left-out-only");
+            var submodule = Path.Combine(repository.Folder, "src", "Gen", "lib");
+
+            // links as plain files that hold their target, so that every machine can change one
+            repository.Git("config", "core.symlinks", "false");
+            repository.Write("src/Gen/Image.png", "a\0b");
+            repository.Write("src/Gen/Pointer.cs", "First.cs");
+            repository.Git("add", "src/Gen/Image.png");
+            repository.Git("update-index", "--add", "--cacheinfo", "120000," + repository.Git("hash-object", "-w", "src/Gen/Pointer.cs") + ",src/Gen/Pointer.cs");
+            Directory.CreateDirectory(submodule);
+            sandbox.Git(submodule, "init");
+            sandbox.Git(submodule, "commit", "-q", "--allow-empty", "-m", "inner");
+            repository.Git("update-index", "--add", "--cacheinfo", "160000," + sandbox.Git(submodule, "rev-parse", "HEAD") + ",src/Gen/lib");
+            repository.Git("commit", "-q", "-m", "initial");
+            sandbox.Git(submodule, "commit", "-q", "--allow-empty", "-m", "moved");
+            repository.Write("src/Gen/Image.png", "a\0changed");
+            repository.Write("src/Gen/Pointer.cs", "Second.cs");
+            var runner = new RecordingRunner(sandbox.Runner);
+
+            var noted = Read(sandbox, repository);
+            var list = ReadWithoutGenerated(runner, repository);
+
+            Assert.Equal(new string[] { "1 changed binary file of no known language was not looked at.", "1 changed link was not followed." }, noted.Notes);
+            Assert.True(list.IsEmpty, list.Failure);
+            Assert.Empty(list.Notes);
+            Assert.Equal(new string[] { "src/Gen/Image.png", "src/Gen/Pointer.cs" }, _leftOut);
+            Assert.Empty(PatchCommandsOf(runner));
+        }
+    }
+
+    /// <summary>
+    /// A caller that leaves a folder out costs one patch of everything while nothing there changed; once something did, the
+    /// other files are asked for by name, many to a command.
+    /// </summary>
+    [Fact]
+    public void ManyFilesBesideOneLeftOutAreAskedForInFewCommands()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("left-out-many");
+            var expected = new List<string>();
+
+            for(var i = 0; i < 60; i++)
+            {
+                repository.Write($"src/File{i:00}.cs", Eight);
+                expected.Add($"src/File{i:00}.cs Modified 4-4");
+            }
+
+            repository.Write("src/Gen/Made.cs", Eight);
+            repository.Commit("initial");
+
+            for(var i = 0; i < 60; i++)
+            {
+                repository.Write($"src/File{i:00}.cs", Eight.Replace("four", "FOUR", StringComparison.Ordinal));
+            }
+
+            var whole = new RecordingRunner(sandbox.Runner);
+            var byName = new RecordingRunner(sandbox.Runner);
+
+            var before = ReadWithoutGenerated(whole, repository);
+
+            repository.Write("src/Gen/Made.cs", Eight.Replace("one", "ONE", StringComparison.Ordinal));
+            var after = ReadWithoutGenerated(byName, repository);
+
+            Assert.Equal(expected, Describe(before));
+            Assert.DoesNotContain("--", Assert.Single(PatchCommandsOf(whole)));
+            Assert.Equal(expected, Describe(after));
+            Assert.Equal(2, PatchCommandsOf(byName).Count);
+            Assert.True(before.IsConsistentWith(after));
+        }
+    }
+
+    /// <summary>
+    /// An unresolved conflict in a folder left out still ends the discovery with its path, and an index that changes while
+    /// only files left out changed still fails it.
+    /// </summary>
+    [Fact]
+    public void AConflictOrAnIndexChangeStopsTheDiscoveryInAFolderLeftOutToo()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("left-out-errors");
+            var runner = new RecordingRunner(sandbox.Runner);
+
+            repository.Write("src/Gen/Clash.cs", Eight);
+            repository.Commit("initial");
+            repository.Write("src/Gen/Clash.cs", Eight.Replace("two", "TWO", StringComparison.Ordinal));
+            runner.StageAfter("--raw", repository, "src/Gen/Later.cs");
+
+            var raced = ReadWithoutGenerated(runner, repository);
+
+            repository.Commit("main");
+            repository.Git("checkout", "-q", "-b", "other", "HEAD~1");
+            repository.Write("src/Gen/Clash.cs", Eight.Replace("two", "OTHER", StringComparison.Ordinal));
+            repository.Commit("other");
+            var merge = sandbox.RunGit(repository.Folder, "merge", "-q", "main");
+            var clashed = ReadWithoutGenerated(sandbox.Runner, repository);
+
+            Assert.True(runner.Staged);
+            Assert.False(raced.Succeeded);
+            Assert.Contains("index changed", raced.Failure, StringComparison.Ordinal);
+            Assert.NotEqual(0, merge.ExitCode);
+            Assert.False(clashed.Succeeded);
+            Assert.Equal(new string[] { "src/Gen/Clash.cs" }, clashed.UnmergedPaths);
         }
     }
 

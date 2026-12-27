@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CF.Core.Changes;
@@ -26,6 +25,14 @@ namespace CF.Adapters.Git;
 /// <para>A modified source that git runs through a filter with a clean command or a process before it compares it fails the
 /// reading with its path and filter: git's lines are then lines of the filtered text, which the working file need not
 /// share.</para>
+/// <para>A path the caller leaves out is dropped by its name as soon as git listed it: git is asked for no patch of it, so
+/// neither its contents nor a filter on it can fail the reading, and it gets no note. An unmerged path and a change of the
+/// index fail the reading wherever they are.</para>
+/// <para>Git may run a filter while it lists already: on a file of the same size and time as its entry in the index, which
+/// only its contents tell apart. A listing that failed is therefore asked for once more with no filter required when the
+/// caller leaves paths out, and the files it keeps then go through their filters as git's settings have them, so that a
+/// filter that fails on one of those still fails the reading. A file left out that did not change is in neither listing;
+/// its folder tells that it is left out, and it is not counted.</para>
 /// <para>Each file of the list carries a fingerprint: a digest of git's patch for it, the full blob names included, so that
 /// a later reading that saw another change gives another fingerprint.</para>
 /// </remarks>
@@ -40,24 +47,21 @@ internal sealed class UnstagedGitDiff
     private static string LiteralPathsVariable { get; } = "GIT_LITERAL_PATHSPECS";
     private static string NoIndexIdentity { get; } = "no-index";
     private static string EscapeLetters { get; } = "abtnvfr";
-    private static int FilesPerTextReading { get; } = 50;
     private static string PatchDisagrees { get; } = "git's patch of the working folder names a file its listing did not; review again";
-    private static string FilterAttribute { get; } = "filter";
-    private static string FilterSection { get; } = "filter.";
-    private static string CleanVariable { get; } = ".clean";
-    private static string ProcessVariable { get; } = ".process";
-    private static string CleaningFiltersPattern { get; } = "^filter\\..*\\.(clean|process)$";
-    private static int FilteredSourcesNamed { get; } = 3;
-    private static string UnspecifiedAttribute { get; } = "unspecified";
-    private static string SetAttribute { get; } = "set";
-    private static string UnsetAttribute { get; } = "unset";
 
     private readonly GitRunner _git;
+    private readonly UnstagedGitFilters _filters;
 
     public UnstagedGitDiff(GitRunner git)
     {
         _git = git;
+        _filters = new UnstagedGitFilters(git);
     }
+
+    /// <summary>
+    /// How many paths one git command of a reading names at most.
+    /// </summary>
+    public static int FilesPerCommand { get; } = 50;
 
     /// <summary>
     /// The index git compares the working folder with: the file git's environment names (resolved from the top of the
@@ -101,12 +105,15 @@ internal sealed class UnstagedGitDiff
     /// <param name="repository">The repository.</param>
     /// <param name="indexFile">The absolute path of the index to compare with, such as <see cref="ActiveIndexOf" /> gives.</param>
     /// <param name="languageOf">Gives the identifier of the language that owns a path, or nothing when no language does.</param>
+    /// <param name="skipExcluded">Says whether the caller leaves a path out, or null when it leaves none out. It is asked once
+    /// for each tracked path git lists, a submodule aside, and only when no path is unmerged. When a filter kept git from
+    /// listing, it is also asked about folders, each given with a slash at its end, which it must not count as files.</param>
     /// <returns>
     /// The tracked files that changed, with their lines and fingerprints, and the identity of the index; or a list that
     /// failed for unmerged paths, for an index that changed during the reading, or for a source git gave no lines for.
     /// </returns>
     /// <exception cref="GitException">Git could not run one of its commands, or ran out of time.</exception>
-    public UnstagedChangeList Read(RepositoryLocation repository, string indexFile, Func<string, string> languageOf)
+    public UnstagedChangeList Read(RepositoryLocation repository, string indexFile, Func<string, string> languageOf, Func<string, bool> skipExcluded = null)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(indexFile);
@@ -118,7 +125,18 @@ internal sealed class UnstagedGitDiff
             return UnstagedChangeList.Failed($"the index {indexFile} cannot be read; check that it is readable and review again");
 
         var environment = EnvironmentFor(indexFile);
-        var entries = ReadEntries(repository, environment);
+        var arguments = ListingArguments();
+        var listing = _git.Run(repository, arguments, environment, null);
+        var listingFailure = listing.ExitCode == 0 ? null : GitRunner.Describe(arguments, listing);
+
+        // a filter on a path left out may be what failed; which paths those are is known only from a listing
+        if(listingFailure != null && skipExcluded != null)
+            listing = _filters.ListRequiringNoFilter(repository, environment, arguments);
+
+        if(listing.ExitCode != 0)
+            throw new GitException(listingFailure);
+
+        var entries = EntriesOf(listing.Output);
 
         if(entries == null)
             return UnstagedChangeList.Failed("git listed the changed files in a form CommitFence does not read; review again");
@@ -128,12 +146,26 @@ internal sealed class UnstagedGitDiff
         if(unmerged.Count > 0)
             return UnstagedChangeList.Unmerged(unmerged);
 
-        var reading = ReadPatches(repository, environment, entries, languageOf);
+        var reading = new TrackedReading(languageOf);
+
+        reading.Choose(entries, skipExcluded);
+
+        if(listingFailure != null)
+        {
+            var kept = reading.KeptOf(_filters.FilteredPaths(repository, environment), skipExcluded);
+
+            if(!reading.LeavesPathsOut)
+                throw new GitException(listingFailure);
+
+            _filters.RunFiltersOf(repository, environment, arguments, kept);
+        }
+
+        ReadPatches(repository, environment, reading);
 
         if(reading.Failure != null)
             return UnstagedChangeList.Failed(reading.Failure);
 
-        var filtered = FilteredSourcesFailure(repository, environment, reading.Files);
+        var filtered = _filters.FilteredSourcesFailure(repository, environment, reading.Files);
 
         if(filtered != null)
             return UnstagedChangeList.Failed(filtered);
@@ -171,22 +203,30 @@ internal sealed class UnstagedGitDiff
         return environment;
     }
 
-    private static List<string> CommonArguments()
+    /// <summary>
+    /// The options every git command of a reading starts with: names as they are, and the file system monitor off.
+    /// </summary>
+    /// <returns>A new list, for the caller to add its command to.</returns>
+    public static List<string> CommonArguments()
     {
         return new List<string> { "-c", "core.quotepath=false", "-c", "core.fsmonitor=false" };
+    }
+
+    private static List<string> ListingArguments()
+    {
+        var arguments = CommonArguments();
+
+        arguments.AddRange(new string[] { "diff-files", "--raw", "-z", "--no-renames", "--ignore-submodules=dirty" });
+
+        return arguments;
     }
 
     /// <summary>
     /// The tracked entries git sees as different from the index, in git's order; nothing when the listing has a shape it
     /// should not have. An entry whose stamps alone changed is among them: only its patch tells it apart.
     /// </summary>
-    private List<RawEntry> ReadEntries(RepositoryLocation repository, Dictionary<string, string> environment)
+    private static List<RawEntry> EntriesOf(string listing)
     {
-        var arguments = CommonArguments();
-
-        arguments.AddRange(new string[] { "diff-files", "--raw", "-z", "--no-renames", "--ignore-submodules=dirty" });
-
-        var listing = _git.RunChecked(repository, arguments, environment, null);
         var entries = new List<RawEntry>();
         var remaining = listing.AsSpan();
 
@@ -225,31 +265,53 @@ internal sealed class UnstagedGitDiff
         return paths;
     }
 
-    private TrackedReading ReadPatches(RepositoryLocation repository, Dictionary<string, string> environment, List<RawEntry> entries, Func<string, string> languageOf)
+    private void ReadPatches(RepositoryLocation repository, Dictionary<string, string> environment, TrackedReading reading)
     {
-        var reading = new TrackedReading(languageOf);
+        if(reading.Entries.Count == 0)
+            return;
 
-        if(entries.Count == 0)
-            return reading;
-
-        var patch = _git.RunChecked(repository, PatchArguments(false), environment, null);
-        var sections = SectionsOf(patch, entries);
+        // one patch of every change, unless a path was left out: that one must not reach git
+        var patch = reading.LeavesPathsOut ? PatchOf(repository, environment, reading.Entries, false) : _git.RunChecked(repository, PatchArguments(false), environment, null);
+        var sections = SectionsOf(patch, reading.Entries);
 
         if(sections == null)
         {
             reading.Failure = PatchDisagrees;
-            return reading;
+            return;
         }
 
-        foreach(var entry in entries)
+        foreach(var entry in reading.Entries)
         {
             ReadEntry(reading, entry, sections);
         }
 
         if(reading.Failure == null && reading.NeedText.Count > 0)
             ReadAsText(repository, environment, reading);
+    }
 
-        return reading;
+    /// <summary>
+    /// Git's patch of the entries alone, each named by its literal path, in as many commands as their number needs.
+    /// </summary>
+    private string PatchOf(RepositoryLocation repository, Dictionary<string, string> environment, List<RawEntry> entries, bool asText)
+    {
+        var patch = new StringBuilder();
+
+        for(var i = 0; i < entries.Count; i += FilesPerCommand)
+        {
+            var arguments = PatchArguments(asText);
+            var end = Math.Min(i + FilesPerCommand, entries.Count);
+
+            arguments.Add("--");
+
+            for(var j = i; j < end; j++)
+            {
+                arguments.Add(entries[j].Path);
+            }
+
+            patch.Append(_git.RunChecked(repository, arguments, environment, null));
+        }
+
+        return patch.ToString();
     }
 
     private static List<string> PatchArguments(bool asText)
@@ -266,7 +328,7 @@ internal sealed class UnstagedGitDiff
 
     private static void ReadEntry(TrackedReading reading, RawEntry entry, Dictionary<string, string> sections)
     {
-        if(entry.Touches(SubmoduleMode) && !(entry.Status == EntryStatus.TypeChanged && entry.WorkingMode.StartsWith("100", StringComparison.Ordinal)))
+        if(entry.IsSubmodule)
             return;
 
         sections.TryGetValue(HeaderOf(entry.Path), out var section);
@@ -354,23 +416,8 @@ internal sealed class UnstagedGitDiff
     /// </summary>
     private void ReadAsText(RepositoryLocation repository, Dictionary<string, string> environment, TrackedReading reading)
     {
-        var patch = new StringBuilder();
-
-        foreach(var batch in reading.NeedText.Chunk(FilesPerTextReading))
-        {
-            var arguments = PatchArguments(true);
-
-            arguments.Add("--");
-
-            foreach(var entry in batch)
-            {
-                arguments.Add(entry.Path);
-            }
-
-            patch.Append(_git.RunChecked(repository, arguments, environment, null));
-        }
-
-        var sections = SectionsOf(patch.ToString(), reading.NeedText);
+        var patch = PatchOf(repository, environment, reading.NeedText, true);
+        var sections = SectionsOf(patch, reading.NeedText);
 
         if(sections == null)
         {
@@ -413,187 +460,6 @@ internal sealed class UnstagedGitDiff
         }
 
         return lines;
-    }
-
-    /// <summary>
-    /// Why the changed lines of the modified sources cannot be given: git compares a file whose attributes name a filter
-    /// with a clean command or a process only after that command rewrote it, so the lines of its patch are lines of the
-    /// rewritten text, which need not be the lines of the working file even when both have as many. Nothing when no
-    /// modified source goes through such a filter.
-    /// </summary>
-    /// <remarks>
-    /// Only the modified sources are asked about, in one reading of their attributes with git's own rules (the working
-    /// folder, then the same index); the filters are read from git's settings only when one of them names a filter. An
-    /// addition is reviewed whole and needs no line of git's, a file no language reads is not judged by its lines, and a
-    /// filter that names no clean command or process, which git ignores when it compares, does not count.
-    /// </remarks>
-    private string FilteredSourcesFailure(RepositoryLocation repository, Dictionary<string, string> environment, List<ChangedFile> files)
-    {
-        var sources = ModifiedSourcesOf(files);
-
-        if(sources.Count == 0)
-            return null;
-
-        var named = FiltersNamedBy(repository, environment, sources);
-
-        if(named == null)
-            return "git described the attributes of the changed sources in a form CommitFence does not read; review again";
-
-        if(named.Count == 0)
-            return null;
-
-        var cleaning = CleaningFilters(repository, environment);
-        var filtered = new List<string>();
-
-        foreach(var source in sources)
-        {
-            if(named.TryGetValue(source, out var filter) && cleaning.Contains(filter))
-                filtered.Add($"{source} through the filter {filter}");
-        }
-
-        if(filtered.Count == 0)
-            return null;
-
-        return DescribeFiltered(filtered);
-    }
-
-    private static List<string> ModifiedSourcesOf(List<ChangedFile> files)
-    {
-        var sources = new List<string>();
-
-        foreach(var file in files)
-        {
-            if(file.Status == ChangeStatus.Modified && file.Language != null)
-                sources.Add(file.Path);
-        }
-
-        return sources;
-    }
-
-    /// <summary>
-    /// The filter each source's attributes name, by path; a source whose attribute is unspecified, set or unset is not
-    /// among them, since git's filters are only ever named by a value. Nothing when git's answer has another shape.
-    /// </summary>
-    private Dictionary<string, string> FiltersNamedBy(RepositoryLocation repository, Dictionary<string, string> environment, List<string> sources)
-    {
-        var arguments = CommonArguments();
-
-        arguments.AddRange(new string[] { "check-attr", "-z", "--stdin", FilterAttribute });
-
-        var input = new StringBuilder();
-
-        foreach(var source in sources)
-        {
-            input.Append(source).Append('\0');
-        }
-
-        var answer = _git.RunChecked(repository, arguments, environment, input.ToString());
-        var named = new Dictionary<string, string>(StringComparer.Ordinal);
-        var remaining = answer.AsSpan();
-        var described = 0;
-
-        while(remaining.Length > 0)
-        {
-            var path = TextPieces.TakeNext(ref remaining, '\0');
-
-            if(remaining.Length == 0)
-                return null;
-
-            var attribute = TextPieces.TakeNext(ref remaining, '\0');
-
-            if(remaining.Length == 0 || !attribute.SequenceEqual(FilterAttribute))
-                return null;
-
-            var value = TextPieces.TakeNext(ref remaining, '\0').ToString();
-
-            described++;
-
-            if(!IsNoFilter(value))
-                named[path.ToString()] = value;
-        }
-
-        if(described != sources.Count)
-            return null;
-
-        return named;
-    }
-
-    private static bool IsNoFilter(string value)
-    {
-        return string.CompareOrdinal(value, UnspecifiedAttribute) == 0 || string.CompareOrdinal(value, SetAttribute) == 0 || string.CompareOrdinal(value, UnsetAttribute) == 0;
-    }
-
-    /// <summary>
-    /// The filters git's settings give a clean command or a process that is not empty: the ones git runs on a working file
-    /// before it compares it with the index. Their names keep their case, as git matches them.
-    /// </summary>
-    private HashSet<string> CleaningFilters(RepositoryLocation repository, Dictionary<string, string> environment)
-    {
-        var arguments = CommonArguments();
-
-        arguments.AddRange(new string[] { "config", "-z", "--get-regexp", CleaningFiltersPattern });
-
-        var result = _git.Run(repository, arguments, environment, null);
-        var filters = new HashSet<string>(StringComparer.Ordinal);
-
-        // git config ends with 1 when no setting matches
-        if(result.ExitCode == 1)
-            return filters;
-
-        if(result.ExitCode != 0)
-            throw new GitException(GitRunner.Describe(arguments, result));
-
-        var remaining = result.Output.AsSpan();
-
-        while(remaining.Length > 0)
-        {
-            var setting = TextPieces.TakeNext(ref remaining, '\0');
-            var filter = CleaningFilterOf(setting);
-
-            if(filter != null)
-                filters.Add(filter);
-        }
-
-        return filters;
-    }
-
-    /// <summary>
-    /// The filter one setting of <c>config -z</c> (<c>filter.name.clean</c>, a line break, the command) gives a command to;
-    /// nothing for a setting without a value or with an empty one, which git does not run.
-    /// </summary>
-    private static string CleaningFilterOf(ReadOnlySpan<char> setting)
-    {
-        var lineBreak = setting.IndexOf('\n');
-
-        if(lineBreak < 0 || lineBreak == setting.Length - 1)
-            return null;
-
-        var key = setting.Slice(0, lineBreak);
-        var suffix = key.EndsWith(CleanVariable, StringComparison.Ordinal) ? CleanVariable.Length : ProcessVariable.Length;
-
-        if(key.Length <= FilterSection.Length + suffix)
-            return null;
-
-        return key.Slice(FilterSection.Length, key.Length - FilterSection.Length - suffix).ToString();
-    }
-
-    private static string DescribeFiltered(List<string> filtered)
-    {
-        var advice = "so the lines its patch names may not be the lines in the working folder; stage the change and review it staged, or review the folder";
-
-        if(filtered.Count == 1)
-            return $"git runs {filtered[0]} before it compares it with the index, {advice}";
-
-        var shown = new List<string>();
-
-        for(var i = 0; i < filtered.Count && i < FilteredSourcesNamed; i++)
-        {
-            shown.Add(filtered[i]);
-        }
-
-        var more = filtered.Count > FilteredSourcesNamed ? $" and {filtered.Count - FilteredSourcesNamed} more" : string.Empty;
-
-        return $"git runs {filtered.Count} changed sources through a filter before it compares them with the index ({string.Join(", ", shown)}{more}), {advice}";
     }
 
     /// <summary>
@@ -768,6 +634,14 @@ internal sealed class UnstagedGitDiff
         public string Path { get; }
 
         /// <summary>
+        /// Whether the entry is a submodule's, which is never listed; a file that took a submodule's place is a file.
+        /// </summary>
+        public bool IsSubmodule
+        {
+            get { return Touches(SubmoduleMode) && !(Status == EntryStatus.TypeChanged && WorkingMode.StartsWith("100", StringComparison.Ordinal)); }
+        }
+
+        /// <summary>
         /// The entry the text describes; nothing when it is not an entry of the raw listing.
         /// </summary>
         public static RawEntry Read(ReadOnlySpan<char> meta, string path)
@@ -785,7 +659,7 @@ internal sealed class UnstagedGitDiff
             return new RawEntry(sourceMode.ToString(), workingMode.ToString(), StatusOf(remaining[0]), path);
         }
 
-        public bool Touches(string mode)
+        private bool Touches(string mode)
         {
             return string.CompareOrdinal(SourceMode, mode) == 0 || string.CompareOrdinal(WorkingMode, mode) == 0;
         }
@@ -816,12 +690,30 @@ internal sealed class UnstagedGitDiff
     /// </summary>
     private sealed class TrackedReading
     {
+        private readonly HashSet<string> _leftOut = new HashSet<string>(StringComparer.Ordinal);
+        private List<RawEntry> _listed = new List<RawEntry>();
+        private List<RawEntry> _kept = new List<RawEntry>();
+
         public TrackedReading(Func<string, string> languageOf)
         {
             LanguageOf = languageOf;
         }
 
         public Func<string, string> LanguageOf { get; }
+
+        /// <summary>
+        /// The entries to read, in git's order: all that git listed, or only the kept ones once a path is left out.
+        /// </summary>
+        public List<RawEntry> Entries
+        {
+            get { return LeavesPathsOut ? _kept : _listed; }
+        }
+
+        /// <summary>
+        /// Whether a path that git listed, or that its filter kept git from listing, is left out, so that the patches must be
+        /// asked for by path.
+        /// </summary>
+        public bool LeavesPathsOut { get; private set; }
 
         public List<ChangedFile> Files { get; } = new List<ChangedFile>();
 
@@ -840,6 +732,71 @@ internal sealed class UnstagedGitDiff
         /// Why the reading failed; nothing while it has not.
         /// </summary>
         public string Failure { get; set; }
+
+        /// <summary>
+        /// Takes the entries the caller does not leave out: all of them when it leaves none out.
+        /// </summary>
+        public void Choose(List<RawEntry> entries, Func<string, bool> skipExcluded)
+        {
+            _listed = entries;
+
+            if(skipExcluded == null)
+                return;
+
+            _kept = new List<RawEntry>(entries.Count);
+
+            foreach(var entry in entries)
+            {
+                // never listed, so there is nothing for the caller to leave out or to count
+                if(entry.IsSubmodule)
+                    continue;
+
+                if(skipExcluded(entry.Path))
+                {
+                    _leftOut.Add(entry.Path);
+                    LeavesPathsOut = true;
+                    continue;
+                }
+
+                _kept.Add(entry);
+            }
+        }
+
+        /// <summary>
+        /// The filtered paths the caller does not leave out. One that git did not list did not change, so the caller is asked
+        /// about its folder and not about the path, which it would count.
+        /// </summary>
+        public List<string> KeptOf(List<string> filtered, Func<string, bool> skipExcluded)
+        {
+            var kept = new List<string>();
+
+            foreach(var path in filtered)
+            {
+                if(_leftOut.Contains(path))
+                    continue;
+
+                if(IsInFolderLeftOut(path, skipExcluded))
+                {
+                    LeavesPathsOut = true;
+                    continue;
+                }
+
+                kept.Add(path);
+            }
+
+            return kept;
+        }
+
+        private static bool IsInFolderLeftOut(string path, Func<string, bool> skipExcluded)
+        {
+            var slash = path.AsSpan().LastIndexOf('/');
+
+            // a file at the top is in no folder that can be left out
+            if(slash < 0)
+                return false;
+
+            return skipExcluded(path.AsSpan(0, slash + 1).ToString());
+        }
 
         public void Add(string path, ChangeStatus status, List<LineRange> lines, string section)
         {

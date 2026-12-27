@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using CF.Core.Changes;
+using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
 
@@ -17,9 +19,12 @@ public interface IReviewService
     /// <param name="settingsPath">The settings file to use.</param>
     /// <param name="files">The files to review.</param>
     /// <param name="quick">Whether to omit checks that need a build.</param>
+    /// <param name="findRepository">Finds the git repository whose top folder the excluded folders of the settings are relative to.
+    /// It is asked once, and only when the settings exclude a folder. When it is null or finds none, they are relative to the
+    /// folder of the settings file.</param>
     /// <returns>The findings, coverage and outcome of the review.</returns>
     /// <exception cref="SettingsException">The settings file is missing or wrong.</exception>
-    ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false);
+    ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false, Func<RepositoryLocation> findRepository = null);
 
     /// <summary>
     /// Reviews what a push, the staged content or a range changes, or the whole of a folder as the last commit holds

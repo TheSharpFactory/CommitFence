@@ -361,7 +361,7 @@ public sealed class UnstagedReportTests : IReviewService, IDisposable
         _folder.Dispose();
     }
 
-    ReviewResult IReviewService.ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick)
+    ReviewResult IReviewService.ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick, Func<RepositoryLocation> findRepository)
     {
         throw new NotSupportedException();
     }

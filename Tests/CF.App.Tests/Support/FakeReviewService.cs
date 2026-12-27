@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using CF.Core.Changes;
+using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Services;
 
@@ -56,7 +57,7 @@ internal sealed class FakeReviewService : IReviewService
 
     public int PushScopeAsked { get; private set; }
 
-    public ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false)
+    public ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false, Func<RepositoryLocation> findRepository = null)
     {
         throw new NotSupportedException();
     }

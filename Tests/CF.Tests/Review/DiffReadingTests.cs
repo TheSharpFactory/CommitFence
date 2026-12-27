@@ -162,6 +162,68 @@ public sealed class DiffReadingTests
         }
     }
 
+    /// <summary>
+    /// Of the files git took for binary, only the ones outside the folder left out are read again as text: a file renamed out
+    /// of that folder is asked for by both names and judged on its touched lines, and the rule file beside it is still named.
+    /// </summary>
+    [Fact]
+    public void TextRetryAsksOnlyForFilesOutsideTheFolderLeftOut()
+    {
+        var oldText = ReviewSources.Class("Foo", ReviewSources.SignBad);
+        var newText = ReviewSources.Class("Foo", ReviewSources.SignBad, OtherBad);
+        var renamed = "diff --git a/src/Gen/Foo.cs b/src/App/Foo.cs\nsimilarity index 90%\nrename from src/Gen/Foo.cs\nrename to src/App/Foo.cs\n";
+
+        using(var harness = new ReviewHarness())
+        {
+            var settings = "{ \"excludeFolders\": [\"src/Gen\"], \"rules\": [" + ReviewSources.Team010 + "] }\n";
+
+            harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Gen/Foo.cs"] = oldText, ["src/Gen/G.cs"] = oldText });
+            harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/App/Foo.cs"] = newText, ["src/Gen/G.cs"] = newText }, "old");
+            harness.Fake.DiffAnswer = new FixedDiffAnswer(renamed + "Binary files a/src/Gen/Foo.cs and b/src/App/Foo.cs differ\n" + BinaryChangeOf("src/Gen/G.cs") + BinaryChangeOf("src/Gen/.editorconfig") + BinaryChangeOf("src/App/.editorconfig")).Answer;
+            harness.Fake.TextDiffAnswer = new FixedTextDiffAnswer(renamed + "--- a/src/Gen/Foo.cs\n+++ b/src/App/Foo.cs\n" + HunksOf(oldText, newText)).Answer;
+            harness.WriteCommitToWorkFolder("new");
+
+            var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
+
+            Assert.Equal(new string[] { "src/App/Foo.cs", "src/Gen/Foo.cs" }, Assert.Single(Assert.Single(harness.Fake.TextRequests)));
+
+            var finding = Assert.Single(result.Findings);
+
+            Assert.Equal("src/App/Foo.cs", finding.File);
+            Assert.Equal(ReviewSources.LineOf(newText, "if(y > 0)"), finding.Line);
+            Assert.Contains("Rule files changed: src/App/.editorconfig.", result.Summary, StringComparison.Ordinal);
+            Assert.Contains("2 files excluded by folder settings.", result.Summary, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// A change to nothing but a binary file in a folder left out asks for no text and is clean.
+    /// </summary>
+    [Fact]
+    public void AFolderLeftOutAloneIsNotReadAgainAsText()
+    {
+        using(var harness = new ReviewHarness())
+        {
+            var settings = "{ \"excludeFolders\": [\"src/Gen\"], \"rules\": [" + ReviewSources.Team010 + "] }\n";
+
+            harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Gen/G.cs"] = ReviewSources.Class("G", ReviewSources.SignOk) });
+            harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, ["src/Gen/G.cs"] = ReviewSources.Class("G", ReviewSources.SignBad) }, "old");
+            harness.Fake.DiffAnswer = new FixedDiffAnswer(BinaryChangeOf("src/Gen/G.cs")).Answer;
+            harness.WriteCommitToWorkFolder("new");
+
+            var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
+
+            Assert.Empty(harness.Fake.TextRequests);
+            Assert.Equal(ReviewOutcome.Clean, result.Outcome);
+            Assert.Empty(result.Coverage);
+        }
+    }
+
+    private static string BinaryChangeOf(string path)
+    {
+        return "diff --git a/" + path + " b/" + path + "\nindex 1111111..2222222 100644\nBinary files a/" + path + " and b/" + path + " differ\n";
+    }
+
     private static void AssertRange(LineRange range, int start, int end, bool isRemovalPoint)
     {
         Assert.Equal(start, range.StartLine);

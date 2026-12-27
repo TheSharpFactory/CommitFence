@@ -17,10 +17,15 @@ namespace CF.Core.Review;
 /// analyzed and nothing of git's trees is read or written.
 /// </summary>
 /// <remarks>
-/// <para>The steps: the changes are discovered; the working policy is settled (the program version the settings ask for,
-/// the settings, strictly when the change touches them); each changed source is checked to lie inside the repository and
-/// behind no link, then read once; the changes are discovered again, and only a file whose change both discoveries saw
-/// alike, against the same index, is judged. The files a confirmed discovery found added are recorded on the run.</para>
+/// <para>The steps: the settings that are there are read, for the folders they leave out; the changes are discovered; the
+/// working policy is settled (the program version the settings ask for, the settings, strictly when the change touches
+/// them); each changed source is checked to lie inside the repository and behind no link, then read once; the changes are
+/// discovered again, and only a file whose change both discoveries saw alike, against the same index, is judged. The files
+/// a confirmed discovery found added are recorded on the run.</para>
+/// <para>A changed file in a folder the settings leave out is dropped from both discoveries and only counted in a note, as
+/// the first one found it: it is never read, judged, given coverage, recorded as added or compared, and git is told no
+/// language reads it. A new file there is not even looked at on disk, so a generator may remove it meanwhile. An unresolved
+/// conflict or a change of the index stops the review wherever it is.</para>
 /// <para>Nothing is atomic: the files are observed. A file that changed between the two discoveries, or whose text cannot
 /// carry git's line numbers, is not judged and makes the review incomplete; the other files are judged as usual, so a
 /// blocking finding in one still blocks. A change and a change back between the two discoveries is not seen.</para>
@@ -85,15 +90,23 @@ public sealed class UnstagedFileReview
             throw new ArgumentException("The run must be a review of unstaged changes, neither quick nor of a whole folder.", nameof(run));
 
         var repository = request.Repository;
-        var discovered = TryDiscover(repository, run);
+        var policies = new UnstagedPolicies(_languages, _settings, repository.WorkFolder, request.SettingsPath);
 
-        if(discovered == null)
+        // the folders left out must be known before git is asked; settings that are wrong are reported by Load, when needed
+        policies.ReadSettings();
+
+        var found = TryDiscover(repository, policies, run);
+
+        if(found == null)
             return;
 
-        AddNotes(discovered, run);
+        AddNotes(found, run);
 
+        var discovered = policies.WithoutExcluded(found);
         var files = UnstagedPolicies.FilesToReview(discovered, run);
-        var policies = new UnstagedPolicies(_languages, _settings, repository.WorkFolder, request.SettingsPath);
+
+        // before the second discovery, which may skip files that are new since
+        policies.NoteExcluded(run);
 
         if(policies.RefusesOlderProgram(run))
             return;
@@ -112,8 +125,12 @@ public sealed class UnstagedFileReview
         try
         {
             var captures = Capture(repository.WorkFolder, files);
+            var again = TryDiscover(repository, policies, run);
 
-            judged = Confirm(repository, discovered, captures, run);
+            if(again == null)
+                return;
+
+            judged = Confirm(discovered, policies.WithoutExcluded(again), captures, run);
             JudgeEach(judged, settings, run, repository.WorkFolder);
         }
         finally
@@ -134,13 +151,13 @@ public sealed class UnstagedFileReview
     /// One discovery of the changes; nothing when it failed, which the run then records as the reason the review is
     /// incomplete. Git that cannot be run is a failed discovery too.
     /// </summary>
-    private UnstagedChangeList TryDiscover(RepositoryLocation repository, ReviewRun run)
+    private UnstagedChangeList TryDiscover(RepositoryLocation repository, UnstagedPolicies policies, ReviewRun run)
     {
         var changes = (UnstagedChangeList)null;
 
         try
         {
-            changes = _changes.Read(repository, LanguageIdOf);
+            changes = _changes.Read(repository, policies.LanguageIdOf, policies.SkipExcluded);
         }
         catch(GitException exception)
         {
@@ -159,13 +176,6 @@ public sealed class UnstagedFileReview
         run.AddCoverage(Coverage.ForReviewScope(changes.Failure));
 
         return null;
-    }
-
-    private string LanguageIdOf(string path)
-    {
-        var language = ReviewLanguages.OwnerOf(_languages, path);
-
-        return language == null ? null : language.Id;
     }
 
     private static void AddNotes(UnstagedChangeList changes, ReviewRun run)
@@ -294,17 +304,13 @@ public sealed class UnstagedFileReview
     }
 
     /// <summary>
-    /// The captures to judge: the changes are discovered again, and a file is judged only when both discoveries, against
-    /// the same index, saw its change alike and its text was read whole. The files of the second discovery that agree with
-    /// the first are the confirmed discovery; its added files are recorded on the run.
+    /// The captures to judge: a file is judged only when both discoveries, the one before the files were read and the one
+    /// after, against the same index, saw its change alike and its text was read whole. The files of the second discovery
+    /// that agree with the first are the confirmed discovery; its added files are recorded on the run.
     /// </summary>
-    private List<FileToReview> Confirm(RepositoryLocation repository, UnstagedChangeList discovered, List<WorkingCapture> captures, ReviewRun run)
+    private static List<FileToReview> Confirm(UnstagedChangeList discovered, UnstagedChangeList again, List<WorkingCapture> captures, ReviewRun run)
     {
         var judged = new List<FileToReview>();
-        var again = TryDiscover(repository, run);
-
-        if(again == null)
-            return judged;
 
         if(string.CompareOrdinal(discovered.IndexIdentity, again.IndexIdentity) != 0)
         {

@@ -25,6 +25,7 @@ public sealed class ChangeSetReview
     private readonly FileReviewer _fileReviewer;
     private readonly IGit _git;
     private readonly LinkedFiles _linkedFiles;
+    private readonly TextDiffRetry _textDiffRetry;
 
     /// <summary>
     /// Creates the review.
@@ -37,13 +38,12 @@ public sealed class ChangeSetReview
         _fileReviewer = parts.FileReviewer;
         _git = parts.Git;
         _linkedFiles = new LinkedFiles(parts.FileSystem, parts.Git);
+        _textDiffRetry = new TextDiffRetry(parts.Git);
     }
 
     internal void Review(RepositoryLocation repository, ChangeSet changeSet, string settingsPath, ReviewRun run)
     {
         run.AddNote(changeSet.Note);
-        if(changeSet.RuleFilesChanged.Count > 0)
-            run.AddNote("Rule files changed: " + string.Join(", ", changeSet.RuleFilesChanged) + ".");
 
         if(changeSet.Tree.Length == 0)
             return;
@@ -70,67 +70,82 @@ public sealed class ChangeSetReview
     }
 
     /// <summary>
-    /// The steps in order: the files not looked at are counted; then the settings are read; then the files are judged, a
-    /// file behind a link once and never through a link that leads outside the folder under review. The review of a whole
-    /// folder reads the settings before the links are followed, so that the folders they leave out are never looked at.
+    /// The note that says how many files a review left out because their folder is excluded by the settings.
+    /// </summary>
+    /// <param name="count">How many files were left out.</param>
+    /// <returns>The sentence for that many files.</returns>
+    internal static string DescribeExcluded(int count)
+    {
+        return $"{count} {(count == 1 ? "file" : "files")} excluded by folder settings.";
+    }
+
+    /// <summary>
+    /// The steps in order: a settings file that is there is read first, strictly, and the folders it leaves out are dropped
+    /// from the files git lists before any of them is named, counted, read again as text, followed through a link or opened;
+    /// then the files are judged, a file behind a link once and never through a link that leads outside the folder under
+    /// review. A file reached through a link whose real path lies in a folder left out is not judged either.
     /// </summary>
     private void ReviewTree(TreeUnderReview tree, ReviewRun run)
     {
         var workFolder = tree.GivenSettingsPath == null ? tree.Repository.WorkFolder : null;
 
-        if(run.ReviewsFolder)
+        if(RefusesOlderProgram(tree, run, workFolder))
+            return;
+
+        if(HasNothingToJudge(tree, run))
         {
-            ReviewWholeTree(tree, run, workFolder);
+            NoteChangedFiles(tree, null, run);
             return;
         }
-
-        NoteFilesNotLookedAt(tree, null, run);
-
-        if(_settings.RefusesOlderProgram(tree.SettingsPath(), run, workFolder))
-            return;
-
-        var toReview = _linkedFiles.ToJudge(tree, FilesToReview(tree.ChangeSet, null), run, null);
-
-        if(toReview.Count == 0 && !tree.ChangesTheSettingsOfTheTree())
-            return;
-
-        // a settings file that is there is always read strictly, also when it is the only thing the push changes
-        var settings = _settings.Load(tree.SettingsPath(), NeedsSettings(toReview), workFolder);
-
-        JudgeTree(new ChangeSetFiles(tree, toReview, settings), run);
-    }
-
-    /// <summary>
-    /// The review of a whole folder on command: a settings file that is there is read first, strictly, and the folders it
-    /// leaves out are dropped from the files git lists before any of them is counted, followed through a link or opened. A
-    /// file reached through a link whose real path lies in a folder left out is not judged either.
-    /// </summary>
-    private void ReviewWholeTree(TreeUnderReview tree, ReviewRun run, string workFolder)
-    {
-        if(RefusesOlderProgramForWholeTree(tree, run, workFolder))
-            return;
 
         var present = SettingsThatArePresent(tree, workFolder);
         var exclusions = ExclusionsOf(tree, present);
 
-        NoteFilesNotLookedAt(tree, exclusions, run);
+        NoteChangedFiles(tree, exclusions, run);
 
-        var toReview = _linkedFiles.ToJudge(tree, FilesToReview(tree.ChangeSet, exclusions), run, exclusions);
+        // the lines come before the links: two entries of one file are told apart by the lines the change touched
+        var files = _textDiffRetry.WithTouchedLines(tree.Repository, tree.ChangeSet, FilesToReview(tree.ChangeSet, exclusions));
+        var toReview = _linkedFiles.ToJudge(tree, files, run, exclusions);
 
         if(toReview.Count == 0 && !tree.ChangesTheSettingsOfTheTree())
             return;
 
-        // a settings file that is missing is required as in any review: the files left decide
+        // a settings file that is missing is required only when a file that is left needs one
         var settings = present != null ? present : _settings.Load(tree.SettingsPath(), NeedsSettings(toReview), workFolder);
 
         JudgeTree(new ChangeSetFiles(tree, toReview, settings) { Exclusions = exclusions }, run);
     }
 
     /// <summary>
-    /// The refusal of an older program, before the settings are read. The folders left out are not known when it refuses, or
-    /// when a shared file is missing, so every file of no known language is counted then, as any review counts them.
+    /// Whether a change holds no file of code, leaves the settings alone and names no rule file that a folder left out could
+    /// hold: its settings are then not read. The review of a whole folder always reads them.
     /// </summary>
-    private bool RefusesOlderProgramForWholeTree(TreeUnderReview tree, ReviewRun run, string workFolder)
+    private static bool HasNothingToJudge(TreeUnderReview tree, ReviewRun run)
+    {
+        if(run.ReviewsFolder || tree.ChangesTheSettingsOfTheTree())
+            return false;
+
+        foreach(var ruleFile in tree.ChangeSet.RuleFilesChanged)
+        {
+            // a rule file at the top of the repository is in no folder, so no settings can leave it out
+            if(ruleFile.Contains('/'))
+                return false;
+        }
+
+        foreach(var file in tree.ChangeSet.Files)
+        {
+            if(IsToReview(file, null))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The refusal of an older program, before the settings are read. The folders left out are not known when it refuses, or
+    /// when a shared file is missing, so every rule file is named and every file of no known language is counted then.
+    /// </summary>
+    private bool RefusesOlderProgram(TreeUnderReview tree, ReviewRun run, string workFolder)
     {
         var refused = true;
 
@@ -141,7 +156,7 @@ public sealed class ChangeSetReview
         finally
         {
             if(refused)
-                NoteFilesNotLookedAt(tree, null, run);
+                NoteChangedFiles(tree, null, run);
         }
 
         return refused;
@@ -200,11 +215,16 @@ public sealed class ChangeSetReview
 
         foreach(var file in changeSet.Files)
         {
-            if(file.Language != null && file.Status != ChangeStatus.Deleted && !IsExcluded(file, exclusions))
+            if(IsToReview(file, exclusions))
                 files.Add(file);
         }
 
         return files;
+    }
+
+    private static bool IsToReview(ChangedFile file, FolderExclusions exclusions)
+    {
+        return file.Language != null && file.Status != ChangeStatus.Deleted && !IsExcluded(file.Path, exclusions);
     }
 
     /// <summary>
@@ -225,14 +245,37 @@ public sealed class ChangeSetReview
     }
 
     // only the path git gives is compared: nothing on disk is looked at to tell
-    private static bool IsExcluded(ChangedFile file, FolderExclusions exclusions)
+    private static bool IsExcluded(string path, FolderExclusions exclusions)
     {
-        return exclusions != null && exclusions.ExcludesFile(file.Path);
+        return exclusions != null && exclusions.ExcludesFile(path);
+    }
+
+    private static void NoteChangedFiles(TreeUnderReview tree, FolderExclusions exclusions, ReviewRun run)
+    {
+        NoteRuleFilesChanged(tree.ChangeSet, exclusions, run);
+        NoteFilesNotLookedAt(tree, exclusions, run);
+    }
+
+    /// <summary>
+    /// The rule files the change touched, outside the folders left out.
+    /// </summary>
+    private static void NoteRuleFilesChanged(ChangeSet changeSet, FolderExclusions exclusions, ReviewRun run)
+    {
+        var named = new List<string>();
+
+        foreach(var path in changeSet.RuleFilesChanged)
+        {
+            if(!IsExcluded(path, exclusions))
+                named.Add(path);
+        }
+
+        if(named.Count > 0)
+            run.AddNote("Rule files changed: " + string.Join(", ", named) + ".");
     }
 
     /// <summary>
     /// The changed files that no language owns, outside the folders left out: nothing reads them. The files of any language in
-    /// the folders left out are counted apart, from the path git gives alone.
+    /// the folders left out are counted apart, from the path git gives alone; a deleted file has nothing to leave out.
     /// </summary>
     private static void NoteFilesNotLookedAt(TreeUnderReview tree, FolderExclusions exclusions, ReviewRun run)
     {
@@ -241,9 +284,10 @@ public sealed class ChangeSetReview
 
         foreach(var file in tree.ChangeSet.Files)
         {
-            if(IsExcluded(file, exclusions))
+            if(IsExcluded(file.Path, exclusions))
             {
-                excluded++;
+                if(file.Status != ChangeStatus.Deleted)
+                    excluded++;
             }
             else if(file.Language == null)
             {
@@ -255,7 +299,7 @@ public sealed class ChangeSetReview
             run.AddNote($"{count} {tree.ChangeSet.NameOfFiles(count)} of no known language {(count == 1 ? "was" : "were")} not looked at.");
 
         if(excluded > 0)
-            run.AddNote($"{excluded} {(excluded == 1 ? "file" : "files")} excluded by folder settings.");
+            run.AddNote(DescribeExcluded(excluded));
     }
 
     private void ReviewFolder(ChangeSetFiles files, ReviewRun run)

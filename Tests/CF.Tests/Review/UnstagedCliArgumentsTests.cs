@@ -5,6 +5,7 @@ using CF.Cli.Commands;
 using CF.Composition;
 using CF.Core.Changes;
 using CF.Core.Findings;
+using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Services;
 using CF.Tests.Review.Support;
@@ -186,7 +187,7 @@ public sealed class UnstagedCliArgumentsTests : IReviewService, IDisposable
         _folder.Dispose();
     }
 
-    ReviewResult IReviewService.ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick)
+    ReviewResult IReviewService.ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick, Func<RepositoryLocation> findRepository)
     {
         throw new NotSupportedException();
     }

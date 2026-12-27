@@ -45,7 +45,7 @@ public sealed class FolderExclusionCommandTests
             var literal = Run(fixture, Exclude, "src/Generated");
 
             Assert.Equal(ExitCode.Passed, anyDepth.ExitCode);
-            Assert.Equal("Excluded folder '**/Generated': review --all and folder reviews in the app now leave it out." + Environment.NewLine, anyDepth.Output);
+            Assert.Equal("Excluded folder '**/Generated': every review now leaves it out." + Environment.NewLine, anyDepth.Output);
             Assert.Equal(ExitCode.Passed, literal.ExitCode);
             Assert.Equal(_both, fixture.Settings().ExcludeFolders);
 
@@ -191,7 +191,7 @@ public sealed class FolderExclusionCommandTests
             Run(fixture, Exclude, "**/Generated");
             Run(fixture, Exclude, "src/Generated");
             var listed = fixture.Commands.Run("settings", "show");
-            var lines = "Excluded folders (review --all and folder reviews in the app leave them out):" + Environment.NewLine
+            var lines = "Excluded folders (every review leaves them out):" + Environment.NewLine
                 + "  **/Generated" + Environment.NewLine + "  src/Generated" + Environment.NewLine;
 
             Assert.Equal(ExitCode.Passed, plain.ExitCode);

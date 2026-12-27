@@ -191,6 +191,104 @@ public sealed class UnstagedServiceTests
     }
 
     /// <summary>
+    /// Modified, untracked and intent-to-add files of a folder left out are only counted, one of them behind a filter whose
+    /// lines git cannot give; the same filter on a source beside the folder still ends the review incomplete.
+    /// </summary>
+    [Fact]
+    public void AFolderLeftOutIsOnlyCountedAndItsFilterStopsNothing()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = ExcludingRepository(sandbox, "excluded");
+            var service = Compose(sandbox, new MemoryHistory());
+
+            repository.Write("src/Gen/Tracked.cs", ReviewSources.Class("Tracked", MethodA, MethodB));
+            repository.Write("src/Gen/Untracked.cs", ReviewSources.Class("Untracked", MethodB));
+            repository.Write("src/Gen/Intended.cs", ReviewSources.Class("Intended", MethodB));
+            repository.Git("add", "--intent-to-add", "src/Gen/Intended.cs");
+
+            var excludedOnly = service.ReviewChanges(repository.Folder, ReviewScope.ForUnstaged(), null);
+
+            repository.Write(OrderPath, OrderStaged);
+
+            var mixed = service.ReviewChanges(repository.Folder, ReviewScope.ForUnstaged(), null);
+
+            repository.Write("src/Filtered.cs", ReviewSources.Class("Filtered", MethodA, MethodB));
+
+            var filtered = service.ReviewChanges(repository.Folder, ReviewScope.ForUnstaged(), null);
+
+            Assert.Equal(ExitCode.Passed, excludedOnly.ExitCode);
+            Assert.Empty(excludedOnly.Coverage);
+            Assert.Contains("3 files excluded by folder settings.", excludedOnly.Summary, StringComparison.Ordinal);
+            Assert.Equal(OrderPath, Assert.Single(mixed.Findings).File);
+            Assert.Equal(ExitCode.Blocked, mixed.ExitCode);
+            Assert.Equal(OrderPath, Assert.Single(mixed.Coverage).What);
+            Assert.False(mixed.IsAddedFile("src/Gen/Untracked.cs"));
+            Assert.Equal(ExitCode.Incomplete, filtered.ExitCode);
+            Assert.Contains("src/Filtered.cs through the filter same", DescribeCoverage(filtered), StringComparison.Ordinal);
+            Assert.DoesNotContain("src/Gen/", DescribeCoverage(filtered), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// A generator removes a new file of a folder left out right after git listed it, in both discoveries: the review of the
+    /// source beside the folder is complete, and each discovery's file is out of it.
+    /// </summary>
+    [Fact]
+    public void AFileOfAFolderLeftOutThatVanishesAfterItIsListedStopsNothing()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = ExcludingRepository(sandbox, "excluded-vanishing");
+            var generated = Path.Combine(repository.Folder, "src", "Gen", "Passing.cs");
+            var runner = new RegeneratingRunner(sandbox.Runner, generated, Sibling);
+            var changes = new UnstagedGitChanges(runner);
+
+            repository.Write(NewPath, ReviewSources.Class("New", MethodB));
+
+            var result = DirectTree(sandbox, new RecordingLock(), changes).Review(repository.Folder, ReviewScope.ForUnstaged(), null);
+
+            Assert.Equal(2, runner.Removals);
+            Assert.Equal(NewPath, Assert.Single(result.Findings).File);
+            Assert.Equal(NewPath, Assert.Single(result.Coverage).What);
+            Assert.Equal(ExitCode.Blocked, result.ExitCode);
+            Assert.Contains("1 file excluded by folder settings.", result.Summary, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// A new linked folder and a nested repository in a folder left out get no note and no coverage, while the breach beside
+    /// the folder blocks; the file behind the link is counted, the nested repository is no file. The same two outside the
+    /// folder keep their notes.
+    /// </summary>
+    [Fact]
+    public void ALinkAndANestedRepositoryOfAFolderLeftOutAreNotNoted()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = ExcludingRepository(sandbox, "excluded-links");
+            var service = Compose(sandbox, new MemoryHistory());
+
+            repository.Write(NewPath, ReviewSources.Class("New", MethodB));
+            AddLinkAndNestedRepository(sandbox, repository, "src/Gen");
+
+            var excluded = service.ReviewChanges(repository.Folder, ReviewScope.ForUnstaged(), null);
+
+            AddLinkAndNestedRepository(sandbox, repository, "vendor");
+
+            var beside = service.ReviewChanges(repository.Folder, ReviewScope.ForUnstaged(), null);
+
+            Assert.Equal(NewPath, Assert.Single(excluded.Findings).File);
+            Assert.Equal(NewPath, Assert.Single(excluded.Coverage).What);
+            Assert.Equal(ExitCode.Blocked, excluded.ExitCode);
+            Assert.DoesNotContain("src/Gen", excluded.Summary, StringComparison.Ordinal);
+            Assert.Contains("1 file excluded by folder settings.", excluded.Summary, StringComparison.Ordinal);
+            Assert.Contains("The nested repository vendor/inner was not reviewed", beside.Summary, StringComparison.Ordinal);
+            Assert.Contains("The new link vendor/linked was not followed.", beside.Summary, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     /// An index with an unresolved conflict ends the review incomplete before anything is judged, the valid unstaged change
     /// beside it included; the result keeps its scope and the repository.
     /// </summary>
@@ -404,6 +502,41 @@ public sealed class UnstagedServiceTests
         repository.Commit("initial");
 
         return repository;
+    }
+
+    /// <summary>
+    /// A repository whose settings leave out <c>src/Gen</c>, with a source there and one beside it that git runs through a
+    /// filter before it compares them.
+    /// </summary>
+    private static SandboxRepository ExcludingRepository(GitSandbox sandbox, string name)
+    {
+        var repository = sandbox.CreateRepository(name);
+        var settings = "{ \"excludeFolders\": [\"src/Gen\"], \"rules\": [" + ReviewSources.Documented + "] }\n";
+
+        repository.WriteProject(settings, new FileText(OrderPath, OrderCommitted), new FileText("src/Gen/Tracked.cs", ReviewSources.Class("Tracked", MethodA)), new FileText("src/Filtered.cs", ReviewSources.Class("Filtered", MethodA)));
+        repository.Write(".gitattributes", "src/Gen/*.cs filter=same\nsrc/Filtered.cs filter=same\n");
+        repository.Git("config", "filter.same.clean", "cat");
+        repository.Commit("initial");
+
+        return repository;
+    }
+
+    /// <summary>
+    /// Puts a link to a folder outside the repository, with one source in it, and a repository of its own in the folder.
+    /// </summary>
+    private static void AddLinkAndNestedRepository(GitSandbox sandbox, SandboxRepository repository, string folder)
+    {
+        var outside = Path.Combine(sandbox.Root, "outside");
+        var parent = Path.Combine(repository.Folder, folder.Replace('/', Path.DirectorySeparatorChar));
+        var nested = Path.Combine(parent, "inner");
+
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "Outside.cs"), Sibling);
+        Directory.CreateDirectory(nested);
+        sandbox.Git(nested, "init");
+        File.WriteAllText(Path.Combine(nested, "Inner.cs"), Sibling);
+
+        Assert.True(TestLink.TryFolderLink(Path.Combine(parent, "linked"), outside), "the link to a folder was not made");
     }
 
     /// <summary>
@@ -626,11 +759,11 @@ public sealed class UnstagedServiceTests
 
         public List<bool> HeldAtRead { get; } = new List<bool>();
 
-        public UnstagedChangeList Read(RepositoryLocation repository, Func<string, string> languageOf)
+        public UnstagedChangeList Read(RepositoryLocation repository, Func<string, string> languageOf, Func<string, bool> skipExcluded = null)
         {
             HeldAtRead.Add(_programLock.Held);
 
-            return _inner.Read(repository, languageOf);
+            return _inner.Read(repository, languageOf, skipExcluded);
         }
     }
 }

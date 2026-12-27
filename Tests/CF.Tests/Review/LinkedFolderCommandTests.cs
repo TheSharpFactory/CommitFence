@@ -193,6 +193,96 @@ public sealed class LinkedFolderCommandTests
     }
 
     /// <summary>
+    /// From a folder below the top of a repository reached through a link, review --files leaves out a file of an excluded
+    /// folder beside the current one, whether the settings lie at the top of the repository or in a folder of it.
+    /// </summary>
+    /// <param name="settings">The path of the settings file in the repository.</param>
+    [Theory]
+    [InlineData("commitfence.json")]
+    [InlineData(".config/commitfence.json")]
+    public void ReviewFromASubfolderReachedThroughALinkLeavesOutTheExcludedFolderBesideIt(string settings)
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var top = TopOf(sandbox, "exclude-via");
+            var via = Path.Combine(sandbox.Root, "via");
+            var settingsPath = Path.Combine(top, settings);
+            var files = new string[] { "src/App/Sample.cs", "src/Generated/Sample.cs" };
+
+            foreach(var file in files)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(top, file)));
+                File.WriteAllText(Path.Combine(top, file), Source);
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath));
+            File.WriteAllText(settingsPath, "{\"excludeFolders\":[\"src/Generated\"],\"rules\":[" + FixPlace.BracesRule + "]}");
+
+            try
+            {
+                if(!TestLink.TryFolderLink(via, top))
+                    Assert.Skip(LinkRefused);
+
+                var review = sandbox.RunProgram(Path.Combine(via, "src", "App"), "review", "--files", "Sample.cs", "../Generated/Sample.cs", "--settings", "../../" + settings);
+
+                Assert.True(review.ExitCode == 1, $"review ended with {review.ExitCode}: {review.Output}{review.Error}");
+                Assert.Contains("src/App/Sample.cs(5,9)", review.Output, StringComparison.Ordinal);
+                Assert.Contains("1 of 1 files reviewed: 1 blocking, 0 warning.", review.Output, StringComparison.Ordinal);
+                Assert.Contains("1 file excluded by folder settings.", review.Output, StringComparison.Ordinal);
+                Assert.DoesNotContain("src/Generated/", review.Output, StringComparison.Ordinal);
+            }
+            finally
+            {
+                TestLink.Remove(via);
+            }
+        }
+    }
+
+    /// <summary>
+    /// From an excluded folder that is itself a link to a folder beside it, review --files leaves out the file by the path it
+    /// was named by, though git names the current folder by the link's target; from the target, the same file is judged.
+    /// </summary>
+    [Fact]
+    public void ReviewFromAnExcludedFolderThatIsALinkInsideTheRepositoryLeavesOutItsFile()
+    {
+        // elsewhere the system gives a program the target as its current folder: it cannot tell it was started from the link
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only on Windows does a program see the link in its current folder");
+
+        using(var sandbox = new GitSandbox())
+        {
+            var top = TopOf(sandbox, "exclude-inner");
+            var shared = Path.Combine(top, "src", "Shared");
+            var generated = Path.Combine(top, "src", "Generated");
+
+            Directory.CreateDirectory(shared);
+            File.WriteAllText(Path.Combine(shared, "Sample.cs"), Source);
+            File.WriteAllText(Path.Combine(top, "commitfence.json"), "{\"excludeFolders\":[\"src/Generated\"],\"rules\":[" + FixPlace.BracesRule + "]}");
+
+            try
+            {
+                if(!TestLink.TryFolderLink(generated, shared))
+                    Assert.Skip(LinkRefused);
+
+                Assert.Equal("src/Shared/", sandbox.Git(generated, "rev-parse", "--show-prefix"));
+
+                var excluded = sandbox.RunProgram(generated, "review", "--files", "Sample.cs", "--settings", "../../commitfence.json");
+                var direct = sandbox.RunProgram(shared, "review", "--files", "Sample.cs", "--settings", "../../commitfence.json");
+
+                Assert.True(excluded.ExitCode == 0, $"review ended with {excluded.ExitCode}: {excluded.Output}{excluded.Error}");
+                Assert.Contains("1 file excluded by folder settings.", excluded.Output, StringComparison.Ordinal);
+                Assert.DoesNotContain("Sample.cs", excluded.Output, StringComparison.Ordinal);
+                Assert.True(direct.ExitCode == 1, $"review ended with {direct.ExitCode}: {direct.Output}{direct.Error}");
+                Assert.Contains("src/Shared/Sample.cs(5,9)", direct.Output, StringComparison.Ordinal);
+                Assert.DoesNotContain("excluded", direct.Output, StringComparison.Ordinal);
+            }
+            finally
+            {
+                TestLink.Remove(generated);
+            }
+        }
+    }
+
+    /// <summary>
     /// rules try of a file behind a link that ends inside the folder of the settings file names the file it judged: the real one.
     /// </summary>
     [Fact]

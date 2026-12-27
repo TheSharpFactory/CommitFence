@@ -20,6 +20,6 @@ internal sealed class ChangeSetFiles
 
     public RuleSettings Settings { get; }
 
-    /// <summary>The folders the review of a whole folder leaves out; null when it leaves out none.</summary>
+    /// <summary>The folders the settings leave out of the review; null when they leave out none.</summary>
     public FolderExclusions Exclusions { get; init; }
 }

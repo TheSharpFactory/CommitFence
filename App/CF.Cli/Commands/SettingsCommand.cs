@@ -82,7 +82,7 @@ internal sealed class SettingsCommand
 
         if(saved)
         {
-            _environment.Output.WriteLine($"Excluded folder '{normalized}': review --all and folder reviews in the app now leave it out.");
+            _environment.Output.WriteLine($"Excluded folder '{normalized}': every review now leaves it out.");
             return;
         }
 
@@ -108,7 +108,7 @@ internal sealed class SettingsCommand
         if(folders.Count == 0)
             return;
 
-        _environment.Output.WriteLine("Excluded folders (review --all and folder reviews in the app leave them out):");
+        _environment.Output.WriteLine("Excluded folders (every review leaves them out):");
         foreach(var excluded in folders)
         {
             _environment.Output.WriteLine("  " + excluded);

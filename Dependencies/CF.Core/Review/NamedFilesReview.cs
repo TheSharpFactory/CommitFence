@@ -15,7 +15,10 @@ namespace CF.Core.Review;
 /// files; the rules such a file cannot answer are not judged, and not listed. The structure rules this version does not
 /// judge are reported as not run, unless the review is quick. A file that holds conditional sections is read in part, so
 /// the review is incomplete. A file below the folder of the settings file that lies behind a link is judged under its own
-/// path, and not at all when the link leads outside that folder; a file named twice is judged once.
+/// path, and not at all when the link leads outside that folder; a file named twice is judged once. A file in a folder the
+/// settings leave out, by the path it was named by or by its own path behind a link, is not read; only how many are is said.
+/// The folders left out are relative to the top folder of the git repository when one is found, wherever the settings file
+/// lies, and to the folder of the settings file otherwise.
 /// </remarks>
 public sealed class NamedFilesReview
 {
@@ -45,9 +48,11 @@ public sealed class NamedFilesReview
     /// <param name="settingsPath">The path of the settings file.</param>
     /// <param name="files">The named files to review.</param>
     /// <param name="quick">Whether the review was asked quick.</param>
+    /// <param name="findRepository">Finds the git repository the excluded folders are relative to; asked once, and only when
+    /// the settings exclude a folder. Null, or an answer of null, leaves them relative to the folder of the settings file.</param>
     /// <returns>The findings, coverage and outcome of the review.</returns>
     /// <exception cref="Rules.Settings.SettingsException">The settings file is missing or wrong.</exception>
-    public ReviewResult Review(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false)
+    public ReviewResult Review(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false, Func<RepositoryLocation> findRepository = null)
     {
         var started = _clock.Now;
         var run = new ReviewRun(quick);
@@ -62,7 +67,29 @@ public sealed class NamedFilesReview
         // the folder of the settings file is the repository's folder: a file's project is looked for no higher than there
         var repositoryFolder = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
 
-        foreach(var file in FilesToJudge(files, repositoryFolder, run))
+        var repository = RepositoryOf(settings, findRepository);
+        var exclusionFolder = repository == null ? repositoryFolder : repository.WorkFolder;
+        var exclusions = settings.ExcludeFolders.Count == 0 ? null : new FolderExclusions(exclusionFolder, settings.ExcludeFolders);
+        var excludedPaths = new HashSet<string>(LinkedFiles.PathComparer());
+        var kept = files;
+
+        // a file named in a folder left out is dropped before any link is followed, then those a link leads there from
+        if(exclusions != null)
+        {
+            kept = OutsideExcludedFolders(kept, PlacesOf(kept, repository, exclusions), exclusions, excludedPaths);
+            kept = OutsideExcludedFolders(kept, RealPlacesOf(PlacesOf(kept, repository, exclusions), exclusionFolder), exclusions, excludedPaths);
+        }
+
+        var judged = FilesToJudge(kept, repositoryFolder, run);
+
+        // a file judged under its own path now has the path the link gave it, which may be spelled in a folder left out
+        if(exclusions != null)
+            judged = OutsideExcludedFolders(judged, PlacesOf(judged, repository, exclusions), exclusions, excludedPaths);
+
+        if(excludedPaths.Count > 0)
+            run.AddNote(ChangeSetReview.DescribeExcluded(excludedPaths.Count));
+
+        foreach(var file in judged)
         {
             ReviewOne(file, settings.ActiveRules, run, repositoryFolder);
         }
@@ -122,6 +149,77 @@ public sealed class NamedFilesReview
             run.AddNote(LinkedFiles.JudgedOnceNote);
 
         return judged;
+    }
+
+    // git is asked only when a folder is left out: nothing else of this review depends on the repository
+    private static RepositoryLocation RepositoryOf(RuleSettings settings, Func<RepositoryLocation> findRepository)
+    {
+        if(settings.ExcludeFolders.Count == 0 || findRepository == null)
+            return null;
+
+        return findRepository();
+    }
+
+    /// <summary>
+    /// The files whose place is not in a folder left out, in their order. The place of every other file is added to the
+    /// excluded paths; nothing on disk is looked at.
+    /// </summary>
+    private static List<FileToReview> OutsideExcludedFolders(IReadOnlyList<FileToReview> files, IReadOnlyList<string> places, FolderExclusions exclusions, HashSet<string> excludedPaths)
+    {
+        var kept = new List<FileToReview>(files.Count);
+
+        for(var i = 0; i < files.Count; i++)
+        {
+            // a folder outside the folder the exclusions are relative to is never left out
+            if(exclusions.ExcludesFolder(Path.GetDirectoryName(places[i])))
+            {
+                excludedPaths.Add(places[i]);
+            }
+            else
+            {
+                kept.Add(files[i]);
+            }
+        }
+
+        return kept;
+    }
+
+    /// <summary>
+    /// The full path of each file. In a repository it is spelled from the top folder git names, so a file named from a folder
+    /// reached through a link has the same place as the real one. A path already in a folder left out keeps its spelling: git
+    /// names a current folder that is a link inside the repository by its target, which may not be left out.
+    /// </summary>
+    private static List<string> PlacesOf(IReadOnlyList<FileToReview> files, RepositoryLocation repository, FolderExclusions exclusions)
+    {
+        var places = new List<string>(files.Count);
+
+        foreach(var file in files)
+        {
+            var fullPath = Path.GetFullPath(file.ReadPath);
+
+            if(repository != null && !exclusions.ExcludesFolder(Path.GetDirectoryName(fullPath)))
+                fullPath = Path.GetFullPath(repository.PathOf(fullPath), repository.WorkFolder);
+
+            places.Add(fullPath);
+        }
+
+        return places;
+    }
+
+    // the places with every link that ends inside the folder replaced by its target; any other place stays as it is
+    private List<string> RealPlacesOf(IReadOnlyList<string> places, string folder)
+    {
+        var answers = _fileSystem.FollowLinks(folder, places);
+        var realPlaces = new List<string>(places.Count);
+
+        for(var i = 0; i < places.Count; i++)
+        {
+            var isInside = answers[i].Kind == LinkKind.Inside;
+
+            realPlaces.Add(isInside ? Path.GetFullPath(answers[i].RealPath, folder) : places[i]);
+        }
+
+        return realPlaces;
     }
 
     private IReadOnlyList<LinkedPath> FollowLinks(IReadOnlyList<FileToReview> files, string repositoryFolder)

@@ -27,7 +27,7 @@ public interface ISettingsService
     StrictnessChange ChangeStrictness(string folder, Func<Strictness, Strictness> change, string expectedRevision = null);
 
     /// <summary>
-    /// Reads the folder patterns the repository settings leave out of whole-folder reviews, normalized, in the order of the
+    /// Reads the folder patterns the repository settings leave out of every review, normalized, in the order of the
     /// file. Throws a <see cref="SettingsException" /> when the settings file is missing or wrong.
     /// </summary>
     /// <param name="folder">The folder containing the settings.</param>
@@ -35,7 +35,8 @@ public interface ISettingsService
     IReadOnlyList<string> ExcludedFolders(string folder);
 
     /// <summary>
-    /// Saves a folder pattern that whole-folder reviews leave out, after the patterns already saved. Throws a
+    /// Saves a folder pattern that every review leaves out, named files, changes, Git hooks and the app's reviews
+    /// included, after the patterns already saved. Throws a
     /// <see cref="RuleChangeException" /> when the pattern is not valid or the file cannot be changed, and a
     /// <see cref="SettingsException" /> when the settings file is missing or wrong; nothing is
     /// written then.

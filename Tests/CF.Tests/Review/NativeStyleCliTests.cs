@@ -115,16 +115,17 @@ public sealed class NativeStyleCliTests
     }
 
     /// <summary>
-    /// A folder the settings leave out is left out of the review of the whole repository only: a file in it is still judged
-    /// when it is named, and in the lines a staged change touches.
+    /// A folder the settings leave out is left out of the review of the whole repository, of named files and of a staged
+    /// change, by command and from the hook: the same breach in the file beside it is reported each time.
     /// </summary>
     [Fact]
-    public void AFolderLeftOutIsStillJudgedWhenItsFileIsNamedOrStaged()
+    public void AFolderLeftOutIsNotJudgedWhenItsFileIsNamedOrStaged()
     {
         using(var sandbox = new GitSandbox())
         {
             var repository = sandbox.CreateRepository("left-out");
-            var made = Place(MadePath, Committed, "static public class", "warning IDE0036");
+            var committed = new string[] { Place(OrderPath, Committed, "static public class", "warning IDE0036") };
+            var staged = new string[] { Place(OrderPath, Staged, "static public int Second", "warning IDE0036") };
 
             repository.Write("commitfence.json", /*lang=json,strict*/ "{ \"excludeFolders\": [\"**/Made\"], \"rules\": [] }\n");
             repository.Write(".editorconfig", Preference + "warning\n");
@@ -132,13 +133,20 @@ public sealed class NativeStyleCliTests
             repository.Write(MadePath, Committed);
             repository.Commit("initial");
 
-            Assert.Equal(new string[] { Place(OrderPath, Committed, "static public class", "warning IDE0036") }, Review(sandbox, repository, 0, "--all"));
-            Assert.Equal(new string[] { made }, Review(sandbox, repository, 0, "--files", MadePath));
+            Assert.Equal(committed, Review(sandbox, repository, 0, "--all"));
+            Assert.Equal(committed, Review(sandbox, repository, 0, "--files", MadePath, OrderPath));
+            Assert.Empty(Review(sandbox, repository, 0, "--files", MadePath));
 
             repository.Write(MadePath, Staged);
             repository.Git("add", MadePath);
 
-            Assert.Equal(new string[] { Place(MadePath, Staged, "static public int Second", "warning IDE0036") }, Review(sandbox, repository, 0, "--staged"));
+            Assert.Empty(Review(sandbox, repository, 0, "--staged"));
+
+            repository.Write(OrderPath, Staged);
+            repository.Git("add", OrderPath);
+
+            Assert.Equal(staged, Review(sandbox, repository, 0, "--staged"));
+            Assert.Equal(staged, Review(sandbox, repository, 0, "--hook", "pre-commit"));
         }
     }
 

@@ -32,9 +32,11 @@ public sealed class FolderExclusionAcceptanceTests
 
     private static string KeptPath { get; } = "src/Lib/GeneratedCode/Kept.cs";
 
-    private static string ExcludedHeading { get; } = "Excluded folders (review --all and folder reviews in the app leave them out):";
+    private static string ExcludedHeading { get; } = "Excluded folders (every review leaves them out):";
 
     private static string ExcludedNote { get; } = "2 files excluded by folder settings.";
+
+    private static string OneExcludedNote { get; } = "1 file excluded by folder settings.";
 
     private static string MethodA { get; } = "public int A(int x)\n{\n    return x;\n}\n";
 
@@ -43,6 +45,10 @@ public sealed class FolderExclusionAcceptanceTests
     private static string MethodC { get; } = "public int C(int x)\n{\n    return x + 2;\n}\n";
 
     private static string Order { get; } = ReviewSources.Class("Order", MethodA);
+
+    private static string OrderStaged { get; } = ReviewSources.Class("Order", MethodA, MethodB);
+
+    private static string OrderWorking { get; } = ReviewSources.Class("Order", MethodA, MethodB, MethodC);
 
     private static string Made { get; } = ReviewSources.Class("Made", MethodA);
 
@@ -57,6 +63,16 @@ public sealed class FolderExclusionAcceptanceTests
     private static string BlockOrder
     {
         get { return Place(OrderPath, ReviewSources.LineOf(Order, "public int A"), "error DOC1"); }
+    }
+
+    private static string BlockOrderStaged
+    {
+        get { return Place(OrderPath, ReviewSources.LineOf(OrderStaged, "public int B"), "error DOC1"); }
+    }
+
+    private static string BlockOrderWorking
+    {
+        get { return Place(OrderPath, ReviewSources.LineOf(OrderWorking, "public int C"), "error DOC1"); }
     }
 
     private static string BlockKept
@@ -125,12 +141,11 @@ public sealed class FolderExclusionAcceptanceTests
     }
 
     /// <summary>
-    /// With the folder excluded and the settings committed, review --files of the file under Generated, review --staged of a
-    /// staged method in it and review --unstaged of a method edited afterwards each judge that file, while review --all still
-    /// leaves it out.
+    /// With the folder excluded and the settings committed, review --files, --staged and --unstaged of a file under Generated
+    /// alone pass and cover no file. With a file beside the folder named or changed too, each blocks on that file only.
     /// </summary>
     [Fact]
-    public void FilesStagedAndUnstagedReviewsStillJudgeAFileInTheExcludedFolder()
+    public void FilesStagedAndUnstagedReviewsLeaveOutTheExcludedFolderAndJudgeTheFileBesideIt()
     {
         using(var sandbox = new GitSandbox())
         {
@@ -140,31 +155,217 @@ public sealed class FolderExclusionAcceptanceTests
             Settings(sandbox, root, "exclude-folder", Pattern);
             repository.Commit("exclude the generated code");
 
-            var named = Review(sandbox, root, "review", "--files", MadePath);
-
-            Assert.True(named.ExitCode == 1, Describe("review --files", named));
-            Assert.Equal(new string[] { BlockMade }, SarifPlaces(ReadRun(sandbox)));
+            AssertExcludedOnly(sandbox, root, "review", "--files", MadePath);
+            AssertBlocksOnly(sandbox, root, BlockOrder, "review", "--files", MadePath, OrderPath);
 
             repository.Write(MadePath, MadeStaged);
             repository.Git("add", MadePath);
+            AssertExcludedOnly(sandbox, root, "review", "--staged");
 
-            var staged = Review(sandbox, root, "review", "--staged");
-
-            Assert.True(staged.ExitCode == 1, Describe("review --staged", staged));
-            Assert.Equal(new string[] { Place(MadePath, ReviewSources.LineOf(MadeStaged, "public int B"), "error DOC1") }, SarifPlaces(ReadRun(sandbox)));
+            repository.Write(OrderPath, OrderStaged);
+            repository.Git("add", OrderPath);
+            AssertBlocksOnly(sandbox, root, BlockOrderStaged, "review", "--staged");
 
             repository.Write(MadePath, MadeWorking);
+            AssertExcludedOnly(sandbox, root, "review", "--unstaged");
 
-            var unstaged = Review(sandbox, root, "review", "--unstaged");
-
-            Assert.True(unstaged.ExitCode == 1, Describe("review --unstaged", unstaged));
-            Assert.Equal(new string[] { Place(MadePath, ReviewSources.LineOf(MadeWorking, "public int C"), "error DOC1") }, SarifPlaces(ReadRun(sandbox)));
-
-            var whole = Review(sandbox, root, ReviewAllArguments(string.Empty));
-
-            Assert.True(whole.ExitCode == 1, Describe("review --all", whole));
-            Assert.Equal(new string[] { BlockKept, BlockOrder }, SarifPlaces(ReadRun(sandbox)));
+            repository.Write(OrderPath, OrderWorking);
+            AssertBlocksOnly(sandbox, root, BlockOrderWorking, "review", "--unstaged");
         }
+    }
+
+    /// <summary>
+    /// With both hooks installed, a change to the excluded folder alone is committed and pushed, and review --push and --base
+    /// cover no file of it. A change that also breaks the rule beside the folder is stopped by the pre-commit hook and, once
+    /// committed without it, by --push, --base and the pre-push hook, each naming the file beside the folder only.
+    /// </summary>
+    [Fact]
+    public void PushBaseAndBothHooksLeaveOutTheExcludedFolderAndJudgeTheFileBesideIt()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            sandbox.InstallProgram();
+
+            var repository = CommittedRepository(sandbox, "hooks");
+            var root = repository.Folder;
+
+            Settings(sandbox, root, "exclude-folder", Pattern);
+            repository.Commit("exclude the generated code");
+            repository.Git("push", "-q", "-u", "origin", "main");
+            repository.InstallTeamHook();
+
+            var preCommit = sandbox.RunProgram(root, "init", "--hook", "pre-commit");
+
+            Assert.True(preCommit.ExitCode == 0, Describe("init --hook pre-commit", preCommit));
+
+            repository.Write(MadePath, MadeStaged);
+            repository.Git("add", MadePath);
+            AssertHookPasses("git commit", sandbox.RunGit(root, "commit", "-m", "generated code only"));
+            AssertExcludedOnly(sandbox, root, "review", "--push");
+            AssertExcludedOnly(sandbox, root, "review", "--base", "HEAD~1");
+            AssertHookPasses("git push", sandbox.RunGit(root, "push", "origin", "main"));
+
+            var pushed = "refs/heads/main " + repository.Git("rev-parse", "HEAD");
+
+            Assert.Equal(pushed, repository.RemoteRefs());
+
+            repository.Write(MadePath, MadeWorking);
+            repository.Write(OrderPath, OrderStaged);
+            repository.Git("add", MadePath, OrderPath);
+            AssertHookBlocks("git commit", sandbox.RunGit(root, "commit", "-m", "both"));
+
+            repository.Git("commit", "-q", "--no-verify", "-m", "both");
+            AssertBlocksOnly(sandbox, root, BlockOrderStaged, "review", "--push");
+            AssertBlocksOnly(sandbox, root, BlockOrderStaged, "review", "--base", "HEAD~1");
+            AssertHookBlocks("git push", sandbox.RunGit(root, "push", "origin", "main"));
+            Assert.Equal(pushed, repository.RemoteRefs());
+        }
+    }
+
+    /// <summary>
+    /// A pattern is relative to the repository the review is started in, wherever the settings file that saves it lies: in a
+    /// folder of the repository or outside it, from the top folder or from one below. review --files leaves out the file under
+    /// the excluded folder and blocks on the file beside it, named from the folder of the settings file as before.
+    /// </summary>
+    /// <param name="settingsFolder">The folder of the settings file, below the sandbox.</param>
+    /// <param name="placeFromSettings">The way from that folder to the top of the repository, as a report spells it.</param>
+    [Theory]
+    [InlineData("repositories/alternate/.config", "../")]
+    [InlineData("shared", "../repositories/alternate/")]
+    public void SettingsKeptElsewhereLeaveOutTheFoldersOfTheRepository(string settingsFolder, string placeFromSettings)
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = CommittedRepository(sandbox, "alternate");
+            var root = repository.Folder;
+            var library = Path.Combine(root, "src", "Lib");
+            var settings = Path.Combine(sandbox.Root, settingsFolder, "commitfence.json");
+            var fromRoot = Path.GetRelativePath(root, settings);
+            var fromLibrary = Path.GetRelativePath(library, settings);
+
+            Settings(sandbox, root, "exclude-folder", "src/Lib/Generated");
+            Directory.CreateDirectory(Path.GetDirectoryName(settings));
+            File.Move(Path.Combine(root, "commitfence.json"), settings);
+
+            AssertExcludedOnly(sandbox, root, "review", "--files", MadePath, "--settings", fromRoot);
+
+            var fromTop = sandbox.RunProgram(root, "review", "--files", MadePath, OrderPath, "--settings", fromRoot);
+            var fromBelow = sandbox.RunProgram(library, "review", "--files", "Generated/Made.cs", "Order.cs", "--settings", fromLibrary);
+
+            AssertPlainReportBlocks(fromTop, placeFromSettings + OrderPath);
+            AssertPlainReportBlocks(fromBelow, placeFromSettings + OrderPath);
+            Assert.Contains(OneExcludedNote, fromTop.Output, StringComparison.Ordinal);
+            Assert.Contains(OneExcludedNote, fromBelow.Output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// In a folder that is no repository a pattern is relative to the folder of the settings file.
+    /// </summary>
+    [Fact]
+    public void WithoutARepositoryAFolderIsLeftOutFromTheFolderOfTheSettings()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var folder = Path.Combine(sandbox.Root, "plain");
+
+            WriteFile(folder, "commitfence.json", ReviewSources.Settings(ReviewSources.Documented));
+            WriteFile(folder, OrderPath, Order);
+            WriteFile(folder, MadePath, Made);
+            Settings(sandbox, folder, "exclude-folder", "src/Lib/Generated");
+
+            AssertBlocksOnly(sandbox, folder, BlockOrder, "review", "--files", MadePath, OrderPath);
+        }
+    }
+
+    /// <summary>
+    /// A file outside the repository is reviewed when it is named, even in a folder that has the name of an excluded one.
+    /// </summary>
+    [Fact]
+    public void AFileOutsideTheRepositoryIsNeverLeftOut()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var root = CommittedRepository(sandbox, "inside").Folder;
+
+            WriteFile(sandbox.Root, MadePath, Made);
+            Settings(sandbox, root, "exclude-folder", Pattern);
+
+            var review = sandbox.RunProgram(root, "review", "--files", "../../" + MadePath);
+
+            AssertPlainReportBlocks(review, "../../" + MadePath);
+            Assert.DoesNotContain("excluded", review.Output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// The review passes, covers no file and says that the one file it was given is excluded.
+    /// </summary>
+    private static void AssertExcludedOnly(GitSandbox sandbox, string root, params string[] arguments)
+    {
+        var what = string.Join(' ', arguments);
+        var review = Review(sandbox, root, arguments);
+
+        Assert.True(review.ExitCode == 0, Describe(what, review));
+
+        var run = ReadRun(sandbox);
+
+        Assert.Empty(run.Results);
+        Assert.Equal("clean", run.Properties.Outcome);
+        AssertCoverage(run, 0);
+        Assert.DoesNotContain("/Generated/", review.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The review blocks on the one place given, covers that file only and says that the other file is excluded.
+    /// </summary>
+    private static void AssertBlocksOnly(GitSandbox sandbox, string root, string place, params string[] arguments)
+    {
+        var what = string.Join(' ', arguments);
+        var review = Review(sandbox, root, arguments);
+
+        Assert.True(review.ExitCode == 1, Describe(what, review));
+
+        var run = ReadRun(sandbox);
+
+        Assert.Equal(new string[] { place }, SarifPlaces(run));
+        Assert.Equal("blocked", run.Properties.Outcome);
+        AssertCoverage(run, 1);
+        Assert.DoesNotContain("/Generated/", review.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The plain report blocks on the one file it covers. It is read where a file lies outside the folder of the settings
+    /// file, because a SARIF log gives no location for such a file.
+    /// </summary>
+    private static void AssertPlainReportBlocks(ProcessResult review, string path)
+    {
+        Assert.True(review.ExitCode == 1, Describe("review --files", review));
+        Assert.StartsWith(path + "(", review.Output, StringComparison.Ordinal);
+        Assert.Contains("1 of 1 files reviewed: 1 blocking, 0 warning.", review.Output, StringComparison.Ordinal);
+    }
+
+    private static void AssertCoverage(SarifRun run, int reviewed)
+    {
+        Assert.Equal(reviewed, run.Properties.Coverage.Reviewed);
+        Assert.Empty(run.Properties.Coverage.Entries);
+        Assert.Contains(OneExcludedNote, run.Properties.Summary, StringComparison.Ordinal);
+    }
+
+    private static void AssertHookPasses(string what, ProcessResult git)
+    {
+        Assert.True(git.ExitCode == 0, Describe(what, git));
+        Assert.Contains(OneExcludedNote, git.Output + git.Error, StringComparison.Ordinal);
+    }
+
+    private static void AssertHookBlocks(string what, ProcessResult git)
+    {
+        var text = git.Output + git.Error;
+
+        Assert.True(git.ExitCode != 0, Describe(what, git));
+        Assert.Contains(OrderPath + "(" + ReviewSources.LineOf(OrderStaged, "public int B").ToString(CultureInfo.InvariantCulture) + ",", text, StringComparison.Ordinal);
+        Assert.Contains(OneExcludedNote, text, StringComparison.Ordinal);
+        Assert.DoesNotContain("/Generated/", text, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -206,6 +407,14 @@ public sealed class FolderExclusionAcceptanceTests
         repository.Commit("initial");
 
         return repository;
+    }
+
+    private static void WriteFile(string folder, string path, string text)
+    {
+        var full = Path.Combine(folder, path);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(full));
+        File.WriteAllText(full, text);
     }
 
     private static string[] ReviewAllArguments(string target)

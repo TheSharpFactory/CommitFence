@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using CF.Core.Changes;
+using CF.Core.Ports;
 using CF.Core.Review;
 
 namespace CF.Core.Services;
@@ -31,9 +33,9 @@ public sealed class ReviewService : IReviewService
     }
 
     /// <inheritdoc />
-    public ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false)
+    public ReviewResult ReviewFiles(string settingsPath, IReadOnlyList<FileToReview> files, bool quick = false, Func<RepositoryLocation> findRepository = null)
     {
-        return _namedFiles.Review(settingsPath, files, quick);
+        return _namedFiles.Review(settingsPath, files, quick, findRepository);
     }
 
     /// <inheritdoc />

@@ -36,6 +36,8 @@ public sealed class UnstagedFileReviewTests
 
     private static string MethodC { get; } = "public int C(int x)\n{\n    return x + 2;\n}\n";
 
+    private static string ExcludingSettings { get; } = "{ \"excludeFolders\": [\"src/Gen\"], \"rules\": [" + ReviewSources.Documented + "] }\n";
+
     private static string Order { get; } = ReviewSources.Class("Order", MethodA, MethodB, MethodC);
 
     /// <summary>
@@ -246,6 +248,58 @@ public sealed class UnstagedFileReviewTests
             Assert.Equal(ChangedWhileRead, CoverageOf(result, "src/Late.cs").Reason);
             Assert.False(result.IsAddedFile("src/Late.cs"));
             Assert.Equal(new string[] { workspace.Full(NewPath) }, workspace.Analysis.CapturedFiles);
+        }
+    }
+
+    /// <summary>
+    /// A file of a folder left out may change, and another may appear there, while the files are read: neither is read, given
+    /// coverage or recorded as added, and the breach beside them blocks a review that is otherwise complete. Only the file the
+    /// first discovery listed there is counted.
+    /// </summary>
+    [Fact]
+    public void ChangesInAFolderLeftOutBetweenTheDiscoveriesDoNotCount()
+    {
+        using(var workspace = new Workspace())
+        {
+            var generated = Modified("src/Gen/G.cs", LineRange.ForLines(1, 1));
+
+            workspace.Write("commitfence.json", ExcludingSettings);
+            workspace.Write(NewPath, ReviewSources.Class("New", MethodA));
+            workspace.Write("src/Gen/G.cs", ReviewSources.Class("G", MethodA));
+            workspace.Changes.Answer(Discovery("index", generated, Added(NewPath)), Discovery("index", Deleted("src/Gen/G.cs"), Added("src/Gen/Late.cs"), Added(NewPath)));
+
+            var result = workspace.Review();
+
+            Assert.Equal(2, workspace.Changes.Reads);
+            Assert.Equal(NewPath, Assert.Single(result.Findings).File);
+            Assert.Equal(ExitCode.Blocked, result.ExitCode);
+            Assert.Equal(new string[] { NewPath }, CoveredPaths(result));
+            Assert.Equal(0, workspace.FileSystem.OpensOf("G.cs"));
+            Assert.False(result.IsAddedFile("src/Gen/Late.cs"));
+            Assert.True(result.IsAddedFile(NewPath));
+            Assert.Contains("1 file excluded by folder settings.", result.Summary, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// Wrong settings do not stop a review that finds nothing to judge, and do not hide an unresolved conflict.
+    /// </summary>
+    [Fact]
+    public void WrongSettingsAreNotReportedBeforeAnEmptyOrFailedDiscovery()
+    {
+        using(var workspace = new Workspace())
+        {
+            workspace.Write("commitfence.json", "{ \"rules\": [ ");
+            workspace.Changes.Answer(Discovery("index"));
+
+            var empty = workspace.Review();
+
+            workspace.Changes.Answer(UnstagedChangeList.Unmerged(new string[] { "src/Gen/Conflict.cs" }));
+
+            var unmerged = workspace.Review();
+
+            Assert.Equal(ReviewOutcome.Clean, empty.Outcome);
+            Assert.Contains("src/Gen/Conflict.cs", CoverageOf(unmerged, "review scope").Reason, StringComparison.Ordinal);
         }
     }
 
@@ -714,7 +768,7 @@ public sealed class UnstagedFileReviewTests
             Reads = 0;
         }
 
-        public UnstagedChangeList Read(RepositoryLocation repository, Func<string, string> languageOf)
+        public UnstagedChangeList Read(RepositoryLocation repository, Func<string, string> languageOf, Func<string, bool> skipExcluded = null)
         {
             Reads++;
 

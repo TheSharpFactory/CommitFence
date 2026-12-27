@@ -167,6 +167,37 @@ public sealed class UnstagedPolicyTests
     }
 
     /// <summary>
+    /// The folders a given settings file leaves out are those of the repository, not of the folder the settings lie in: their
+    /// files have no language and leave the discovery, and the files beside them keep theirs with their fingerprints.
+    /// </summary>
+    [Fact]
+    public void ExcludedFoldersOfGivenSettingsAreAnchoredToTheRepository()
+    {
+        using(var folder = new TestFolder())
+        {
+            var setup = new PolicySetup(folder.Path);
+            var given = Path.Combine(folder.Path, "elsewhere", "commitfence.json");
+            var files = new ChangedFile[] { Change("src/Gen/G.cs", "csharp", ChangeStatus.Modified), Change("src/Core.cs", "csharp", ChangeStatus.Modified) };
+            var fingerprints = new Dictionary<string, string>(StringComparer.Ordinal) { ["src/Gen/G.cs"] = "g", ["src/Core.cs"] = "core" };
+
+            Directory.CreateDirectory(Path.GetDirectoryName(given));
+            File.WriteAllText(given, /*lang=json,strict*/ "{ \"excludeFolders\": [\"src/Gen\"], \"rules\": [] }");
+
+            var policies = setup.Policies(given);
+
+            policies.ReadSettings();
+
+            var kept = policies.WithoutExcluded(UnstagedChangeList.Found("index", files, fingerprints, Array.Empty<string>()));
+
+            Assert.Null(policies.LanguageIdOf("src/Gen/G.cs"));
+            Assert.Equal("csharp", policies.LanguageIdOf("src/Core.cs"));
+            Assert.Equal("src/Core.cs", Assert.Single(kept.Files).Path);
+            Assert.Equal("core", kept.FingerprintOf("src/Core.cs"));
+            Assert.Equal("index", kept.IndexIdentity);
+        }
+    }
+
+    /// <summary>
     /// Settings that require a newer program refuse the review, which is incomplete for the settings file.
     /// </summary>
     [Fact]

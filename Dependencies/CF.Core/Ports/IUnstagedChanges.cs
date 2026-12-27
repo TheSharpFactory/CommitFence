@@ -26,6 +26,12 @@ public interface IUnstagedChanges
     /// <param name="languageOf">Gives the identifier of the language that owns a path, or nothing when no language does. A
     /// path with a language is a text source: it gets its changed lines even when git's attributes mark it binary, and the
     /// identifier is the <see cref="ChangedFile.Language" /> of its entry.</param>
+    /// <param name="skipExcluded">Says whether the caller leaves a path out, or null when it leaves none out. It is asked
+    /// about each path git lists, tracked or not, as git gives it (a nested repository ends with a slash), before the lines or
+    /// the bytes of any file are read: a path left out is in neither the files nor the notes and cannot fail the discovery. Git
+    /// also lists a tracked file whose time or mode alone changed, and only reading it would tell, so it is asked about that
+    /// one too; it is not asked about a submodule. Unresolved conflicts and a change of the index fail the discovery wherever
+    /// they are.</param>
     /// <returns>The changed files with their lines and the identity of the discovery, or a failed list that says why.</returns>
-    UnstagedChangeList Read(RepositoryLocation repository, Func<string, string> languageOf);
+    UnstagedChangeList Read(RepositoryLocation repository, Func<string, string> languageOf, Func<string, bool> skipExcluded = null);
 }

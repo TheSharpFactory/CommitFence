@@ -11,7 +11,8 @@ namespace CF.Cli.Commands;
 /// <summary>
 /// Reviews the named files and prints the result. The files are reported relative to the folder of the settings file,
 /// which is the repository. A path that leaves that folder by its spelling is named by the path git knows when the folder is
-/// the top of the repository, so a file named from a folder reached through a link keeps its place in the repository.
+/// the top of the repository, so a file named from a folder reached through a link keeps its place in the repository. The
+/// excluded folders are relative to the repository of the current folder, wherever the settings file lies.
 /// </summary>
 internal sealed class ReviewCommand
 {
@@ -22,6 +23,7 @@ internal sealed class ReviewCommand
     private readonly IReadOnlyList<string> _files;
     private readonly ReviewReportWriter _reportWriter;
     private readonly bool _quick;
+    private readonly Lazy<RepositoryLocation> _repository;
 
     public ReviewCommand(IReviewService reviewService, CommandEnvironment environment, ReviewCommandRequest request, string version)
     {
@@ -39,6 +41,7 @@ internal sealed class ReviewCommand
         _files = request.Arguments.Files;
         _reportWriter = new ReviewReportWriter(request.Arguments, environment, options);
         _quick = request.Arguments.Quick;
+        _repository = new Lazy<RepositoryLocation>(FindRepository);
     }
 
     /// <summary>
@@ -48,7 +51,7 @@ internal sealed class ReviewCommand
 
     public ExitCode Run()
     {
-        var result = _reviewService.ReviewFiles(_settingsPath, FilesToReview(), _quick);
+        var result = _reviewService.ReviewFiles(_settingsPath, FilesToReview(), _quick, RepositoryOfExclusions);
 
         return _reportWriter.Write(result);
     }
@@ -103,15 +106,62 @@ internal sealed class ReviewCommand
     // the repository, when the folder of the settings file is its top folder, whatever spelling reaches it
     private RepositoryLocation RepositoryAtTheFolder()
     {
-        if(Folders == null)
-            return null;
-
-        var repository = Folders.Open(_currentFolder).Repository;
+        var repository = _repository.Value;
 
         if(repository == null || repository.PathOf(_repositoryFolder).Length != 0)
             return null;
 
         return repository;
+    }
+
+    /// <summary>
+    /// The repository the excluded folders are relative to. When the current folder lies below the top folder and is reached
+    /// through a link, it is the repository as found from the top folder of that spelling, so that a file beside the current
+    /// folder has its place in it too.
+    /// </summary>
+    private RepositoryLocation RepositoryOfExclusions()
+    {
+        var repository = _repository.Value;
+
+        if(repository == null || string.IsNullOrEmpty(repository.StartPrefix))
+            return repository;
+
+        var top = TopAsSpelled(repository);
+
+        // without a link the spelling is git's own, and git is not asked again
+        if(top == null || repository.PathOf(top).Length == 0)
+            return repository;
+
+        var atTop = Folders.Open(top).Repository;
+
+        // a link may lead straight to a folder below the top: the folder above it is then no part of this repository
+        if(atTop == null || atTop.PathOf(top).Length != 0 || repository.PathOf(atTop.WorkFolder).Length != 0)
+            return repository;
+
+        return atTop;
+    }
+
+    // the folder as many levels above the current one as git's path of it has parts; null when there are not so many
+    private static string TopAsSpelled(RepositoryLocation repository)
+    {
+        var top = Path.TrimEndingDirectorySeparator(repository.StartFolder);
+
+        foreach(var character in repository.StartPrefix)
+        {
+            if(character == '/')
+                top = Path.GetDirectoryName(top);
+        }
+
+        return top;
+    }
+
+    // asked at most once, through the lazy field; nothing when the folder is in no repository
+    private RepositoryLocation FindRepository()
+    {
+        if(Folders == null)
+            return null;
+
+        return Folders.Open(_currentFolder).Repository;
     }
 
     private static bool LeavesFolder(string relativePath)

@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using CF.Analysis;
 using CF.Analysis.Style;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
 
-namespace CF.Languages.CSharp;
+namespace CF.Analysis;
 
 /// <summary>
 /// The style checks of one review of C# files. Each chain of .editorconfig files is parsed once, and each source file

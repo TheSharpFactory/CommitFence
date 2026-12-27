@@ -5,49 +5,52 @@ using System.Xml;
 using System.Xml.Linq;
 using CF.Analysis.Catalog;
 using CF.Analysis.Catalog.Types;
-using CF.Analysis.Reader;
 using CF.Core.Code;
-using CF.Languages.CSharp.Catalog.Types;
 using Microsoft.CodeAnalysis.Text;
 
-namespace CF.Languages.CSharp.Reader;
+namespace CF.Analysis.Reader;
 
 /// <summary>
 /// Reads C# project (.csproj) and solution (.slnx, .sln) files into whole-file artifacts without running MSBuild.
 /// </summary>
-internal static class ProjectFileReader
+public static class ProjectFileReader
 {
     /// <summary>Whether the path names a C# project file.</summary>
+    /// <param name="path">The file path, judged by its ending alone, whatever its case.</param>
+    /// <returns><c>true</c> for a .csproj file; otherwise, <c>false</c>.</returns>
     public static bool IsProjectFile(string path)
     {
         return path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Whether the path names an XML solution file.</summary>
-    public static bool IsSlnxFile(string path)
-    {
-        return path.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase);
-    }
-
     /// <summary>Whether the path names a legacy text solution file.</summary>
+    /// <param name="path">The file path, judged by its ending alone, whatever its case.</param>
+    /// <returns><c>true</c> for a .sln file; otherwise, <c>false</c>.</returns>
     public static bool IsSlnFile(string path)
     {
         return path.EndsWith(".sln", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Whether the path names any solution file.</summary>
+    /// <param name="path">The file path, judged by its ending alone, whatever its case.</param>
+    /// <returns><c>true</c> for a .slnx or .sln file; otherwise, <c>false</c>.</returns>
     public static bool IsSolutionFile(string path)
     {
         return IsSlnxFile(path) || IsSlnFile(path);
     }
 
     /// <summary>Whether the path names an XML project or solution file.</summary>
+    /// <param name="path">The file path, judged by its ending alone, whatever its case.</param>
+    /// <returns><c>true</c> for a .csproj or .slnx file; otherwise, <c>false</c>.</returns>
     public static bool IsXmlFile(string path)
     {
         return IsProjectFile(path) || IsSlnxFile(path);
     }
 
     /// <summary>Reads a .csproj file into a single whole-file project artifact.</summary>
+    /// <param name="file">The file, with its path and its text.</param>
+    /// <returns>The project artifact, alone in its list.</returns>
+    /// <exception cref="CodeReadException">The file is not well-formed XML.</exception>
     public static IReadOnlyList<Artifact> ReadProject(CodeFile file)
     {
         var document = ParseXml(file.Content);
@@ -72,6 +75,9 @@ internal static class ProjectFileReader
     }
 
     /// <summary>Reads a .slnx or .sln file into a single whole-file solution artifact.</summary>
+    /// <param name="file">The file, with its path and its text.</param>
+    /// <returns>The solution artifact, alone in its list.</returns>
+    /// <exception cref="CodeReadException">The .slnx file is not well-formed XML.</exception>
     public static IReadOnlyList<Artifact> ReadSolution(CodeFile file)
     {
         var isSlnx = IsSlnxFile(file.Path);
@@ -95,6 +101,11 @@ internal static class ProjectFileReader
             Properties = properties,
             Reach = reach
         } };
+    }
+
+    private static bool IsSlnxFile(string path)
+    {
+        return path.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ReadSdkAttribute(XElement root)

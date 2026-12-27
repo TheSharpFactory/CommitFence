@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using CF.Core.Code;
 
-namespace CF.Languages.CSharp.Catalog.Types;
+namespace CF.Analysis.Catalog.Types;
 
 /// <summary>
 /// The solution artifact type: the format of a solution file.

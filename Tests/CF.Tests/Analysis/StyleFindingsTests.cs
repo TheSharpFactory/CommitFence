@@ -8,7 +8,6 @@ using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
-using CF.Languages.CSharp;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
@@ -512,10 +511,10 @@ public sealed class StyleFindingsTests
     }
 
     /// <summary>A review with one .editorconfig for each of the source files.</summary>
-    private static CSharpEditorConfigReview Prepared(TestFolder folder, string config, params string[] sources)
+    private static IEditorConfigReview Prepared(TestFolder folder, string config, params string[] sources)
     {
         var configs = new ProjectFileText[] { new ProjectFileText(Path.Combine(folder.Path, ".editorconfig"), config) };
-        var review = new CSharpEditorConfigReview(folder.Path);
+        var review = CodeAnalyzer.CreateEditorConfigReview(folder.Path);
 
         foreach(var source in sources)
         {
@@ -526,7 +525,7 @@ public sealed class StyleFindingsTests
     }
 
     /// <summary>The place of the one finding of a file, which has no note of its own.</summary>
-    private static string PlaceOf(CSharpEditorConfigReview review, FileToReview file)
+    private static string PlaceOf(IEditorConfigReview review, FileToReview file)
     {
         var finding = Assert.Single(review.AnalyzeFile(file, null, Array.Empty<RuleDefinition>(), out var note));
 

@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
 using CF.Analysis;
-using CF.Analysis.Catalog.Types;
-using CF.Analysis.Style;
+using CF.Analysis.Catalog;
 using CF.Core.Findings;
 using CF.Core.Fixes;
 using CF.Core.Rules;
-using CF.Languages.CSharp.Catalog.Types;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -17,12 +15,6 @@ namespace CF.Languages.CSharp;
 /// </summary>
 public sealed class CSharpCodeAnalysis : ICodeAnalysis, IEditorConfigAnalysis
 {
-    private static string CompilerWarningsReason { get; } = "the rule judges the compiler's warnings, which CommitFence does not report";
-
-    private static string ProjectFilesReason { get; } = "the rule is for a project or a solution file, and this is C# code";
-
-    private static string ConstantReason { get; } = "the rule judges whether a const field is needed as a constant, which depends on the other files of the project and not on this code alone";
-
     /// <inheritdoc />
     public string LanguageId
     {
@@ -41,16 +33,7 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis, IEditorConfigAnalysis
     /// <inheritdoc />
     public string WhyNotJudgedAlone(RuleDefinition rule)
     {
-        if(string.CompareOrdinal(rule.ArtifactType, CompilerWarningType.Name) == 0)
-            return CompilerWarningsReason;
-
-        if(string.CompareOrdinal(rule.ArtifactType, ProjectType.Name) == 0 || string.CompareOrdinal(rule.ArtifactType, SolutionType.Name) == 0)
-            return ProjectFilesReason;
-
-        if(AsksIfNeededAsConstant(rule.Where) || AsksIfNeededAsConstant(rule.Require))
-            return ConstantReason;
-
-        return null;
+        return CSharpArtifactCatalog.WhyNotJudgedAlone(rule);
     }
 
     /// <inheritdoc />
@@ -155,13 +138,13 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis, IEditorConfigAnalysis
     /// <inheritdoc />
     public bool IsEditorConfigRoot(string text)
     {
-        return EditorConfigStyle.IsRoot(text);
+        return CodeAnalyzer.IsEditorConfigRoot(text);
     }
 
     /// <inheritdoc />
     public IEditorConfigReview CreateEditorConfigReview(string repositoryFolder)
     {
-        return new CSharpEditorConfigReview(repositoryFolder);
+        return CodeAnalyzer.CreateEditorConfigReview(repositoryFolder);
     }
 
     /// <inheritdoc />
@@ -220,17 +203,6 @@ public sealed class CSharpCodeAnalysis : ICodeAnalysis, IEditorConfigAnalysis
         foreach(var trivia in tree.GetRoot().DescendantTrivia())
         {
             if(trivia.IsKind(SyntaxKind.IfDirectiveTrivia) || trivia.IsKind(SyntaxKind.ElifDirectiveTrivia))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool AsksIfNeededAsConstant(IReadOnlyList<RuleCondition> conditions)
-    {
-        foreach(var condition in conditions)
-        {
-            if(string.CompareOrdinal(condition.PropertyName, FieldType.NeededAsConstant) == 0)
                 return true;
         }
 

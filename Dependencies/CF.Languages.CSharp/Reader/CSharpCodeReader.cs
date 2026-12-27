@@ -1,8 +1,6 @@
 using System.Collections.Generic;
-using System.Globalization;
 using CF.Analysis.Reader;
 using CF.Core.Code;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -23,7 +21,7 @@ internal sealed class CSharpCodeReader : ICodeReader
         if(nonCode != null)
             return nonCode;
 
-        return ReadWith(file, _plainOptions);
+        return CSharpSyntaxReader.Read(file);
     }
 
     public bool HasConditionalSections(CodeFile file)
@@ -54,44 +52,5 @@ internal sealed class CSharpCodeReader : ICodeReader
             return ProjectFileReader.ReadSolution(file);
 
         return null;
-    }
-
-    private static IReadOnlyList<Artifact> ReadWith(CodeFile file, CSharpParseOptions options)
-    {
-        var tree = CSharpSyntaxTree.ParseText(file.Content, options, file.Path);
-
-        RejectSyntaxErrors(tree);
-
-        return WalkArtifacts(file, tree);
-    }
-
-    private static IReadOnlyList<Artifact> WalkArtifacts(CodeFile file, SyntaxTree tree)
-    {
-        var walker = new ArtifactWalker(file, new SourceLines(tree));
-
-        walker.Visit(tree.GetRoot());
-        return walker.Artifacts;
-    }
-
-    private static void RejectSyntaxErrors(SyntaxTree tree)
-    {
-        var error = (Diagnostic)null;
-
-        foreach(var diagnostic in tree.GetDiagnostics())
-        {
-            if(diagnostic.Severity == DiagnosticSeverity.Error)
-            {
-                error = diagnostic;
-                break;
-            }
-        }
-
-        if(error == null)
-            return;
-
-        var position = error.Location.GetLineSpan().StartLinePosition;
-        var message = error.GetMessage(CultureInfo.InvariantCulture);
-
-        throw new CodeReadException(message, position.Line + 1, position.Character + 1);
     }
 }

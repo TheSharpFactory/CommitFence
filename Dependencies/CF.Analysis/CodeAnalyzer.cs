@@ -175,6 +175,29 @@ public static class CodeAnalyzer
     }
 
     /// <summary>
+    /// Whether the text of an .editorconfig file says, ahead of its first section, that no file above it applies.
+    /// </summary>
+    /// <param name="text">The text of the file.</param>
+    /// <returns>True for a file that says it is the root.</returns>
+    /// <exception cref="ArgumentNullException">The text is null.</exception>
+    public static bool IsEditorConfigRoot(string text)
+    {
+        return EditorConfigStyle.IsRoot(text);
+    }
+
+    /// <summary>
+    /// Starts the style checks of one review of one repository. What it keeps of the .editorconfig files lives only as long
+    /// as the object, so a review of another version of the files takes a new one.
+    /// </summary>
+    /// <param name="repositoryFolder">The path of the repository's folder, which the named .editorconfig lines are told relative to.</param>
+    /// <returns>The review.</returns>
+    /// <exception cref="ArgumentNullException">The folder is null.</exception>
+    public static IEditorConfigReview CreateEditorConfigReview(string repositoryFolder)
+    {
+        return new CSharpEditorConfigReview(repositoryFolder);
+    }
+
+    /// <summary>
     /// Finds what the code of every C# file under a folder breaks of the rules, as one unit and with no build: the files are
     /// read from disk, in parallel, and what the code means is told by the compiler's workspace.
     /// </summary>

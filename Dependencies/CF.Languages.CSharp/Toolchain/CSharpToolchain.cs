@@ -1,6 +1,6 @@
 using CF.Analysis;
+using CF.Analysis.Reader;
 using CF.Core.Code;
-using CF.Languages.CSharp.Reader;
 
 namespace CF.Languages.CSharp.Toolchain;
 

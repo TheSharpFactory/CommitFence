@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.0.0.37 - 2026-12-28
+- Reduce allocations when C# reviews encounter repeated references
+  Create the target, type and assembly properties once per usage group
+  in ArtifactWalker. Reuse immutable flags and empty values through a
+  readonly UsageProperties helper. Each occurrence keeps a separate
+  seven-element array with its own call details in catalog order.
+  Verified Windows and Linux review results against the same input,
+  including mixed calls and references to the same target.
+- Skip .git, bin and obj folders automatically in every review
+  Apply built-in directory exclusions alongside the saved patterns for
+  folder, named-file, staged, unstaged and commit reviews. Skip tracked
+  files there too. Match whole path segments below the repository root
+  using the platform case rules so a checkout beneath bin is still read.
+  Keep the original target for linked folder reviews and check whether
+  the settings path itself goes through a link. Ordinary named files
+  still avoid a Git lookup. Use the same exclusions in C# source discovery
+  without settings.
+  Document the defaults and cover tracked files, links, casing and the
+  repository boundary. Move project diagnostics fixtures to src so the
+  tests continue to exercise project analysis.
+- Avoid resolving the same C# name twice during review
+  UseCollector now asks Roslyn for the symbol once per simple name and
+  passes it to both the usage and constant collectors. This removes
+  duplicate semantic work while retaining the C# binding overload,
+  cancellation, using-directive handling and fixed-buffer fallback.
+  The ordered findings matched across the full source sample and the
+  targeted alias and constant examples.
+
 ## 1.0.0.36 - 2026-12-28
 - Reduce peak memory during whole-folder C# reviews
   Evaluate rules as each file finishes its existing parallel walk so the

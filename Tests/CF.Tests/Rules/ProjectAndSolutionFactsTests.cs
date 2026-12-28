@@ -348,7 +348,7 @@ public sealed class ProjectAndSolutionFactsTests
             var tree = harness.RepositoryFolder;
 
             TreeFiles.Write(tree, "App.slnx", "<Solution>");
-            TreeFiles.Write(tree, "obj/Fixture.csproj", "<Project>");
+            TreeFiles.Write(tree, "src/Fixture.csproj", "<Project>");
             TreeFiles.Write(tree, "commitfence.json", /*lang=json,strict*/ """
             {
                 "rules": [
@@ -377,7 +377,7 @@ public sealed class ProjectAndSolutionFactsTests
             },
             new ChangedFile
             {
-                Path = "obj/Fixture.csproj",
+                Path = "src/Fixture.csproj",
                 Language = "csharp",
                 Status = ChangeStatus.Modified,
                 ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
@@ -454,7 +454,7 @@ public sealed class ProjectAndSolutionFactsTests
             Assert.Equal(ExitCode.Incomplete, withProjectRule.ExitCode);
             var failedCsproj = SingleFailedCoverage(withProjectRule.Coverage);
 
-            Assert.Equal("obj/Fixture.csproj", failedCsproj.What);
+            Assert.Equal("src/Fixture.csproj", failedCsproj.What);
             Assert.Contains("line 1", failedCsproj.Reason, StringComparison.Ordinal);
         }
     }
@@ -467,11 +467,11 @@ public sealed class ProjectAndSolutionFactsTests
         {
             var tree = harness.RepositoryFolder;
 
-            TreeFiles.Write(tree, "obj/Fixture.csproj", "<Project Sdk=\"Wrong.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net9.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+            TreeFiles.Write(tree, "src/Fixture.csproj", "<Project Sdk=\"Wrong.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net9.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
             harness.UseCSharp();
             var changes = new List<ChangedFile> { new ChangedFile
             {
-                Path = "obj/Fixture.csproj",
+                Path = "src/Fixture.csproj",
                 Language = "csharp",
                 Status = ChangeStatus.Modified,
                 ChangedLines = new LineRange[] { LineRange.ForWholeFile() }
@@ -513,7 +513,7 @@ public sealed class ProjectAndSolutionFactsTests
             var sdkFinding = Assert.Single(syntaxStillBlocks.Findings);
 
             Assert.Equal("CR37-SDK", sdkFinding.RuleId);
-            Assert.Equal("obj/Fixture.csproj", sdkFinding.File);
+            Assert.Equal("src/Fixture.csproj", sdkFinding.File);
         }
     }
 

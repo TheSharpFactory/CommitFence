@@ -15,10 +15,6 @@ internal sealed class SourceFolder
 
     private static string ProjectEnding { get; } = ".csproj";
 
-    private static string BinFolder { get; } = "bin";
-
-    private static string ObjFolder { get; } = "obj";
-
     private readonly List<string> _code = new List<string>();
     private readonly List<string> _projects = new List<string>();
     private readonly List<string> _shared = new List<string>();
@@ -30,8 +26,8 @@ internal sealed class SourceFolder
     }
 
     /// <summary>
-    /// Every C# file under the folder, except under a folder named bin or obj, which hold what a build writes, under a
-    /// folder that is a symbolic link or a junction, and a file that is a symbolic link.
+    /// Every C# file under the folder, except under a folder below it named .git, bin or obj, which hold what git and a build
+    /// write, under a folder that is a symbolic link or a junction, and a file that is a symbolic link.
     /// </summary>
     /// <param name="folder">An existing folder.</param>
     /// <returns>The full path of each file, in ordinal order.</returns>
@@ -43,13 +39,15 @@ internal sealed class SourceFolder
 
     /// <summary>
     /// Every C# file, every project file and every Directory.Build.props and Directory.Build.targets under the folder, except
-    /// under a folder named bin or obj, under a folder that is a symbolic link or a junction and under a folder the exclusions
-    /// leave out, and except a file that is a symbolic link, in one walk of the folder: nothing above the folder is looked at,
-    /// and the folder given is read whether it is a link or not. A folder left out is neither opened nor listed, the folder
-    /// given included: when it is left out, nothing is met.
+    /// under a folder below it named .git, bin or obj, under a folder that is a symbolic link or a junction and under a folder
+    /// the exclusions leave out, and except a file that is a symbolic link, in one walk of the folder: nothing above the folder
+    /// is looked at, and the folder given is read whether it is a link or not. A folder left out is neither opened nor listed.
+    /// The exclusions know the repository's top folder, so they also tell whether the folder given is left out, itself or
+    /// because a folder between it and the top is: then nothing is met. Without them its place in a repository is not known,
+    /// and it is read whatever its own name and the names above it are.
     /// </summary>
     /// <param name="folder">An existing folder.</param>
-    /// <param name="exclusions">The folders to leave out; null leaves nothing out.</param>
+    /// <param name="exclusions">The folders to leave out beside those named .git, bin and obj; null for no others.</param>
     /// <returns>The full paths of the C# files, of the project files and of the shared build files, each in ordinal order.</returns>
     /// <exception cref="DirectoryNotFoundException">The folder does not exist.</exception>
     public static SourceFiles Walk(string folder, FolderExclusions exclusions)
@@ -96,7 +94,7 @@ internal sealed class SourceFolder
 
         foreach(var child in directory.EnumerateDirectories())
         {
-            if(IsBuildOutput(child.Name) || IsExcluded(child.FullName) || IsLink(child))
+            if(FolderExclusions.IsBuiltInFolder(child.Name.AsSpan()) || IsExcluded(child.FullName) || IsLink(child))
                 continue;
 
             Collect(child.FullName);
@@ -133,12 +131,5 @@ internal sealed class SourceFolder
         {
             return true;
         }
-    }
-
-    private static bool IsBuildOutput(string name)
-    {
-        var comparer = FilePaths.Comparer();
-
-        return comparer.Equals(name, BinFolder) || comparer.Equals(name, ObjFolder);
     }
 }

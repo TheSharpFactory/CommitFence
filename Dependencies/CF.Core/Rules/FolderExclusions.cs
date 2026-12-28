@@ -5,8 +5,9 @@ using System.IO;
 namespace CF.Core.Rules;
 
 /// <summary>
-/// The folders of a repository that a review leaves out. A pattern is a literal folder path relative to the repository,
-/// such as <c>src/Generated</c>, or <c>**/</c> followed by one, such as <c>**/obj</c>, which names that folder at any depth,
+/// The folders of a repository that a review leaves out: always the ones named .git, bin and obj, at any depth, which hold
+/// what git and a build write, and those the settings name. A pattern is a literal folder path relative to the repository,
+/// such as <c>src/Generated</c>, or <c>**/</c> followed by one, such as <c>**/out</c>, which names that folder at any depth,
 /// the repository's top included. A pattern leaves out its folder and everything under it, matched on whole path segments.
 /// Paths are compared the way the file system of this machine tells them apart: without regard to case on Windows. The
 /// patterns are only compared as text; the disk is never read.
@@ -15,6 +16,8 @@ public sealed class FolderExclusions
 {
     private static string RecursivePrefix { get; } = "**/";
 
+    private static readonly string[] _builtInFolders = new string[] { ".git", "bin", "obj" };
+
     private readonly string _repositoryFolder;
     private readonly List<string> _anchored = new List<string>();
     private readonly List<string> _anywhere = new List<string>();
@@ -22,10 +25,11 @@ public sealed class FolderExclusions
 
     /// <summary>
     /// Reads the patterns. Back slashes count as forward slashes and a trailing slash is ignored; a pattern that names no folder
-    /// leaves nothing out.
+    /// adds nothing to the built-in folders.
     /// </summary>
     /// <param name="repositoryFolder">The absolute path of the repository's top folder.</param>
-    /// <param name="patterns">The folder patterns, already validated by the settings that hold them.</param>
+    /// <param name="patterns">The folder patterns, already validated by the settings that hold them; none leaves out the
+    /// built-in folders alone.</param>
     public FolderExclusions(string repositoryFolder, IReadOnlyList<string> patterns)
     {
         _comparison = PathComparison();
@@ -35,6 +39,25 @@ public sealed class FolderExclusions
         {
             AddPattern(patterns[i]);
         }
+    }
+
+    /// <summary>
+    /// Whether a folder of this name is left out of every review, wherever it lies below the folder under review and whatever
+    /// the settings say.
+    /// </summary>
+    /// <param name="name">The folder's own name, without a path.</param>
+    /// <returns><see langword="true"/> for .git, bin and obj, spelled as the file system of this machine tells names apart.</returns>
+    public static bool IsBuiltInFolder(ReadOnlySpan<char> name)
+    {
+        var comparison = PathComparison();
+
+        foreach(var folder in _builtInFolders)
+        {
+            if(name.Equals(folder.AsSpan(), comparison))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -70,6 +93,35 @@ public sealed class FolderExclusions
         return ExcludesRelativeFolder(folder.Slice(root.Length + 1));
     }
 
+    /// <summary>
+    /// Whether a folder, or one above it as far as the path goes, has the name of a built-in folder. Of an absolute path this
+    /// also looks above the repository, so it only says that the folder may be left out.
+    /// </summary>
+    /// <param name="folder">The folder's path, relative or absolute.</param>
+    /// <returns><see langword="true"/> when one part of the path is a built-in folder's name.</returns>
+    internal static bool NamesBuiltInFolder(string folder)
+    {
+        return HasBuiltInPart(NormalizedPath(folder).AsSpan());
+    }
+
+    private static bool HasBuiltInPart(ReadOnlySpan<char> folder)
+    {
+        var rest = folder;
+
+        while(true)
+        {
+            var slash = rest.IndexOf('/');
+
+            if(slash < 0)
+                return IsBuiltInFolder(rest);
+
+            if(IsBuiltInFolder(rest.Slice(0, slash)))
+                return true;
+
+            rest = rest.Slice(slash + 1);
+        }
+    }
+
     private void AddPattern(string pattern)
     {
         var normalized = pattern.Replace('\\', '/').AsSpan();
@@ -95,6 +147,9 @@ public sealed class FolderExclusions
 
     private bool ExcludesRelativeFolder(ReadOnlySpan<char> folder)
     {
+        if(HasBuiltInPart(folder))
+            return true;
+
         for(var i = 0; i < _anchored.Count; i++)
         {
             if(IsFolderOrBelow(folder, _anchored[i].AsSpan()))

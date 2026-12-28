@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using CF.Core.Ports;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -350,6 +351,104 @@ public sealed class LinkedFolderCommandTests
                 TestLink.Remove(link);
             }
         }
+    }
+
+    /// <summary>
+    /// review --files with a settings file whose folder is reached through a link: a link to obj, at that folder or above it,
+    /// leaves out the file, and a link to an ordinary folder does not.
+    /// </summary>
+    /// <param name="target">The folder of the repository the link leads to.</param>
+    /// <param name="folder">The folder of the settings file and the source, below the link.</param>
+    /// <param name="exitCode">The exit code of the review.</param>
+    [Theory]
+    [InlineData("obj", "", 0)]
+    [InlineData("obj", "deep/", 0)]
+    [InlineData("lib", "", 1)]
+    public void ReviewWithSettingsReachedThroughALinkLeavesOutOnlyABuiltInFolder(string target, string folder, int exitCode)
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var top = TopOf(sandbox, "settings-link");
+            var real = Path.Combine(top, target, folder);
+            var link = Path.Combine(top, "view");
+
+            Directory.CreateDirectory(real);
+            File.WriteAllText(Path.Combine(real, "Sample.cs"), Source);
+            File.Copy(Path.Combine(top, "commitfence.json"), Path.Combine(real, "commitfence.json"));
+
+            try
+            {
+                if(!TestLink.TryFolderLink(link, Path.Combine(top, target)))
+                    Assert.Skip(LinkRefused);
+
+                var review = sandbox.RunProgram(top, "review", "--files", "view/" + folder + "Sample.cs", "--settings", "view/" + folder + "commitfence.json");
+
+                Assert.True(review.ExitCode == exitCode, $"review ended with {review.ExitCode}: {review.Output}{review.Error}");
+                Assert.Equal(exitCode == 0, review.Output.Contains("1 file excluded by folder settings.", StringComparison.Ordinal));
+                Assert.Equal(exitCode == 1, review.Output.Contains("Sample.cs(5,9)", StringComparison.Ordinal));
+            }
+            finally
+            {
+                TestLink.Remove(link);
+            }
+        }
+    }
+
+    /// <summary>
+    /// review --all of a target below bin that is a link to a tracked folder judges nothing and says why, named as a folder, as
+    /// a project file or, where a program sees the link in its current folder, from inside it. The tracked folder itself, and a
+    /// link to it beside bin, are judged.
+    /// </summary>
+    [Fact]
+    public void AWholeReviewOfALinkBelowABuiltInFolderDoesNotFollowItOut()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var top = TopOf(sandbox, "all-below-bin");
+            var source = Path.Combine(top, "src");
+            var below = Path.Combine(top, "bin", "view");
+            var beside = Path.Combine(top, "view");
+
+            Directory.CreateDirectory(source);
+            Directory.CreateDirectory(Path.GetDirectoryName(below));
+            File.WriteAllText(Path.Combine(source, "Sample.cs"), Source);
+            File.WriteAllText(Path.Combine(source, "App.csproj"), ReviewSources.ProjectFile);
+            sandbox.Git(top, "add", ".");
+            sandbox.Git(top, "commit", "-q", "-m", "first");
+
+            try
+            {
+                if(!TestLink.TryFolderLink(below, source) || !TestLink.TryFolderLink(beside, source))
+                    Assert.Skip(LinkRefused);
+
+                AssertTargetLeftOut(sandbox.RunProgram(top, "review", "--all", "bin/view"));
+                AssertTargetLeftOut(sandbox.RunProgram(top, "review", "--all", "bin/view/App.csproj"));
+
+                if(OperatingSystem.IsWindows())
+                    AssertTargetLeftOut(sandbox.RunProgram(below, "review", "--all", "."));
+
+                foreach(var target in new string[] { "src", "view" })
+                {
+                    var judged = sandbox.RunProgram(top, "review", "--all", target);
+
+                    Assert.True(judged.ExitCode == 1, $"review ended with {judged.ExitCode}: {judged.Output}{judged.Error}");
+                    Assert.Contains("src/Sample.cs(5,9)", judged.Output, StringComparison.Ordinal);
+                    Assert.DoesNotContain("excluded", judged.Output, StringComparison.Ordinal);
+                }
+            }
+            finally
+            {
+                TestLink.Remove(below);
+                TestLink.Remove(beside);
+            }
+        }
+    }
+
+    private static void AssertTargetLeftOut(ProcessResult review)
+    {
+        Assert.True(review.ExitCode == 0, $"review ended with {review.ExitCode}: {review.Output}{review.Error}");
+        Assert.Contains("2 files excluded: the target was named by a path in a .git, bin or obj folder.", review.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Sample.cs", review.Output, StringComparison.Ordinal);
     }
 
     // the repository with the rule of the tests, by the folder git reports for it: a link into it is made to that spelling

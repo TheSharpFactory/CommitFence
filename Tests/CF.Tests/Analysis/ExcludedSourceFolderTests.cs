@@ -19,6 +19,8 @@ public sealed class ExcludedSourceFolderTests
         { "rules": [ { "id": "NC", "language": "csharp", "for": "class", "severity": "block", "title": "Every class breaks this", "require": { "name": "Nothing" } } ] }
         """;
 
+    private static readonly string[] _builtInFolders = new string[] { ".git", "bin", "obj" };
+
     /// <summary>
     /// A literal pattern leaves out its folder and every folder under it, and not a sibling whose name only starts the same,
     /// whether the review is of the repository's top folder or of a folder below it.
@@ -150,7 +152,7 @@ public sealed class ExcludedSourceFolderTests
 
     /// <summary>
     /// With no exclusions, null or no pattern at all, the walk reads what it always read, and still leaves out the folders
-    /// named bin and obj; the copy keeps the project's folder, files, directives and notes, and the project it was made from
+    /// named .git, bin and obj; the copy keeps the project's folder, files, directives and notes, and the project it was made from
     /// still leaves nothing out.
     /// </summary>
     [Fact]
@@ -178,6 +180,74 @@ public sealed class ExcludedSourceFolderTests
             Assert.Same(original.Files, empty.Files);
             Assert.Same(original.Directives, empty.Directives);
             Assert.Same(original.Notes, empty.Notes);
+        }
+    }
+
+    /// <summary>
+    /// Folders named .git, bin and obj are left out at every depth with no settings at all: code and project files in them
+    /// that cannot be read do no harm. A folder whose name only starts the same is read, and one spelled in capitals is read
+    /// only where the file system tells the two names apart.
+    /// </summary>
+    [Fact]
+    public void BuiltInFoldersAreLeftOutAtEveryDepthWithoutSettings()
+    {
+        using(var folder = new TestFolder())
+        {
+            var expected = new List<string> { ".github/D.cs", "A.cs", "binary/B.cs", "objects/C.cs" };
+
+            if(!OperatingSystem.IsWindows())
+                expected.Insert(2, "Upper/OBJ/Capital.cs");
+
+            WriteClass(folder.Path, ".github/D.cs");
+            WriteClass(folder.Path, "A.cs");
+            WriteClass(folder.Path, "Upper/OBJ/Capital.cs");
+            WriteClass(folder.Path, "binary/B.cs");
+            WriteClass(folder.Path, "objects/C.cs");
+
+            foreach(var name in _builtInFolders)
+            {
+                Write(folder.Path, name + "/Broken.cs", "public class Broken {");
+                Write(folder.Path, "Lib/Deep/" + name + "/Broken.cs", "public class Broken {");
+                Write(folder.Path, "Lib/Deep/" + name + "/Broken.csproj", "<Project");
+            }
+
+            var analysis = CodeAnalyzer.AnalyzeFolder(folder.Path, RulesFixture.Parse(NoClass).ActiveRules);
+
+            Assert.Equal(expected, Relative(folder.Path, analysis.FilesRead));
+            Assert.Equal(expected.Count, analysis.Findings.Count);
+            Assert.Empty(analysis.Notes);
+        }
+    }
+
+    /// <summary>
+    /// A review started inside a built-in folder of a repository reads nothing, also with no pattern saved. The names of the
+    /// repository's top folder and of the folders above it leave nothing out, nor do they when no repository is known.
+    /// </summary>
+    [Fact]
+    public void ABuiltInFolderIsLeftOutBelowTheRepositoryOnly()
+    {
+        using(var folder = new TestFolder())
+        {
+            var repository = Path.Combine(folder.Path, "obj", "bin");
+            var source = Path.Combine(repository, "src");
+            var rules = RulesFixture.Parse(NoClass).ActiveRules;
+            var expected = new string[] { "src/A.cs" };
+
+            WriteClass(repository, "src/A.cs");
+
+            foreach(var name in _builtInFolders)
+            {
+                var selected = Path.Combine(source, name);
+
+                WriteClass(selected, "Deep/Made.cs");
+
+                Assert.Empty(CodeAnalyzer.AnalyzeFolder(selected, Excluding(repository), null, rules).FilesRead);
+                Assert.Empty(CodeAnalyzer.AnalyzeFolder(Path.Combine(selected, "Deep"), Excluding(repository), null, rules).FilesRead);
+            }
+
+            Assert.Equal(expected, Relative(repository, CodeAnalyzer.AnalyzeFolder(repository, Excluding(repository), null, rules).FilesRead));
+            Assert.Equal(expected, Relative(repository, CodeAnalyzer.AnalyzeFolder(source, Excluding(repository), null, rules).FilesRead));
+            Assert.Equal(expected, Relative(repository, CodeAnalyzer.AnalyzeFolder(repository, rules).FilesRead));
         }
     }
 

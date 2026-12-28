@@ -52,6 +52,9 @@ internal sealed class UnstagedPolicies
         GivenSettingsPath = givenSettingsPath;
         SettingsPath = givenSettingsPath == null ? Path.Combine(workFolder, TreeUnderReview.DefaultSettingsFile) : givenSettingsPath;
         SharedFallbackFolder = givenSettingsPath == null ? workFolder : null;
+
+        // the built-in folders are left out also when the settings are missing or wrong
+        _exclusions = new FolderExclusions(workFolder, Array.Empty<string>());
     }
 
     /// <summary>
@@ -73,23 +76,16 @@ internal sealed class UnstagedPolicies
     public string SharedFallbackFolder { get; }
 
     /// <summary>
-    /// Says to a discovery whether a path lies in a folder left out, and counts the file for <see cref="NoteExcluded" />; null
-    /// when the settings leave no folder out.
+    /// Says to a discovery whether a path lies in a folder left out, and counts the file for <see cref="NoteExcluded" />.
     /// </summary>
     public Func<string, bool> SkipExcluded
     {
-        get
-        {
-            if(_exclusions == null)
-                return null;
-
-            return LeavesOut;
-        }
+        get { return LeavesOut; }
     }
 
     /// <summary>
-    /// Reads the settings that are there, once, for the folders they leave out. Settings that are missing or wrong leave
-    /// nothing out; what is wrong with them is kept for <see cref="Load" />, because a review that finds nothing to judge
+    /// Reads the settings that are there, once, for the folders they leave out. Settings that are missing or wrong leave out the
+    /// built-in folders alone; what is wrong with them is kept for <see cref="Load" />, because a review that finds nothing to judge
     /// does not need them.
     /// </summary>
     public void ReadSettings()
@@ -109,7 +105,7 @@ internal sealed class UnstagedPolicies
             return;
         }
 
-        if(_present != null && _present.ExcludeFolders.Count > 0)
+        if(_present != null)
             _exclusions = new FolderExclusions(WorkFolder, _present.ExcludeFolders);
     }
 
@@ -121,7 +117,7 @@ internal sealed class UnstagedPolicies
     /// <returns>The identifier of the language, or null when none reads the path.</returns>
     public string LanguageIdOf(string path)
     {
-        if(IsExcluded(path))
+        if(_exclusions.ExcludesFile(path))
             return null;
 
         var language = ReviewLanguages.OwnerOf(_languages, path);
@@ -138,9 +134,6 @@ internal sealed class UnstagedPolicies
     public UnstagedChangeList WithoutExcluded(UnstagedChangeList changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
-
-        if(_exclusions == null)
-            return changes;
 
         var kept = new List<ChangedFile>(changes.Files.Count);
         var fingerprints = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -309,14 +302,9 @@ internal sealed class UnstagedPolicies
         run.ApplyPolicies(strictness, policy.ReadExemptions, rules, policy.ReadFileRules);
     }
 
-    private bool IsExcluded(string path)
-    {
-        return _exclusions != null && _exclusions.ExcludesFile(path);
-    }
-
     private bool LeavesOut(string path)
     {
-        if(!IsExcluded(path))
+        if(!_exclusions.ExcludesFile(path))
             return false;
 
         // git lists a nested repository as its folder, with a slash at the end, which is no file to count

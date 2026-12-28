@@ -217,7 +217,7 @@ public static class CodeAnalyzer
     /// of the whole folder with its own usings, as
     /// <see cref="AnalyzeFolder(string, ProjectContext, IReadOnlyList{ProjectFileText}, IReadOnlyList{RuleDefinition})" /> says.
     /// </remarks>
-    /// <param name="folder">The folder; a folder named bin or obj below it is left out.</param>
+    /// <param name="folder">The folder; a folder named .git, bin or obj below it is left out.</param>
     /// <param name="rules">The rules to judge, all of them, whatever their enabled flag: the caller passes the ones it wants.</param>
     /// <returns>
     /// The findings: the files in the ordinal order of their full paths, in each the rules in the order given and in each
@@ -257,7 +257,7 @@ public static class CodeAnalyzer
     /// its C# files, project files or shared build files is read, and when every folder is left out nothing is read and
     /// nothing is found.
     /// </remarks>
-    /// <param name="folder">The folder; a folder named bin or obj below it is left out.</param>
+    /// <param name="folder">The folder; a folder named .git, bin or obj below it is left out.</param>
     /// <param name="project">The project of the folder itself, as <see cref="ReadProject(string, IReadOnlyList{ProjectFileText})" /> read it, with the folders to leave out; null when nothing is known.</param>
     /// <param name="above">The texts of the nearest Directory.Build.props and Directory.Build.targets at or above the folder, never above the repository's folder; null for none.</param>
     /// <param name="rules">The rules to judge, all of them, whatever their enabled flag: the caller passes the ones it wants.</param>

@@ -478,9 +478,19 @@ dotnet_diagnostic.IDE0023.severity = none
 
 ## Excluded folders
 
-Every review leaves out the folders you list, such as a folder of generated code. The list is empty until you add to
-it. From the repository root, use these commands to manage `excludeFolders` in `commitfence.json`. They preserve other
-settings and use the standard file layout. Quote each pattern to prevent the shell from expanding it.
+Every review leaves out two kinds of folder: three that are always skipped, and the ones you list.
+
+**Always skipped.** Folders named `.git`, `bin` and `obj`, at any depth of the repository, hold what git and the build
+write. You do not list them, and no setting brings them back. This is so even when git tracks files in them: a file
+committed under `bin/`, for example, is not reviewed, and a change to it is neither checked nor blocked. Keep code that
+should be reviewed in a folder with another name. The whole name has to match, so `binary` is reviewed; capitals make no
+difference on Windows, and on Linux and macOS `Bin` is another folder and is reviewed. Folders above the repository do
+not count: a repository kept in a folder named `bin` is reviewed as usual.
+
+**The ones you list,** such as a folder of generated code. This saved list is empty until you add to it, and the three
+folders above are not shown in it. From the repository root, use these commands to manage `excludeFolders` in
+`commitfence.json`. They preserve other settings and use the standard file layout. Quote each pattern to prevent the
+shell from expanding it.
 
 ```
 commitfence settings exclude-folder "**/Generated"
@@ -496,8 +506,8 @@ commitfence settings include-folder "src/Generated"
 - `include-folder` removes the pattern exactly as it was saved; another saved pattern that covers the same folder stays.
   Adding a pattern already saved, or removing one that is not, changes nothing and says so.
 - `settings show` lists the saved patterns under the strictness; with none it prints what it always did.
-- The list applies to `review --all`, `--files`, `--staged`, `--unstaged`, `--push` and `--base`, to the Git hooks and to
-  every review in the app. A file in an excluded folder is left out even when `--files` names it.
+- Both kinds are left out of `review --all`, `--files`, `--staged`, `--unstaged`, `--push` and `--base`, of the Git hooks
+  and of every review in the app. A file in an excluded folder is left out even when `--files` names it.
 - Adding or removing a pattern leaves every other setting as it was, including a `requires` that the team supplied.
 
 ## Building

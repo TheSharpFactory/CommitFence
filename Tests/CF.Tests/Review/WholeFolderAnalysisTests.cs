@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using CF.Core.Ports;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -142,37 +143,59 @@ public sealed class WholeFolderAnalysisTests
     }
 
     /// <summary>
-    /// Files that git tracks under folders named bin and obj, which the analysis of a whole folder does not read, are judged
-    /// each on its own, in a review of the repository and of the folder that holds one, and the review says so.
+    /// Files that git tracks under folders named bin and obj are left out of a review of the repository, of the folder that
+    /// holds one and of that folder itself, without a setting that says so; only how many is said, and the file beside them
+    /// is judged.
     /// </summary>
     [Fact]
-    public void AFileTrackedUnderAFolderNamedBinOrObjIsJudged()
+    public void AFileTrackedUnderAFolderNamedBinOrObjIsLeftOut()
     {
-        var generator = ReviewSources.Class("Gen", ReviewSources.SignBad);
-        var model = ReviewSources.Class("Model", ReviewSources.Add, ReviewSources.SignBad);
+        var beside = ReviewSources.Class("Beside", ReviewSources.SignBad);
 
         using(var sandbox = new GitSandbox())
         {
-            var repository = sandbox.CreateRepository("whole-bin");
+            var repository = RepositoryWithTrackedOutput(sandbox, "whole-bin");
 
-            repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", ReviewSources.Class("Core", ReviewSources.SignOk)));
-            repository.Write("tools/bin/Gen.cs", generator);
-            repository.Write("obj/Model.cs", model);
-            repository.Git("add", "-f", "tools/bin/Gen.cs", "obj/Model.cs");
-            repository.Commit("a clean file and two breaches under folders a build writes to");
+            repository.Write("tools/binary/Beside.cs", beside);
+            repository.Commit("a breach beside the folders a build writes to");
 
             var whole = sandbox.RunProgram(repository.Folder, "review", "--all");
             var tools = sandbox.RunProgram(repository.Folder, "review", "--all", "tools");
+            var output = sandbox.RunProgram(repository.Folder, "review", "--all", "tools/bin");
 
-            Assert.True(whole.ExitCode == 1, $"Expected the review to block, but it exited with {whole.ExitCode}:{Environment.NewLine}{whole.Output}{whole.Error}");
-            Assert.Contains($"tools/bin/Gen.cs({ReviewSources.LineOf(generator, "if(x > 0)")},", whole.Output, StringComparison.Ordinal);
-            Assert.Contains($"obj/Model.cs({ReviewSources.LineOf(model, "if(x > 0)")},", whole.Output, StringComparison.Ordinal);
-            Assert.Equal(2, RuleHits.Count(whole.Output, "TEAM010"));
-            Assert.Contains("2 files are not among those the reading of the whole folder takes in, so they were judged one at a time", whole.Output, StringComparison.Ordinal);
+            AssertOnlyBreach(whole, $"tools/binary/Beside.cs({ReviewSources.LineOf(beside, "if(x > 0)")},");
+            Assert.Contains("2 files excluded by folder settings.", whole.Output, StringComparison.Ordinal);
+            AssertOnlyBreach(tools, $"tools/binary/Beside.cs({ReviewSources.LineOf(beside, "if(x > 0)")},");
+            Assert.Contains("1 file excluded by folder settings.", tools.Output, StringComparison.Ordinal);
+            AssertLeftOut(output, 1);
+        }
+    }
 
-            Assert.True(tools.ExitCode == 1, $"Expected the review to block, but it exited with {tools.ExitCode}:{Environment.NewLine}{tools.Output}{tools.Error}");
-            Assert.Contains($"tools/bin/Gen.cs({ReviewSources.LineOf(generator, "if(x > 0)")},", tools.Output, StringComparison.Ordinal);
-            Assert.Contains("tools/bin/Gen.cs is not among the files the reading of the whole folder takes in, so it was judged on its own", tools.Output, StringComparison.Ordinal);
+    /// <summary>
+    /// The same tracked files are left out when they are named, also with the settings file in another folder of the
+    /// repository, and when they are changed, staged or committed.
+    /// </summary>
+    [Fact]
+    public void AFileUnderAFolderNamedBinOrObjIsLeftOutWhenItIsNamedOrChanged()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = RepositoryWithTrackedOutput(sandbox, "named-bin");
+
+            repository.Write("config/commitfence.json", ReviewSources.Settings(ReviewSources.Team010));
+            repository.Commit("the same settings in a folder");
+
+            AssertLeftOut(sandbox.RunProgram(repository.Folder, "review", "--files", "tools/bin/Gen.cs", "obj/Model.cs"), 2);
+            AssertLeftOut(sandbox.RunProgram(repository.Folder, "review", "--files", "obj/Model.cs", "--settings", "config/commitfence.json"), 1);
+
+            repository.Write("obj/Model.cs", ReviewSources.Class("Model", ReviewSources.SignBad, ReviewSources.Add));
+            AssertLeftOut(sandbox.RunProgram(repository.Folder, "review", "--unstaged"), 1);
+
+            repository.Git("add", "-u");
+            AssertLeftOut(sandbox.RunProgram(repository.Folder, "review", "--staged"), 1);
+
+            repository.Commit("a change to a file a build writes");
+            AssertLeftOut(sandbox.RunProgram(repository.Folder, "review", "--base", "HEAD~1"), 1);
         }
     }
 
@@ -197,6 +220,38 @@ public sealed class WholeFolderAnalysisTests
             Assert.True(review.ExitCode == 0, $"Expected the review to pass, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
             Assert.Empty(Directory.GetDirectories(sandbox.DataFolder));
         }
+    }
+
+    /// <summary>
+    /// A committed project with a clean file, and a breach tracked under a folder named bin and under one named obj.
+    /// </summary>
+    private static SandboxRepository RepositoryWithTrackedOutput(GitSandbox sandbox, string name)
+    {
+        var repository = sandbox.CreateRepository(name);
+
+        repository.WriteProject(ReviewSources.Settings(ReviewSources.Team010), new FileText("src/Core.cs", ReviewSources.Class("Core", ReviewSources.SignOk)));
+        repository.Write("tools/bin/Gen.cs", ReviewSources.Class("Gen", ReviewSources.SignBad));
+        repository.Write("obj/Model.cs", ReviewSources.Class("Model", ReviewSources.SignBad));
+        repository.Git("add", "-f", "tools/bin/Gen.cs", "obj/Model.cs");
+        repository.Commit("a clean file and two breaches under folders a build writes to");
+
+        return repository;
+    }
+
+    private static void AssertOnlyBreach(ProcessResult review, string place)
+    {
+        Assert.True(review.ExitCode == 1, $"Expected the review to block, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
+        Assert.Contains(place, review.Output, StringComparison.Ordinal);
+        Assert.Equal(1, RuleHits.Count(review.Output, "TEAM010"));
+    }
+
+    private static void AssertLeftOut(ProcessResult review, int count)
+    {
+        var note = count == 1 ? "1 file excluded by folder settings." : $"{count} files excluded by folder settings.";
+
+        Assert.True(review.ExitCode == 0, $"Expected the review to pass, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
+        Assert.Contains(note, review.Output, StringComparison.Ordinal);
+        Assert.Equal(0, RuleHits.Count(review.Output, "TEAM010"));
     }
 
     private static string RouteOver(string parameter, string label)

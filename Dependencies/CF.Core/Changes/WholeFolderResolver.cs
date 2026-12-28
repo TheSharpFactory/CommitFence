@@ -17,7 +17,8 @@ namespace CF.Core.Changes;
 /// a second project in the same folder is judged too. Git says which files there are; their content is what the working
 /// folder holds, which the review reads where it lies. A target written in other letters than the tracked folder is taken
 /// for it when exactly one tracked folder or project file differs from it in case alone. A target that is a link, or lies
-/// behind one, is the folder the link ends at when that is inside the working folder, and is refused when it is not.
+/// behind one, is the folder the link ends at when that is inside the working folder, and is refused when it is not; the
+/// change set then keeps the path it was named by, so that the review can tell a folder left out by that path.
 /// </remarks>
 internal sealed class WholeFolderResolver
 {
@@ -63,9 +64,20 @@ internal sealed class WholeFolderResolver
             Folder = target.Folder,
             Paths = target.Paths
         };
-        var changeSet = _builder.BuildWhole(request);
+        var changeSet = _builder.BuildWhole(request).WithCommit(commit);
 
-        return changeSet.WithCommit(commit);
+        return PassesThroughALink(targetPath, relative) ? changeSet.WithLinkedTarget(targetPath) : changeSet;
+    }
+
+    // git names a current folder that is a link by its target, so the path as it was named is compared, not the one git gives
+    private bool PassesThroughALink(string targetPath, string relative)
+    {
+        if(targetPath.Length == 0)
+            return false;
+
+        var end = Path.GetFullPath(relative, _repository.WorkFolder);
+
+        return !string.Equals(Path.TrimEndingDirectorySeparator(end), Path.TrimEndingDirectorySeparator(targetPath), StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -6,7 +6,8 @@ using Xunit;
 namespace CF.Tests.Review;
 
 /// <summary>
-/// The folders a review leaves out: literal folder paths and folders at any depth, matched on whole path segments.
+/// The folders a review leaves out: .git, bin and obj always, and the literal folder paths and folders at any depth that the
+/// settings name, matched on whole path segments.
 /// </summary>
 public sealed class FolderExclusionsTests
 {
@@ -88,17 +89,61 @@ public sealed class FolderExclusionsTests
     }
 
     /// <summary>
-    /// No patterns leave nothing out: there is no folder left out by default.
+    /// A built-in folder is left out at any depth with everything under it, without a pattern and beside one of the settings.
+    /// </summary>
+    /// <param name="folder">The name of the built-in folder.</param>
+    [Theory]
+    [InlineData(".git")]
+    [InlineData("bin")]
+    [InlineData("obj")]
+    public void ABuiltInFolderIsLeftOutAtAnyDepthWithAndWithoutPatterns(string folder)
+    {
+        var choices = new FolderExclusions[] { Exclusions(), Exclusions("src/gen") };
+
+        foreach(var exclusions in choices)
+        {
+            Assert.True(exclusions.ExcludesFile(folder + "/a.cs"));
+            Assert.True(exclusions.ExcludesFile("src/App/" + folder + "/Debug/a.cs"));
+            Assert.True(exclusions.ExcludesFolder(Path.Combine(Repository, folder)));
+            Assert.True(exclusions.ExcludesFolder(Path.Combine(Repository, "src", folder, "Debug")));
+        }
+
+        Assert.True(choices[1].ExcludesFile("src/gen/a.cs"));
+        Assert.True(FolderExclusions.IsBuiltInFolder(folder));
+    }
+
+    /// <summary>
+    /// Only a folder with exactly the built-in name is left out: a longer or shorter name, and a file of that name, are kept.
     /// </summary>
     [Fact]
-    public void NoPatternsLeaveNothingOut()
+    public void AFolderNamedLikeABuiltInOneAndAFileOfItsNameAreKept()
     {
         var exclusions = Exclusions();
 
-        Assert.False(exclusions.ExcludesFile("bin/a.cs"));
-        Assert.False(exclusions.ExcludesFile("obj/a.cs"));
         Assert.False(exclusions.ExcludesFile("a.cs"));
-        Assert.False(exclusions.ExcludesFolder(Path.Combine(Repository, "bin")));
+        Assert.False(exclusions.ExcludesFile("binary/a.cs"));
+        Assert.False(exclusions.ExcludesFile("src/objects/a.cs"));
+        Assert.False(exclusions.ExcludesFile(".github/a.cs"));
+        Assert.False(exclusions.ExcludesFile("git/a.cs"));
+        Assert.False(exclusions.ExcludesFile("tools/bin"));
+        Assert.False(FolderExclusions.IsBuiltInFolder("binary"));
+        Assert.False(FolderExclusions.IsBuiltInFolder("build"));
+        Assert.False(FolderExclusions.IsBuiltInFolder(string.Empty));
+    }
+
+    /// <summary>
+    /// A repository that itself lies below a folder with a built-in name is reviewed: only the folders inside it are compared.
+    /// </summary>
+    [Fact]
+    public void ARepositoryBelowABuiltInNameIsNotLeftOut()
+    {
+        var repository = Path.Combine(Parent, "bin", "repo");
+        var exclusions = new FolderExclusions(repository, Array.Empty<string>());
+
+        Assert.False(exclusions.ExcludesFolder(repository));
+        Assert.False(exclusions.ExcludesFolder(Path.Combine(repository, "src")));
+        Assert.False(exclusions.ExcludesFolder(Path.Combine(Parent, "obj")));
+        Assert.True(exclusions.ExcludesFolder(Path.Combine(repository, "src", "obj")));
     }
 
     /// <summary>
@@ -107,11 +152,11 @@ public sealed class FolderExclusionsTests
     [Fact]
     public void AnAbsoluteFolderIsMatchedFromTheTop()
     {
-        var exclusions = Exclusions("build", "**/obj");
+        var exclusions = Exclusions("build", "**/out");
 
         Assert.True(exclusions.ExcludesFolder(Path.Combine(Repository, "build")));
         Assert.True(exclusions.ExcludesFolder(Path.Combine(Repository, "build", "x") + Path.DirectorySeparatorChar));
-        Assert.True(exclusions.ExcludesFolder(Path.Combine(Repository, "src", "App", "obj")));
+        Assert.True(exclusions.ExcludesFolder(Path.Combine(Repository, "src", "App", "out")));
         Assert.False(exclusions.ExcludesFolder(Path.Combine(Repository, "src", "build")));
         Assert.False(exclusions.ExcludesFolder(Repository));
     }
@@ -135,11 +180,13 @@ public sealed class FolderExclusionsTests
     [Fact]
     public void CaseCountsExceptOnWindows()
     {
-        var exclusions = Exclusions("Build", "**/Obj");
+        var exclusions = Exclusions("Build", "**/Out");
         var windows = OperatingSystem.IsWindows();
 
         Assert.Equal(windows, exclusions.ExcludesFile("build/a.cs"));
-        Assert.Equal(windows, exclusions.ExcludesFile("src/obj/a.cs"));
+        Assert.Equal(windows, exclusions.ExcludesFile("src/out/a.cs"));
+        Assert.Equal(windows, exclusions.ExcludesFile("src/Obj/a.cs"));
+        Assert.Equal(windows, FolderExclusions.IsBuiltInFolder("BIN"));
         Assert.Equal(windows, exclusions.ExcludesFolder(Path.Combine(Repository.ToUpperInvariant(), "Build")));
         Assert.True(exclusions.ExcludesFile("Build/a.cs"));
     }

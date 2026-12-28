@@ -30,6 +30,7 @@ public sealed class ChangeSet
         RuleFilesChanged = source.RuleFilesChanged;
         Note = source.Note;
         WholeFolder = source.WholeFolder;
+        LinkedTarget = source.LinkedTarget;
         Commit = source.Commit;
         Origin = source.Origin;
     }
@@ -83,6 +84,12 @@ public sealed class ChangeSet
     public string WholeFolder { get; private init; }
 
     /// <summary>
+    /// The full path the target of a whole review was named by, when a link on the way led from it to
+    /// <see cref="WholeFolder" />; null when there is none.
+    /// </summary>
+    public string LinkedTarget { get; private init; }
+
+    /// <summary>
     /// The full id of the commit this change set is about, resolved once when it was taken: the commit the index is compared
     /// with for a staged review, the commit read for a whole review, the head of a range and the tip of a pushed ref; empty
     /// when there is none.
@@ -126,6 +133,16 @@ public sealed class ChangeSet
     public ChangeSet WithCommit(string commit)
     {
         return new ChangeSet(this) { Commit = commit };
+    }
+
+    /// <summary>
+    /// The same change set, naming the path its folder was reached by through a link.
+    /// </summary>
+    /// <param name="targetPath">The full path the target was named by.</param>
+    /// <returns>A copy of this change set that names the path.</returns>
+    public ChangeSet WithLinkedTarget(string targetPath)
+    {
+        return new ChangeSet(this) { LinkedTarget = targetPath };
     }
 
     /// <summary>

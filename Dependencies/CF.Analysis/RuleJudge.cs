@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using CF.Analysis.Catalog.Types;
 using CF.Core.Code;
 using CF.Core.Findings;
 using CF.Core.Rules;
@@ -13,21 +14,41 @@ namespace CF.Analysis;
 /// <remarks>
 /// A rule is judged only on the artifacts of its type that have every property its conditions name: an artifact the
 /// compiler had no answer for, or one that cannot have the property (a fragment has no file name), is not judged and
-/// gives no finding and no exception. The same finding is reported once in a file.
+/// gives no finding and no exception. The same finding is reported once in a file. The judge keeps nothing of a file, so
+/// several files may be judged at the same time.
 /// </remarks>
 internal sealed class RuleJudge
 {
     private static string LanguageId { get; } = "csharp";
 
     private readonly List<JudgedRule> _rules = new List<JudgedRule>();
+    private readonly bool _asksIfNeededAsConstant;
 
     public RuleJudge(IReadOnlyList<RuleDefinition> rules)
     {
         foreach(var rule in rules)
         {
-            if(string.CompareOrdinal(rule.Language, LanguageId) == 0)
-                _rules.Add(new JudgedRule(rule));
+            if(string.CompareOrdinal(rule.Language, LanguageId) != 0)
+                continue;
+
+            var judged = new JudgedRule(rule);
+
+            _rules.Add(judged);
+
+            if(AsksIfNeededAsConstant(judged))
+                _asksIfNeededAsConstant = true;
         }
+    }
+
+    /// <summary>
+    /// Whether a file can be judged only after every file of the folder was walked: it has a const field, and a rule asks
+    /// whether one is needed as a constant, which another file may tell.
+    /// </summary>
+    /// <param name="file">The walked file.</param>
+    /// <returns>True when the file waits for the others.</returns>
+    public bool WaitsForAllFiles(WalkedFile file)
+    {
+        return _asksIfNeededAsConstant && file.ConstFields.Count > 0;
     }
 
     /// <summary>
@@ -57,6 +78,17 @@ internal sealed class RuleJudge
         }
 
         return reported;
+    }
+
+    private static bool AsksIfNeededAsConstant(JudgedRule judged)
+    {
+        foreach(var name in judged.PropertyNames)
+        {
+            if(string.CompareOrdinal(name, FieldType.NeededAsConstant) == 0)
+                return true;
+        }
+
+        return false;
     }
 
     private static Dictionary<string, List<Artifact>> GroupByType(IReadOnlyList<Artifact> artifacts)

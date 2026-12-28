@@ -7,8 +7,8 @@ using CF.Core.Code;
 namespace CF.Analysis;
 
 /// <summary>
-/// The artifacts and the style findings of the files of one folder, read at the same time: each file has its own place in
-/// the result, so the order of the result does not depend on the order of the work.
+/// The walked files of one folder with their rule findings and their style findings, read at the same time: each file has
+/// its own place in the result, so the order of the result does not depend on the order of the work.
 /// </summary>
 internal sealed class FolderArtifacts
 {
@@ -38,7 +38,7 @@ internal sealed class FolderArtifacts
         _failures = new Exception[paths.Count];
     }
 
-    /// <summary>The walked files, in the order of the paths.</summary>
+    /// <summary>The walked files, in the order of the paths: each is judged by the rules, unless it waits for the other files.</summary>
     public IReadOnlyList<WalkedFile> Files
     {
         get { return _files; }
@@ -75,7 +75,7 @@ internal sealed class FolderArtifacts
         }
     }
 
-    // both answers come from the one model of the file, which is not kept
+    // the rule findings and the style findings come from the one model of the file, which is not kept
     private void WalkFile(int index)
     {
         var path = _paths[index];
@@ -85,7 +85,13 @@ internal sealed class FolderArtifacts
 
         _projectFolders.TryGetValue(path, out var projectFolder);
 
-        _files[index] = FileWalking.Walk(model, new FileWalk { Path = path, NamedPath = path.Replace('\\', '/'), ProjectFolder = projectFolder, JoinsConstFields = true });
+        var walked = FileWalking.Walk(model, new FileWalk { Path = path, NamedPath = path.Replace('\\', '/'), ProjectFolder = projectFolder, JoinsConstFields = true });
+
+        // judged now, so that the artifacts of the file are not kept until the last file is walked
+        if(!_checks.RuleJudge.WaitsForAllFiles(walked))
+            walked = walked.Judged(_checks.RuleJudge.Judge(walked));
+
+        _files[index] = walked;
 
         var review = _checks.StyleReviewOf(path);
 

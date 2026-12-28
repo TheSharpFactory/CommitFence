@@ -38,13 +38,13 @@ internal sealed class FolderChecks
     {
         ArgumentNullException.ThrowIfNull(rules);
 
-        Rules = rules;
+        RuleJudge = new RuleJudge(rules);
         _options = options;
         _findings = findings;
     }
 
-    /// <summary>The team's rules.</summary>
-    public IReadOnlyList<RuleDefinition> Rules { get; }
+    /// <summary>What judges each file by the team's rules, the one judge of the whole folder; files may be judged at the same time.</summary>
+    public RuleJudge RuleJudge { get; }
 
     /// <summary>
     /// Whether a body in one of the files taken was left alone only because the file's model could not prove that the change

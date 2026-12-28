@@ -11,6 +11,18 @@ namespace CF.Tests.Review;
 /// </summary>
 public sealed class WholeFolderAnalysisTests
 {
+    private static string ConstOnlyWhereNeeded { get; } = /*lang=json,strict*/ """
+        {
+            "id": "CONST1",
+            "language": "csharp",
+            "for": "field",
+            "severity": "block",
+            "title": "A const field only where the language needs a constant",
+            "where": { "isConst": true },
+            "require": { "neededAsConstant": true }
+        }
+        """;
+
     /// <summary>
     /// A file that does not parse beside a file with a breach: the first is reported as not read, the second is judged, and
     /// the review says the files were judged one at a time.
@@ -95,6 +107,37 @@ public sealed class WholeFolderAnalysisTests
             Assert.Contains($"src/Limits.cs({ReviewSources.LineOf(limits, "Free")},", review.Output, StringComparison.Ordinal);
             Assert.Equal(1, RuleHits.Count(review.Output, "CR19-1"));
             Assert.DoesNotContain("Needed", review.Output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// A case label needs a const field of a second file, whose initializer names a const field of a third: a rule that
+    /// requires a const field to be needed reports only the one nothing needs, and a breach of another rule is reported once
+    /// in the file with the case label and once in a file with const fields.
+    /// </summary>
+    [Fact]
+    public void ANeedForAConstantReachesThroughTheConstFieldsOfOtherFiles()
+    {
+        var lowest = ReviewSources.Class("Lowest", "public const int Start = 1;", "public const int Unused = 2;", ReviewSources.SignBad);
+        var middle = ReviewSources.Class("Middle", "public const int Next = Lowest.Start + 1;");
+        var picker = ReviewSources.Class("Picker", PickBy("Middle.Next"), ReviewSources.SignBad);
+
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("whole-const-chain");
+
+            repository.WriteProject(ReviewSources.Settings(ConstOnlyWhereNeeded, ReviewSources.Team010), new FileText("src/Lowest.cs", lowest), new FileText("src/Middle.cs", middle), new FileText("src/Picker.cs", picker));
+            repository.Commit("const fields that need one another across files");
+
+            var review = sandbox.RunProgram(repository.Folder, "review", "--all");
+
+            Assert.True(review.ExitCode == 1, $"Expected the review to block, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
+            Assert.Contains($"src/Lowest.cs({ReviewSources.LineOf(lowest, "Unused")},5): error CONST1:", review.Output, StringComparison.Ordinal);
+            Assert.Equal(1, RuleHits.Count(review.Output, "CONST1"));
+
+            Assert.Contains($"src/Lowest.cs({ReviewSources.LineOf(lowest, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
+            Assert.Contains($"src/Picker.cs({ReviewSources.LineOf(picker, "if(x > 0)")},", review.Output, StringComparison.Ordinal);
+            Assert.Equal(2, RuleHits.Count(review.Output, "TEAM010"));
         }
     }
 

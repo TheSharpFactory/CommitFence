@@ -330,7 +330,8 @@ public static class CodeAnalyzer
         }
     }
 
-    // in the order of the paths, each file's rule findings and then its style findings
+    // judges the files that waited for all the others, and gives the findings in the order of the paths, each file's rule
+    // findings and then its style findings
     private static FolderAnalysis Judge(IReadOnlyList<string> paths, FolderChecks checks, IReadOnlyList<ProjectNote> notes)
     {
         var files = new List<WalkedFile>(paths.Count);
@@ -342,12 +343,13 @@ public static class CodeAnalyzer
 
         ConstNeeds.Answer(files);
 
-        var judge = new RuleJudge(checks.Rules);
         var findings = new List<Finding>();
 
         for(var i = 0; i < files.Count; i++)
         {
-            findings.AddRange(judge.Judge(files[i]));
+            var file = files[i];
+
+            findings.AddRange(file.Findings == null ? checks.RuleJudge.Judge(file) : file.Findings);
             findings.AddRange(checks.StyleFindingsOf(paths[i]));
         }
 

@@ -1,5 +1,6 @@
 using System.Threading;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CF.Analysis.Facts;
@@ -10,10 +11,14 @@ namespace CF.Analysis.Facts;
 /// </summary>
 internal sealed class UseCollector
 {
+    private readonly SemanticModel _model;
+    private readonly CancellationToken _cancellation;
     private readonly ResolvedUses _resolved;
 
     public UseCollector(SemanticModel model, CancellationToken cancellation)
     {
+        _model = model;
+        _cancellation = cancellation;
         Uses = new UseFactWriter(model, cancellation);
         Constants = new ConstFactWriter(model, cancellation);
         _resolved = new ResolvedUses(model, Uses, cancellation);
@@ -38,8 +43,10 @@ internal sealed class UseCollector
     {
         if(node is SimpleNameSyntax name)
         {
-            Uses.Add(name);
-            Constants.Add(name);
+            var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol;
+
+            Uses.Add(name, symbol);
+            Constants.Add(name, symbol);
         }
 
         if(node is PredefinedTypeSyntax type)

@@ -106,12 +106,12 @@ internal sealed class UseFactWriter
     }
 
     /// <summary>Records the target and spelling of a simple name.</summary>
-    public void Add(SimpleNameSyntax name)
+    /// <param name="name">The name.</param>
+    /// <param name="symbol">What the compiler says the name refers to; null when it says nothing.</param>
+    public void Add(SimpleNameSyntax name, ISymbol symbol)
     {
         if(name.FirstAncestorOrSelf<UsingDirectiveSyntax>() != null)
             return;
-
-        var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol;
 
         AddTarget(TargetOf(symbol, name.SpanStart), name, name.SpanStart, UsePlace.Written(name.Identifier.Text));
     }

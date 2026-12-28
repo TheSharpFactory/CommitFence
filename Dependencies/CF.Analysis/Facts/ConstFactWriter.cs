@@ -63,10 +63,10 @@ internal sealed class ConstFactWriter
     }
 
     /// <summary>Takes in a simple name: when it names a const field where a constant is needed, that field is kept as needed.</summary>
-    public void Add(SimpleNameSyntax name)
+    /// <param name="name">The name.</param>
+    /// <param name="symbol">What the compiler says the name refers to; null when it says nothing.</param>
+    public void Add(SimpleNameSyntax name, ISymbol symbol)
     {
-        var symbol = _model.GetSymbolInfo(name, _cancellation).Symbol;
-
         if(symbol == null)
             symbol = FindInFixedBuffer(name);
 

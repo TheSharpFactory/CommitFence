@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0.35 - 2026-12-28
+- Reduce allocations when C# reviews encounter the same symbol repeatedly
+  Look up the enclosing member and target in a per-file dictionary before
+  building a string key. Reuse the existing locations for repeated uses.
+  Keep the sorted text lookup for new pairs so that distinct symbols with
+  the same description still group together. Record every position and
+  preserve the order of findings, including the handling of tuples.
+- Reduce memory use during reviews by sharing immutable values
+  Reuse the two Boolean PropertyValue instances when recording rule facts.
+  Use an empty array for artifacts with no dependent source spans so each
+  such artifact no longer needs its own empty list.
+  Keep the value comparison and reach behavior unchanged. Full-folder
+  reviews produced identical reports across the measured runs.
+
 ## 1.0.0.34 - 2026-12-28
 - Reduce memory use and startup time for C# reviews
   Build Roslyn compilations directly from the captured source texts and

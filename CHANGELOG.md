@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0.34 - 2026-12-28
+- Reduce memory use and startup time for C# reviews
+  Build Roslyn compilations directly from the captured source texts and
+  SDK references. Remove the Workspaces dependency and its service setup
+  from the shared analysis library used by the CLI and desktop app.
+  Parse folder sources in parallel while preserving their order. Reuse
+  the declaration compilation when adding global usings and keep named
+  files isolated. Preserve script handling and the model used by fixes.
+  Remove workspace disposal from the callers and tests. Keep all existing
+  assertions for file identity and reference resolution.
+
 ## 1.0.0.33 - 2026-12-27
 - Install .NET 11 before updating the CommitFence CLI
   The CLI now uses the installed .NET 11 runtime on Windows, Linux and macOS.

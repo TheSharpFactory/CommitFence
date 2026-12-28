@@ -8,6 +8,9 @@ namespace CF.Core.Code;
 /// </summary>
 public sealed class PropertyValue : IEquatable<PropertyValue>
 {
+    private static readonly PropertyValue _true = new PropertyValue(PropertyValueType.Boolean, string.Empty, 0, true);
+    private static readonly PropertyValue _false = new PropertyValue(PropertyValueType.Boolean, string.Empty, 0, false);
+
     private PropertyValue(PropertyValueType type, string text, long number, bool flag)
     {
         Type = type;
@@ -63,7 +66,7 @@ public sealed class PropertyValue : IEquatable<PropertyValue>
     /// <returns>A boolean <see cref="PropertyValue"/> holding <paramref name="flag"/>.</returns>
     public static PropertyValue FromBoolean(bool flag)
     {
-        return new PropertyValue(PropertyValueType.Boolean, string.Empty, 0, flag);
+        return flag ? _true : _false;
     }
 
     /// <inheritdoc />

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace CF.Core.Code;
@@ -55,6 +56,6 @@ public sealed class ArtifactReach
     /// <returns>An <see cref="ArtifactReach"/> covering only <paramref name="own"/>.</returns>
     public static ArtifactReach OfSpan(SourceSpan own)
     {
-        return new ArtifactReach(own, new List<SourceSpan>(), null);
+        return new ArtifactReach(own, Array.Empty<SourceSpan>(), null);
     }
 }

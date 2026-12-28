@@ -27,6 +27,7 @@ internal sealed class UseFactWriter
     private readonly SemanticModel _model;
     private readonly CancellationToken _cancellation;
     private readonly SortedDictionary<string, UsePlaces> _uses = new SortedDictionary<string, UsePlaces>(StringComparer.Ordinal);
+    private readonly Dictionary<UseKey, UsePlaces> _placesOf = new Dictionary<UseKey, UsePlaces>();
     private readonly Dictionary<ISymbol, UseTarget> _targets = new Dictionary<ISymbol, UseTarget>(SymbolEqualityComparer.Default);
     private readonly Dictionary<ISymbol, string> _memberTexts = new Dictionary<ISymbol, string>(SymbolEqualityComparer.Default);
 
@@ -287,6 +288,29 @@ internal sealed class UseFactWriter
             return;
 
         var enclosing = FindEnclosingMember(scope);
+        var use = new UseKey(enclosing, target);
+
+        if(!_placesOf.TryGetValue(use, out var places))
+        {
+            places = PlacesOf(enclosing, target);
+            _placesOf.Add(use, places);
+        }
+
+        if(target.IsTuple)
+        {
+            places.AddTuple(position, place, StartsTuple(scope, position));
+        }
+        else
+        {
+            places.Add(position, place);
+        }
+    }
+
+    /// <summary>
+    /// The places of a use met for the first time. Different symbols can have the same text: they are one use.
+    /// </summary>
+    private UsePlaces PlacesOf(ISymbol enclosing, UseTarget target)
+    {
         var enclosingNamespace = enclosing == null ? null : enclosing.ContainingNamespace;
         var key = FactText.Join(
             "U",
@@ -305,14 +329,7 @@ internal sealed class UseFactWriter
             _uses[key] = places;
         }
 
-        if(target.IsTuple)
-        {
-            places.AddTuple(position, place, StartsTuple(scope, position));
-        }
-        else
-        {
-            places.Add(position, place);
-        }
+        return places;
     }
 
     private static bool StartsTuple(SyntaxNode scope, int position)

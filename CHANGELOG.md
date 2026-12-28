@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0.36 - 2026-12-28
+- Reduce peak memory during whole-folder C# reviews
+  Evaluate rules as each file finishes its existing parallel walk so the
+  review can release intermediate analysis data while other files run.
+  Keep findings in path order with each file's style findings last.
+  Retain constant references and chains across files. When a rule asks
+  whether a field must be constant, defer files declaring constants until
+  the folder has resolved those references. Cover a three-file dependency
+  chain and an unused constant through the CLI.
+
 ## 1.0.0.35 - 2026-12-28
 - Reduce allocations when C# reviews encounter the same symbol repeatedly
   Look up the enclosing member and target in a per-file dictionary before

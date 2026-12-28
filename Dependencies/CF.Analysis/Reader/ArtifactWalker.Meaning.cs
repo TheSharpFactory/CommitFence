@@ -64,9 +64,11 @@ internal sealed partial class ArtifactWalker
 
         foreach(var group in _collector.Uses.Groups())
         {
+            var properties = new UsageProperties(group.Target);
+
             foreach(var spot in group.Spots)
             {
-                _artifacts.Add(CreateUsage(group.Target, spot));
+                _artifacts.Add(CreateUsage(properties.Of(spot.Detail), spot));
             }
         }
     }
@@ -160,18 +162,8 @@ internal sealed partial class ArtifactWalker
             properties.Meaning(ConstructType.MemberKind, member);
     }
 
-    private Artifact CreateUsage(UseTarget target, UseSpot spot)
+    private Artifact CreateUsage(IReadOnlyList<Property> properties, UseSpot spot)
     {
-        var properties = new PropertyList()
-            .Meaning(CSharpNames.Target, target.Used)
-            .Meaning(CSharpNames.TargetType, target.TypeName)
-            .Meaning(CSharpNames.TargetAssembly, target.Assembly)
-            .Meaning(UsageType.WrittenName, spot.Detail.WrittenName)
-            .Meaning(UsageType.IsCall, spot.Detail.IsCall)
-            .Meaning(UsageType.TypeArguments, spot.Detail.TypeArguments)
-            .Meaning(UsageType.PassedParameterTypes, spot.Detail.PassedParameterTypes)
-            .ToList();
-
         var span = new SourceSpan(spot.Line, spot.Column, spot.Line, spot.Column);
 
         return new Artifact

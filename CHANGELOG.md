@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0.33 - 2026-12-27
+- Install .NET 11 before updating the CommitFence CLI
+  The CLI now uses the installed .NET 11 runtime on Windows, Linux and macOS.
+  The .NET 11 SDK includes that runtime. Install it before updating, including
+  on machines that use Git hooks or the CLI shipped with the desktop app.
+  Earlier updaters can replace a working CLI without checking for .NET 11.
+  The desktop app itself still includes its runtime.
+  Ship one smaller single-file CLI per platform. The CLI in the desktop
+  download is the same binary. Both installer scripts verify the signature
+  and checksum and start the downloaded program before replacing files.
+  If you installed the separate lightweight Linux CLI, run
+  scripts/install-commitfence.sh --dir <existing-folder> once without
+  --lightweight. Future updates select the standard download for the
+  platform the CLI was built for and the contents of its install folder.
+
 ## 1.0.0.32 - 2026-12-27
 - Honor saved folder exclusions in every review
   Apply excludeFolders to named files, staged and unstaged changes, pushes

@@ -9,6 +9,13 @@ verifies SHA256SUMS.txt with CommitFence's public key, checks the archive's
 SHA-256 checksum, unpacks it, appends the folder to
 GITHUB_PATH when set, and prints the install folder and reported version.
 
+The CLI needs the .NET 11 runtime (a .NET 11 SDK includes it) for the same
+architecture as Windows. To review C# code it also needs the .NET SDK (for its
+reference assemblies) and Git. When .NET is in a folder of its own choosing, set
+DOTNET_ROOT to that folder. The new CLI is started once before it replaces
+anything; if it cannot start, nothing is installed and an earlier install stays
+as it was.
+
 .PARAMETER Version
 Optional release version (for example 1.0.0.8). Defaults to the latest release.
 
@@ -177,7 +184,55 @@ function Find-ExpectedHash {
     return $null
 }
 
+function Test-ProgramStart {
+    param([string]$ProgramPath)
+
+    # what the program writes to the error stream is its answer here, not an error of this script
+    $ErrorActionPreference = 'Continue'
+    $PSNativeCommandUseErrorActionPreference = $false
+    try {
+        $output = (& $ProgramPath --version 2>&1 | ForEach-Object { "$_" } | Out-String).Trim()
+        $started = $LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($output)
+    }
+    catch {
+        $output = $_.Exception.Message
+        $started = $false
+    }
+
+    return [pscustomobject]@{ Started = $started; Output = $output }
+}
+
+function Get-StartProblem {
+    param(
+        [string]$ProgramOutput,
+        [string]$TargetDir
+    )
+
+    $runtimes = @()
+    if (Get-Command -Name 'dotnet' -CommandType Application -ErrorAction SilentlyContinue) {
+        $runtimes = @(& dotnet --list-runtimes 2>$null | Where-Object { $_.StartsWith('Microsoft.NETCore.App ', [System.StringComparison]::Ordinal) })
+    }
+    $runtimeList = if ($runtimes.Count -eq 0) { 'none found by the dotnet command on PATH' } else { $runtimes -join "`n" }
+    $dotnetRoot = if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) { 'not set' } else { $env:DOTNET_ROOT }
+    $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+    $programLines = (@($ProgramOutput -split "`r?`n") | Select-Object -First 6) -join "`n"
+
+    return @(
+        "The new CommitFence CLI cannot start on this machine. Nothing was installed and $TargetDir was left as it was."
+        "It needs the .NET 11 runtime (Microsoft.NETCore.App 11.x) for Windows $arch. The .NET 11 SDK includes it:"
+        'https://dotnet.microsoft.com/download/dotnet/11.0'
+        'If .NET 11 is not in its usual folder (Program Files\dotnet), set DOTNET_ROOT to the folder that holds dotnet.exe'
+        'and run this script again. CommitFence needs the same DOTNET_ROOT every time it runs.'
+        "DOTNET_ROOT: $dotnetRoot"
+        ".NET runtimes: $runtimeList"
+        "The program said: $programLines"
+    ) -join "`n"
+}
+
 $stagingDir = ''
+$probeDir = ''
+$createdTarget = ''
+$installed = $false
 
 try {
     $packageName = Get-PackageName
@@ -221,38 +276,66 @@ try {
         throw 'The unpacked archive does not contain commitfence.exe. Nothing was installed.'
     }
 
+    $isNewTarget = -not (Test-Path -LiteralPath $targetDir)
     New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
     $resolvedDir = (Resolve-Path -LiteralPath $targetDir).Path
+    if ($isNewTarget) {
+        $createdTarget = $resolvedDir
+    }
 
-    # Remove the previous licenses folder before copying so stale files do not remain.
+    # The new CLI is staged inside the target folder and started once there, the way it will run after the install,
+    # before anything already installed is replaced.
+    $probeDir = Join-Path $resolvedDir ('.commitfence-install-' + [System.Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $probeDir | Out-Null
+    Get-ChildItem -LiteralPath $unpackDir -Force | Copy-Item -Destination $probeDir -Recurse -Force
+
+    $probe = Test-ProgramStart -ProgramPath (Join-Path $probeDir 'commitfence.exe')
+    if (-not $probe.Started) {
+        throw (Get-StartProblem -ProgramOutput $probe.Output -TargetDir $resolvedDir)
+    }
+
+    # The program goes first: when it cannot be replaced (an older copy is running), the earlier install is still whole.
+    $exePath = Join-Path $resolvedDir 'commitfence.exe'
+    try {
+        [System.IO.File]::Move((Join-Path $probeDir 'commitfence.exe'), $exePath, $true)
+    }
+    catch {
+        throw "Cannot replace $exePath. Close every running commitfence and try again. Nothing was installed. $($_.Exception.Message)"
+    }
+    $installed = $true
+
+    # Remove the previous licenses folder before moving the new one so stale files do not remain.
     $existingLicenses = Join-Path $resolvedDir 'licenses'
     if (Test-Path -LiteralPath $existingLicenses) {
         Remove-Item -LiteralPath $existingLicenses -Recurse -Force
     }
 
-    Get-ChildItem -LiteralPath $unpackDir -Force | Copy-Item -Destination $resolvedDir -Recurse -Force
+    Get-ChildItem -LiteralPath $probeDir -Force | Move-Item -Destination $resolvedDir -Force
 
-    $exePath = Join-Path $resolvedDir 'commitfence.exe'
-    if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
-        throw "Installation into $resolvedDir did not leave commitfence.exe in place."
+    $final = Test-ProgramStart -ProgramPath $exePath
+    if (-not $final.Started) {
+        throw "Installed to $resolvedDir, but running commitfence.exe --version failed: $($final.Output)"
     }
 
     if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_PATH)) {
         Add-Content -LiteralPath $env:GITHUB_PATH -Value $resolvedDir -Encoding utf8
     }
 
-    $reportedVersion = (& $exePath --version | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($reportedVersion)) {
-        throw "Installed to $resolvedDir, but running commitfence.exe --version failed."
-    }
-
-    Write-Output "Installed CommitFence $reportedVersion to $resolvedDir"
+    Write-Output "Installed CommitFence $($final.Output) to $resolvedDir"
 }
 catch {
     [Console]::Error.WriteLine("Error: $($_.Exception.Message)")
     exit 1
 }
 finally {
+    if (-not [string]::IsNullOrWhiteSpace($probeDir) -and (Test-Path -LiteralPath $probeDir)) {
+        Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    # a folder this run created for an install that did not happen is removed again, when it is still empty
+    if (-not $installed -and -not [string]::IsNullOrWhiteSpace($createdTarget) -and
+        @(Get-ChildItem -LiteralPath $createdTarget -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+        Remove-Item -LiteralPath $createdTarget -Force -ErrorAction SilentlyContinue
+    }
     if (-not [string]::IsNullOrWhiteSpace($stagingDir) -and (Test-Path -LiteralPath $stagingDir)) {
         Remove-Item -LiteralPath $stagingDir -Recurse -Force -ErrorAction SilentlyContinue
     }

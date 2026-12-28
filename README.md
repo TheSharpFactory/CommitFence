@@ -32,9 +32,10 @@ touches is judged, so an old breach in code you did not change never stops you. 
 1. **Download** the [latest release](https://github.com/TheSharpFactory/CommitFence/releases/latest) for your
    system: `CommitFence-win-x64.zip` (or `win-arm64`), `CommitFence-osx-arm64.zip` (or `osx-x64`) or
    `CommitFence-linux-x64.tar.gz` holds the app with the command line beside it; the `commitfence-cli-*` downloads hold
-   the command line alone. Extract the download into its own writable folder. The app and standalone CLI include
-   the .NET runtime. On Linux x64, the smaller [lightweight CLI](#lightweight-command-line) uses the .NET 11
-   runtime already on your machine. Both editions need Git and the .NET SDK's reference assemblies to review C# changes.
+   the command line alone. Extract the download into its own writable folder. The app includes its own .NET runtime.
+   The command line, also the one beside the app, needs the .NET 11 runtime on your machine, and Git and the .NET SDK's
+   reference assemblies to review C# changes. The .NET 11 SDK includes both the runtime and the assemblies
+   ([what the command line needs](#what-the-command-line-needs)).
 2. **Install the command line** for your user: run `commitfence install`. It records where the program is and puts its
    folder on your `PATH`.
 3. **Set a repository up:** in the repository, run `commitfence init`. It writes a `commitfence.json` with no rules and
@@ -115,13 +116,12 @@ report `--output` could not write.
 
 On a build server, four steps in order. The example is a GitHub Actions job for pull requests into `main`:
 
-1. **Check the repository out with its history, and install the .NET SDK.** A review of a range reads the commits of the
-   range with git, and it reads the SDK's reference assemblies to judge the C# code.
+1. **Check the repository out with its history, and install the .NET 11 SDK.** A review of a range reads the commits of
+   the range with git. CommitFence runs on the SDK's .NET 11 runtime and reads its reference assemblies to judge the C#
+   code.
 2. **Install CommitFence** with the script of this repository. It downloads the release, checks its signed list of
-   checksums and the download against it, unpacks the program and puts the folder on the
+   checksums and the download against it, unpacks the program, starts it once and puts the folder on the
    job's path. Give it a version (`--version <version>`, or `-Version <version>` on Windows) to stay on one release.
-   On a Linux x64 runner that sets up .NET 11, as below, `--lightweight` installs the smaller
-   [lightweight command line](#lightweight-command-line); without it the script installs the standalone one.
 3. **Review**, and write the SARIF log.
 4. **Upload the log**, even when the review blocks, so the findings show on the pull request's lines; the job still
    fails from the review's exit code.
@@ -170,28 +170,41 @@ the release copies the script into its own repository and runs it from there.
 
 Upload the report from the same revision the review read: the one that was checked out, which the report names.
 
-### Lightweight command line
+### What the command line needs
 
-Linux x64 has two command lines with the same commands and results. The standalone one,
-`commitfence-cli-linux-x64.tar.gz`, carries its own .NET runtime and is the default everywhere. The lightweight one,
-`commitfence-cli-linux-x64-lightweight.tar.gz`, is several times smaller and starts on the machine's own runtime.
+There is one command line for each system, and it runs on the .NET you already have for C# development. The app is
+different: it carries its own .NET runtime and starts without one. The command line beside the app is the same program as
+the `commitfence-cli-*` download, so the hook, a terminal and a build server need .NET 11 even where the app runs
+without it.
 
-| | Standalone (default) | Lightweight (Linux x64 only) |
+| To | You need |
+|---|---|
+| Start `commitfenceapp` | Nothing more |
+| Start `commitfence` | The .NET 11 runtime for the same system and processor (the .NET 11 SDK includes it) |
+| Review C# code, in either | Git and the .NET SDK (its reference assemblies) |
+
+| System | Command line download | Install script |
 |---|---|---|
-| To start | Runtime included | The .NET 11 runtime (included in the .NET 11 SDK) |
-| To review C# code | The .NET SDK (its reference assemblies) and Git | The same |
-| Install script | `sh install-commitfence.sh` | `sh install-commitfence.sh --lightweight` |
-| `commitfence update` takes | The standalone download | The lightweight download |
+| Windows x64 | `commitfence-cli-win-x64.zip` | `install-commitfence.ps1` |
+| Windows ARM64 | `commitfence-cli-win-arm64.zip` | `install-commitfence.ps1` |
+| Linux x64 (glibc) | `commitfence-cli-linux-x64.tar.gz` | `install-commitfence.sh` |
+| macOS Intel | `commitfence-cli-osx-x64.tar.gz` | `install-commitfence.sh` |
+| macOS Apple silicon | `commitfence-cli-osx-arm64.tar.gz` | `install-commitfence.sh` |
 
-Choose lightweight if you already have the .NET 11 SDK. If you installed .NET in a custom location, point
-`DOTNET_ROOT` at the installation folder. Both Linux x64 packages target glibc. Keep the lightweight CLI in a
-separate folder from the desktop app, since a folder containing both programs updates as a desktop installation.
-
-With `--lightweight` the script unpacks the new program inside the target folder and starts it once before it replaces
-anything. When the release has no lightweight download, the script is not on Linux x64, or the program cannot start
-(no .NET 11 runtime, an older runtime only, a folder that does not allow running programs), it stops, says why and
-installs nothing; an earlier install in that folder is left as it was, and it never installs the standalone one
-instead. `--source-dir`, `--version` and the checks of the signature and the checksum work the same with both.
+- **.NET in a folder of its own.** The program finds .NET in its usual folder. If yours is somewhere else, set
+  `DOTNET_ROOT` to the folder that holds the `dotnet` program, for your user and not only in one terminal: a Git hook
+  started by an editor or a Git client needs it too.
+- **The install scripts check first.** They verify the signature and the checksum, unpack the new program inside the
+  target folder and start it once before they replace anything. If it cannot start, for example because .NET 11 is
+  missing, they say why and install nothing, and an earlier install in that folder stays as it was. `--source-dir`
+  (`-SourceDir` on Windows) installs from a folder that holds the release files.
+- **Coming from a command line that carried its own runtime** (1.0.0.32 or earlier, alone or beside the app): install
+  .NET 11 before you update.
+- **Coming from the lightweight Linux command line** (1.0.0.32 or earlier): `commitfence update` finds no download for
+  it any more. Run `install-commitfence.sh` once with `--dir` and the folder it is in. Later updates work as usual. The
+  script no longer has a `--lightweight` option.
+- Keep a command line of its own in a separate folder from the app, since a folder that holds both programs updates as
+  the app.
 
 ## Before git add
 
@@ -373,8 +386,8 @@ applies the highest one. A program older than that says the review is incomplete
   The command line says so in one line, at most once a day and only at a terminal; `commitfence update` installs it.
   A hook run and a build server never check and never use the network. An update is installed only when the
   release's signed list of checksums matches the download. An update keeps what you installed: the app with its
-  command line takes the app download, the standalone command line the standalone one, and the lightweight command
-  line the lightweight one. A release without a lightweight download is not installed over a lightweight copy.
+  command line takes the app download, and a command line of its own takes the command line download. The command
+  line needs the [.NET 11 runtime](#what-the-command-line-needs) after an update too.
 - **C# only.** Other languages are not reviewed.
 - A review reads the files where they lie and judges them against the rules; when it cannot finish, it says so and
   the push is not allowed, and it never passes a review it could not finish.
@@ -516,17 +529,17 @@ Requires the .NET 11 SDK. The tests are xUnit; a few of them run real git, so th
 ## Releases
 
 Each release on GitHub has its notes and the downloads for Windows (x64, ARM64), Linux (x64) and macOS (x64, Apple
-silicon): the app and the command line, self-contained, with `LICENSE`, `THIRD-PARTY-NOTICES.md` and a `licenses`
-folder, and a signed `SHA256SUMS.txt`. Linux x64 also has the lightweight command line,
-`commitfence-cli-linux-x64-lightweight.tar.gz`, which uses the installed .NET 11 runtime. The programs are not signed
-with Windows' or Apple's own programmes yet, so Windows warns the first time, and macOS blocks the app the first time:
+silicon): the app, self-contained, with the command line beside it, and the command line alone, which uses the installed
+.NET 11 runtime. Each has `LICENSE`, `THIRD-PARTY-NOTICES.md` and a `licenses` folder, and a signed `SHA256SUMS.txt`
+covers them all. The programs are not signed with Windows' or Apple's own programmes yet, so Windows warns the first
+time, and macOS blocks the app the first time:
 open it once, then go to System Settings > Privacy & Security and choose **Open Anyway**. On macOS 14 or earlier,
 right-click the app and choose **Open** instead.
 
 To publish one: add the version's section to `CHANGELOG.md` (the heading `## <VERSION> — <date>`), commit, and push
-the tag `v<VERSION>`. `.github/workflows/release.yml` checks that the tag matches `VERSION`, builds everything, signs
-the checksums, installs both Linux command lines from the signed files with `scripts/install-commitfence.sh`, and
-publishes the release with that section as its text.
+the tag `v<VERSION>`. `.github/workflows/release.yml` checks that the tag matches `VERSION`, builds and checks
+everything, signs the checksums, installs the Linux command line from the signed files with
+`scripts/install-commitfence.sh`, and publishes the release with that section as its text.
 
 ## License
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
@@ -69,6 +70,51 @@ public sealed class UpdateInstallerTests
         var manifest = Encoding.UTF8.GetBytes("x");
 
         Assert.False(UpdateSignature.IsValid(manifest, TestSigning.Sign(manifest), installer.TrustedKey));
+    }
+
+    /// <summary>
+    /// The real updater, started from the command line in an installed folder, installs the signed download that folder takes: the
+    /// command line's where it is on its own, the app's where the app is beside it.
+    /// </summary>
+    /// <param name="withApp"><c>true</c> when the app is beside the command line; <c>false</c> when the command line is on its own.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InstalledFolderTakesItsOwnSignedDownload(bool withApp)
+    {
+        using(var folder = new TestFolder())
+        {
+            var kind = withApp ? PackageKind.App : PackageKind.CommandLine;
+            var platform = OperatingSystem.IsWindows() ? AppPlatform.Windows : AppPlatform.Linux;
+            var program = Path.Combine(ReleaseFixtures.CreateInstall(Path.Combine(folder.Path, "program"), kind).Folder, _cliName);
+            var feed = new LocalFeed(Path.Combine(folder.Path, "feed"));
+            var packageName = UpdateChecker.GetPackageName(RuntimeInformation.RuntimeIdentifier, kind);
+
+            ReleaseFixtures.PublishPackage(feed, packageName, kind, null);
+            var updater = new ReleaseUpdater(new ReleaseUpdaterParts
+            {
+                Http = feed.CreateClient(),
+                Feed = LocalFeed.FeedUri,
+                CurrentVersion = new Version(1, 0, 0, 0),
+                Location = InstallLocation.Find(program, platform),
+                TrustedKey = TestSigning.PublicKey
+            });
+
+            var result = await updater.CheckAsync(TestContext.Current.CancellationToken);
+
+            Assert.Equal(UpdateCheckStatus.Available, result.Status);
+            Assert.Null(updater.FindProblem(result.Release));
+
+            await updater.InstallAsync(result.Release, null, null);
+
+            var app = Path.Combine(Path.GetDirectoryName(program), _appName);
+
+            Assert.Contains(LocalFeed.Address + packageName, feed.Requests);
+            Assert.Equal("new cli", File.ReadAllText(program));
+            Assert.Equal(withApp, File.Exists(app));
+            if(withApp)
+                Assert.Equal("new app", File.ReadAllText(app));
+        }
     }
 
     /// <summary>

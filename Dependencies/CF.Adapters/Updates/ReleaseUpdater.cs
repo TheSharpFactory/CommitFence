@@ -15,13 +15,17 @@ namespace CF.Adapters.Updates;
 /// </summary>
 public sealed class ReleaseUpdater : IUpdater
 {
+    /// <summary>
+    /// The runtimeconfig value that holds the runtime identifier the program was built for.
+    /// </summary>
+    private static string RuntimeIdentifierName { get; } = "CommitFence.RuntimeIdentifier";
+
     private static readonly HttpClient _sharedHttp = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
 
     private readonly HttpClient _http;
     private readonly Uri _feed;
     private readonly InstallLocation _location;
     private readonly string _trustedKey;
-    private readonly string _lightweightRuntime;
 
     /// <summary>
     /// Creates the updater of the running program, which is in the version the text names. The feed is GitHub's, or the
@@ -35,8 +39,7 @@ public sealed class ReleaseUpdater : IUpdater
             Feed = UpdateChecker.GetFeedUri(),
             CurrentVersion = ParseVersion(productVersion),
             Location = InstallLocation.Find(Environment.ProcessPath, InstallLocation.CurrentPlatform),
-            TrustedKey = UpdateSignature.ReleaseKey,
-            LightweightRuntime = LightweightEdition.FindRuntime()
+            TrustedKey = UpdateSignature.ReleaseKey
         })
     {
     }
@@ -48,7 +51,6 @@ public sealed class ReleaseUpdater : IUpdater
         CurrentVersion = parts.CurrentVersion;
         _location = parts.Location;
         _trustedKey = parts.TrustedKey;
-        _lightweightRuntime = parts.LightweightRuntime;
     }
 
     /// <inheritdoc />
@@ -57,7 +59,9 @@ public sealed class ReleaseUpdater : IUpdater
     /// <inheritdoc />
     public Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken)
     {
-        return new UpdateChecker(_http, _feed, CurrentVersion, GetPackageName()).CheckAsync(cancellationToken);
+        var packageName = UpdateChecker.GetPackageName(FindRuntimeIdentifier(), _location.Kind);
+
+        return new UpdateChecker(_http, _feed, CurrentVersion, packageName).CheckAsync(cancellationToken);
     }
 
     /// <inheritdoc />
@@ -68,10 +72,6 @@ public sealed class ReleaseUpdater : IUpdater
 
         if(release.CanInstall)
             return null;
-
-        // the lightweight copy is never replaced by the standalone download, which is several times larger
-        if(IsLightweight && release.PackageUri == null && release.PackageName != null)
-            return $"Version {release.Version} has no {release.PackageName}, the lightweight download this copy is updated from.";
 
         return $"Version {release.Version} has no download the program can install by itself on this system.";
     }
@@ -108,25 +108,18 @@ public sealed class ReleaseUpdater : IUpdater
     }
 
     /// <summary>
-    /// The command line on its own that was built as the lightweight one. A lightweight copy put beside the app is
-    /// updated with the app's download, like the folder it is in.
+    /// The runtime identifier the program was built for, which CF.Cli.csproj writes into its runtimeconfig: the .NET
+    /// runtime installed on the machine may name its system differently ("ubuntu.24.04-x64"). A build that was given
+    /// none is updated for the system it runs on.
     /// </summary>
-    private bool IsLightweight
+    private static string FindRuntimeIdentifier()
     {
-        get { return _lightweightRuntime != null && _location.Kind == PackageKind.CommandLine; }
-    }
+        var builtFor = AppContext.GetData(RuntimeIdentifierName) as string;
 
-    /// <summary>
-    /// The download for this folder: the lightweight one for the runtime the lightweight command line was built for
-    /// (the runtime installed on the machine may name its system differently, as "ubuntu.24.04-x64"), otherwise the
-    /// one for the system the program runs on.
-    /// </summary>
-    private string GetPackageName()
-    {
-        if(IsLightweight)
-            return UpdateChecker.GetPackageName(_lightweightRuntime, PackageKind.LightweightCommandLine);
+        if(builtFor != null)
+            return builtFor;
 
-        return UpdateChecker.GetPackageName(RuntimeInformation.RuntimeIdentifier, _location.Kind);
+        return RuntimeInformation.RuntimeIdentifier;
     }
 
     private static Version ParseVersion(string text)

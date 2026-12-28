@@ -5,10 +5,10 @@ below, each under its own license.
 
 ## In the release downloads
 
-The app and the standalone command line include the .NET runtime. The lightweight Linux x64 command line uses
-the .NET runtime installed on your system. Each download has a `licenses` folder with the license and notice
-files supplied by the packages it includes. See `licenses/INDEX.txt` for the list. The command line
-(`commitfence`) uses the .NET runtime and Roslyn only; the app (`commitfenceapp`) uses all of them. The packages
+The app (`commitfenceapp`) includes the .NET runtime. The command line (`commitfence`), alone or beside the app,
+includes only .NET's program launcher and uses the .NET runtime installed on your system. Each download has a
+`licenses` folder with the license and notice files supplied by the packages it includes. See `licenses/INDEX.txt`
+for the list. Of the components below, the command line uses .NET and Roslyn only; the app uses all of them. The packages
 for Linux and macOS (`Avalonia.X11`, `Avalonia.Native`, `Avalonia.FreeDesktop`, `Avalonia.FreeDesktop.AtSpi`,
 `Tmds.DBus.Protocol` and the native assets of other systems) are not in the Windows downloads.
 

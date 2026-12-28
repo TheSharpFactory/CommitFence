@@ -38,12 +38,10 @@ public sealed class ProjectAnalysisTests
     {
         using(var project = new SampleProject(Sample))
         {
-            using(var analysis = new ProjectAnalysis(project.WithRuntime()))
-            {
-                var other = Path.Combine(project.Folder, "Other.cs");
+            var analysis = new ProjectAnalysis(project.WithRuntime());
+            var other = Path.Combine(project.Folder, "Other.cs");
 
-                Assert.Contains("Other.cs", RefusalOfErrors(analysis, other), StringComparison.Ordinal);
-            }
+            Assert.Contains("Other.cs", RefusalOfErrors(analysis, other), StringComparison.Ordinal);
         }
     }
 
@@ -55,15 +53,13 @@ public sealed class ProjectAnalysisTests
     {
         using(var project = new SampleProject(Sample))
         {
-            using(var without = new ProjectAnalysis(project.WithoutReferences()))
-            {
-                Assert.NotEmpty(without.ErrorsOf(project.SourceFile));
-            }
+            var without = new ProjectAnalysis(project.WithoutReferences());
 
-            using(var with = new ProjectAnalysis(project.WithRuntime()))
-            {
-                Assert.Empty(with.ErrorsOf(project.SourceFile));
-            }
+            Assert.NotEmpty(without.ErrorsOf(project.SourceFile));
+
+            var with = new ProjectAnalysis(project.WithRuntime());
+
+            Assert.Empty(with.ErrorsOf(project.SourceFile));
         }
     }
 

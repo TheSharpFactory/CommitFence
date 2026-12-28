@@ -13,12 +13,12 @@ using Microsoft.CodeAnalysis.Text;
 namespace CF.Analysis;
 
 /// <summary>
-/// Judges the source files of one review, one at a time. The first named file of a project is read with a workspace of its
+/// Judges the source files of one review, one at a time. The first named file of a project is read with an analysis of its
 /// own; the later ones reuse the references and the global usings of its compilation, and never see another file.
 /// </summary>
 internal sealed class SourceAnalysis
 {
-    // the compilation of a project with its global usings and no file of the person's: nothing of a workspace is kept
+    // the compilation of a project with its global usings and no file of the person's
     private readonly Dictionary<ProjectContext, Compilation> _templates = new Dictionary<ProjectContext, Compilation>(ReferenceEqualityComparer.Instance);
 
     // one file under review, from the text it holds or from disk; its style checks, null for none, are made on the
@@ -49,19 +49,17 @@ internal sealed class SourceAnalysis
         if(_templates.TryGetValue(project, out var template))
             return CodeAnalyzer.WalkModel(ModelOf(path, text, template), path, project.Folder, review);
 
-        using(var analysis = new ProjectAnalysis(CodeAnalyzer.CapturedSource(path, text, project)))
-        {
-            var model = analysis.ModelOf(path);
-            var walked = CodeAnalyzer.WalkModel(model, path, project.Folder, review);
+        var analysis = new ProjectAnalysis(CodeAnalyzer.CapturedSource(path, text, project));
+        var model = analysis.ModelOf(path);
+        var walked = CodeAnalyzer.WalkModel(model, path, project.Folder, review);
 
-            // a file that could not be walked leaves no template
-            _templates.Add(project, model.Compilation.RemoveSyntaxTrees(model.SyntaxTree));
+        // a file that could not be walked leaves no template
+        _templates.Add(project, model.Compilation.RemoveSyntaxTrees(model.SyntaxTree));
 
-            return walked;
-        }
+        return walked;
     }
 
-    // the file comes before the global usings, as in the compilation of a workspace
+    // the file comes before the global usings, as in the compilation of a project
     private static SemanticModel ModelOf(string path, string text, Compilation template)
     {
         var source = CSharpSyntaxTree.ParseText(SourceText.From(text, Encoding.UTF8), ProjectAnalysis.ParseOptionsOf(CodeAnalyzer.Symbols), path);

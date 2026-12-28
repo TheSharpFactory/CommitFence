@@ -291,27 +291,23 @@ public static class CodeAnalyzer
         var projects = new FolderProjects(folder, met, project, above);
         var reading = (FolderReading)null;
         var firstWalked = false;
+        var analysis = new ProjectAnalysis(SourceOf(paths, null, Array.Empty<string>()));
 
-        using(var analysis = new ProjectAnalysis(SourceOf(paths, null, Array.Empty<string>())))
+        reading = projects.Choose(paths, projectFolders, analysis, checks);
+
+        // the compilation the groups were chosen in is the one the largest group is judged in, when it reads every file
+        if(reading.Groups[0].Sources.Count == paths.Count)
         {
-            reading = projects.Choose(paths, projectFolders, analysis, checks);
-
-            // the compilation the groups were chosen in is the one the largest group is judged in, when it reads every file
-            if(reading.Groups[0].Sources.Count == paths.Count)
-            {
-                WalkGroup(analysis, reading.Groups[0], projectFolders, checks);
-                firstWalked = true;
-            }
+            WalkGroup(analysis, reading.Groups[0], projectFolders, checks);
+            firstWalked = true;
         }
 
         for(var i = firstWalked ? 1 : 0; i < reading.Groups.Count; i++)
         {
             var group = reading.Groups[i];
+            var ofGroup = new ProjectAnalysis(SourceOf(group.Sources, null, Array.Empty<string>()));
 
-            using(var analysis = new ProjectAnalysis(SourceOf(group.Sources, null, Array.Empty<string>())))
-            {
-                WalkGroup(analysis, group, projectFolders, checks);
-            }
+            WalkGroup(ofGroup, group, projectFolders, checks);
         }
 
         return Judge(paths, checks, projects.Notes);
@@ -631,23 +627,20 @@ public static class CodeAnalyzer
 
     private static WalkedFile WalkText(ProjectSource source, StyleFileReview review)
     {
-        using(var analysis = new ProjectAnalysis(source))
-        {
-            var model = analysis.ModelOf(analysis.FragmentFile);
-            var walked = FileWalking.Walk(model, new FileWalk { Path = null, NamedPath = null, JoinsConstFields = false });
+        var analysis = new ProjectAnalysis(source);
+        var model = analysis.ModelOf(analysis.FragmentFile);
+        var walked = FileWalking.Walk(model, new FileWalk { Path = null, NamedPath = null, JoinsConstFields = false });
 
-            CheckStyle(model, review);
+        CheckStyle(model, review);
 
-            return walked;
-        }
+        return walked;
     }
 
     private static WalkedFile WalkNamed(ProjectSource source, string path, string projectFolder, StyleFileReview review)
     {
-        using(var analysis = new ProjectAnalysis(source))
-        {
-            return WalkModel(analysis.ModelOf(path), path, projectFolder, review);
-        }
+        var analysis = new ProjectAnalysis(source);
+
+        return WalkModel(analysis.ModelOf(path), path, projectFolder, review);
     }
 
     internal static WalkedFile WalkModel(SemanticModel model, string path, string projectFolder, StyleFileReview review)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
@@ -14,20 +15,28 @@ namespace CF.Analysis;
 /// of text, with no build and no file written. The facts of different files may be asked for at the same time.
 /// </summary>
 /// <remarks>
-/// The files are read once, when the analysis is made, and the compiler's workspace holds them in memory. A file that
-/// is changed on disk afterwards is not read again: make a new analysis.
+/// The files are read once, when the analysis is made, and held in memory. A file that is changed on disk
+/// afterwards is not read again: make a new analysis.
 /// </remarks>
-internal sealed class ProjectAnalysis : IDisposable
+internal sealed class ProjectAnalysis
 {
     private static string GlobalUsingsFile { get; } = "GlobalUsings.g.cs";
 
     private static string LineBreak { get; } = "\n";
 
-    private readonly AdhocWorkspace _workspace;
-    private readonly ProjectId _projectId;
+    private readonly string _name;
+    private readonly CSharpParseOptions _parseOptions;
+    private readonly SourceCodeKind _fragmentKind;
+    private readonly List<string> _paths;
+    private readonly List<SourceText> _texts;
+    private readonly SyntaxTree[] _read;
+    private readonly List<MetadataReference> _references;
     private readonly HashSet<string> _files;
     private readonly Dictionary<string, SyntaxTree> _trees;
     private readonly Lazy<Compilation> _compilation;
+
+    // the code as the project now holds it: the global usings added later go into it, before any file is asked about
+    private Lazy<CSharpCompilation> _code;
 
     /// <summary>
     /// Reads the files and the references of the project. Nothing is compiled until a file is asked about.
@@ -37,16 +46,22 @@ internal sealed class ProjectAnalysis : IDisposable
     {
         ArgumentNullException.ThrowIfNull(source);
 
+        _name = source.Name;
+        _parseOptions = ParseOptionsOf(source.Symbols);
+        _fragmentKind = source.FragmentKind;
+        _paths = new List<string>(source.Files.Count + 3);
+        _texts = new List<SourceText>(source.Files.Count + 3);
         _files = new HashSet<string>(FilePaths.Comparer());
         _trees = new Dictionary<string, SyntaxTree>(FilePaths.Comparer());
+        _code = new Lazy<CSharpCompilation>(ReadCode);
         _compilation = new Lazy<Compilation>(Compile);
-        _projectId = ProjectId.CreateNewId();
-        _workspace = new AdhocWorkspace();
 
         if(source.Fragment != null)
             FragmentFile = "Fragment.cs";
 
-        _workspace.AddProject(MakeProject(source));
+        ReadSources(source);
+        _read = new SyntaxTree[_texts.Count];
+        _references = ReferencesOf(source);
     }
 
     /// <summary>
@@ -78,12 +93,6 @@ internal sealed class ProjectAnalysis : IDisposable
         return errors;
     }
 
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        _workspace.Dispose();
-    }
-
     /// <summary>
     /// How the project reads every file of C#: the language version and the symbols defined. A syntax check that must agree
     /// with the compilation reads with the same options.
@@ -95,46 +104,60 @@ internal sealed class ProjectAnalysis : IDisposable
         return new CSharpParseOptions(LanguageVersion.Preview, DocumentationMode.Parse, SourceCodeKind.Regular, symbols);
     }
 
-    private ProjectInfo MakeProject(ProjectSource source)
+    // every text is read here, in the order the compilation keeps: the files, the captured file, the fragment, the global usings
+    private void ReadSources(ProjectSource source)
     {
-        var documents = new List<DocumentInfo>(source.Files.Count + 3);
-        var references = new List<MetadataReference>(source.References.Count);
-
         foreach(var file in source.Files)
         {
             var path = Path.GetFullPath(file);
 
-            _files.Add(path);
-            documents.Add(MakeDocument(path, File.ReadAllText(path), SourceCodeKind.Regular));
+            AddSource(path, File.ReadAllText(path));
         }
 
         if(source.CapturedFile != null)
-            documents.Add(CapturedDocument(source.CapturedFile, source.CapturedText));
+            AddCaptured(source.CapturedFile, source.CapturedText);
 
         if(FragmentFile != null)
-        {
-            _files.Add(FragmentFile);
-            documents.Add(MakeDocument(FragmentFile, source.Fragment, source.FragmentKind));
-        }
+            AddSource(FragmentFile, source.Fragment);
 
+        // the global usings are read with the code and are not a file of the project: no file is asked about by this name
         if(source.GlobalUsings.Count > 0)
-            documents.Add(GlobalUsingsDocument(source.GlobalUsings));
+        {
+            _paths.Add(GlobalUsingsFile);
+            _texts.Add(TextOf(string.Join(LineBreak, source.GlobalUsings)));
+        }
+    }
+
+    private void AddSource(string path, string code)
+    {
+        _files.Add(path);
+        _paths.Add(path);
+        _texts.Add(TextOf(code));
+    }
+
+    // the text the caller read is the file at its full path, read as any file of the project is: the disk is not looked at
+    private void AddCaptured(string file, string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        AddSource(Path.GetFullPath(file), text);
+    }
+
+    private static SourceText TextOf(string code)
+    {
+        return SourceText.From(code, Encoding.UTF8);
+    }
+
+    private static List<MetadataReference> ReferencesOf(ProjectSource source)
+    {
+        var references = new List<MetadataReference>(source.References.Count);
 
         foreach(var reference in source.References)
         {
             references.Add(LoadedReferences.Of(reference));
         }
 
-        return ProjectInfo.Create(
-            _projectId,
-            VersionStamp.Create(),
-            source.Name,
-            source.Name,
-            LanguageNames.CSharp,
-            compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithAllowUnsafe(true),
-            parseOptions: ParseOptionsOf(source.Symbols),
-            documents: documents,
-            metadataReferences: references);
+        return references;
     }
 
     /// <summary>
@@ -144,9 +167,7 @@ internal sealed class ProjectAnalysis : IDisposable
     /// <returns>The global namespace.</returns>
     public INamespaceSymbol Declarations()
     {
-        var project = _workspace.CurrentSolution.GetProject(_projectId);
-
-        return project.GetCompilationAsync().GetAwaiter().GetResult().GlobalNamespace;
+        return _code.Value.GlobalNamespace;
     }
 
     /// <summary>
@@ -162,8 +183,13 @@ internal sealed class ProjectAnalysis : IDisposable
         if(_compilation.IsValueCreated)
             throw new InvalidOperationException("The global usings are added before any file is asked about.");
 
-        if(lines.Count > 0)
-            _workspace.AddDocument(GlobalUsingsDocument(lines));
+        if(lines.Count == 0)
+            return;
+
+        var usings = CSharpSyntaxTree.ParseText(TextOf(string.Join(LineBreak, lines)), _parseOptions, GlobalUsingsFile);
+        var code = _code.Value.AddSyntaxTrees(usings);
+
+        _code = new Lazy<CSharpCompilation>(code);
     }
 
     /// <summary>
@@ -176,34 +202,38 @@ internal sealed class ProjectAnalysis : IDisposable
         _compilation.Value.GetType();
     }
 
-    // the global usings are read with the code and are not a file of the project: no file is asked about by this name
-    private DocumentInfo GlobalUsingsDocument(IReadOnlyList<string> lines)
+    // reads the sources as C#, the files of a folder side by side; no name is resolved yet
+    private CSharpCompilation ReadCode()
     {
-        return MakeDocument(GlobalUsingsFile, string.Join(LineBreak, lines), SourceCodeKind.Regular);
+        if(_files.Count > 1)
+        {
+            Parallel.For(0, _read.Length, ReadOne);
+        }
+        else
+        {
+            for(var i = 0; i < _read.Length; i++)
+            {
+                ReadOne(i);
+            }
+        }
+
+        var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithAllowUnsafe(true);
+
+        return CSharpCompilation.Create(_name, _read, _references, options);
     }
 
-    // the text the caller read is the file at its full path, read as any file of the project is: the disk is not looked at
-    private DocumentInfo CapturedDocument(string file, string text)
+    private void ReadOne(int i)
     {
-        ArgumentNullException.ThrowIfNull(text);
-
-        var path = Path.GetFullPath(file);
-
-        _files.Add(path);
-
-        return MakeDocument(path, text, SourceCodeKind.Regular);
+        _read[i] = CSharpSyntaxTree.ParseText(_texts[i], OptionsOf(_paths[i]), _paths[i]);
     }
 
-    private DocumentInfo MakeDocument(string path, string code, SourceCodeKind kind)
+    // only the fragment may be a script
+    private CSharpParseOptions OptionsOf(string path)
     {
-        var text = SourceText.From(code, Encoding.UTF8);
+        if(ReferenceEquals(path, FragmentFile))
+            return _parseOptions.WithKind(_fragmentKind);
 
-        return DocumentInfo.Create(
-            DocumentId.CreateNewId(_projectId),
-            Path.GetFileName(path),
-            sourceCodeKind: kind,
-            loader: TextLoader.From(TextAndVersion.Create(text, VersionStamp.Create(), path)),
-            filePath: path);
+        return _parseOptions;
     }
 
     /// <summary>
@@ -252,8 +282,7 @@ internal sealed class ProjectAnalysis : IDisposable
     // Runs once, whichever thread asks first: the others wait for it.
     private Compilation Compile()
     {
-        var project = _workspace.CurrentSolution.GetProject(_projectId);
-        var compilation = project.GetCompilationAsync().GetAwaiter().GetResult();
+        var compilation = _code.Value;
 
         foreach(var tree in compilation.SyntaxTrees)
         {

@@ -30,13 +30,11 @@ internal static class FixWalker
             GlobalUsings = input.GlobalUsings
         };
 
-        using(var analysis = new ProjectAnalysis(source))
-        {
-            var model = analysis.ModelOf(analysis.FragmentFile);
-            var walked = FileWalking.Walk(model, RequestOf(input));
+        var analysis = new ProjectAnalysis(source);
+        var model = analysis.ModelOf(analysis.FragmentFile);
+        var walked = FileWalking.Walk(model, RequestOf(input));
 
-            return new FixWalk(text, model.SyntaxTree, walked, model);
-        }
+        return new FixWalk(text, model.SyntaxTree, walked, model);
     }
 
     private static FileWalk RequestOf(FixInput input)

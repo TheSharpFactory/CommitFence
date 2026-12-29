@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using CF.Core.Changes;
 using CF.Core.Code;
-using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Languages.CSharp.Reader;
 using CF.Tests.Review.Support;
@@ -17,6 +16,8 @@ public sealed class ReviewPolicyTests
     private static string Path { get; } = "Core.cs";
     private static string AllowComment { get; } = "// commitfence:allow TEAM010: generated code";
     private static string BadIf { get; } = "if(x > 0)\n    {\n        return 1;\n    }";
+    private static string SuggestedOrder { get; } = "root = true\n[*.cs]\ncsharp_preferred_modifier_order = public,static:suggestion\n";
+    private static string MisorderedMethod { get; } = "static public int One()\n{\n    return 1;\n}";
 
     private static readonly RangeExemptionCase[] _rangeExemptionCases = new RangeExemptionCase[]
     {
@@ -27,16 +28,6 @@ public sealed class ReviewPolicyTests
         new RangeExemptionCase { Name = "allow text inside string literal", BeforeLine = "", AfterLine = "", BadIf = "if(x > 0) { return \"commitfence:allow TEAM010: generated code\".Length; }", Exempted = false, MissingReason = false },
         new RangeExemptionCase { Name = "inline allow comment on the breaching line", BeforeLine = "", AfterLine = "", BadIf = "if(x > 0) { return 1; } " + AllowComment, Exempted = true, MissingReason = false },
         new RangeExemptionCase { Name = "allow comment placed on an unrelated earlier line", BeforeLine = "", AfterLine = "x++; " + AllowComment, BadIf = BadIf, Exempted = false, MissingReason = false }
-    };
-
-    private static readonly FileRuleStrictnessCase[] _fileRuleStrictnessCases = new FileRuleStrictnessCase[]
-    {
-        new FileRuleStrictnessCase { Name = "strict maps warning to block", Preset = "strict", Word = "warning", TeamRule = false, CompileError = false, ExpectedCode = ExitCode.Passed },
-        new FileRuleStrictnessCase { Name = "quiet suppresses suggestion", Preset = "quiet", Word = "suggestion", TeamRule = false, CompileError = false, ExpectedCode = ExitCode.Passed },
-        new FileRuleStrictnessCase { Name = "quiet with team rule blocks without promoting suggestion", Preset = "quiet", Word = "suggestion", TeamRule = true, CompileError = false, ExpectedCode = ExitCode.Blocked },
-        new FileRuleStrictnessCase { Name = "strict keeps blocking file diagnostic alongside compile error", Preset = "strict", Word = "warning", TeamRule = false, CompileError = true, ExpectedCode = ExitCode.Passed },
-        new FileRuleStrictnessCase { Name = "strict defaults unset file severity to warn", Preset = "strict", Word = null, TeamRule = false, CompileError = false, ExpectedCode = ExitCode.Passed },
-        new FileRuleStrictnessCase { Name = "quiet keeps error as block", Preset = "quiet", Word = "error", TeamRule = false, CompileError = false, ExpectedCode = ExitCode.Passed }
     };
 
     private static readonly CSharpExemptionCase[] _csharpExemptionCases = new CSharpExemptionCase[]
@@ -57,11 +48,6 @@ public sealed class ReviewPolicyTests
     /// The range exemption case names checked by <see cref="RangeUsesActualCommentsAndRequiresAReasonWhereTouched"/>.
     /// </summary>
     public static TheoryData<string> RangeExemptionCaseNames { get; } = NamedCases.Names(_rangeExemptionCases);
-
-    /// <summary>
-    /// The case names checked by <see cref="RangeLeavesOutFileRulesAndCompileErrorsWhateverTheStrictness"/>.
-    /// </summary>
-    public static TheoryData<string> FileRuleStrictnessCaseNames { get; } = NamedCases.Names(_fileRuleStrictnessCases);
 
     /// <summary>
     /// The C# exemption parsing case names checked by <see cref="CSharpListsEachExemptionWithItsFormAndReason"/>.
@@ -124,29 +110,23 @@ public sealed class ReviewPolicyTests
     }
 
     /// <summary>
-    /// A range review makes no build: whatever strictness the settings choose, it reports no .editorconfig diagnostic and no
-    /// compiler error and names them as left out; a team rule is judged as the settings say.
+    /// One range judged by the real C# analysis under two presets: standard reports the .editorconfig suggestion beside the
+    /// team rule's breach, quiet leaves the suggestion out, and the breach blocks under both.
     /// </summary>
-    /// <param name="caseName">The name of the case to run.</param>
-    [Theory]
-    [MemberData(nameof(FileRuleStrictnessCaseNames))]
-    public void RangeLeavesOutFileRulesAndCompileErrorsWhateverTheStrictness(string caseName)
+    [Fact]
+    public void QuietRangeLeavesOutASuggestionAndStillBlocksOnTheTeamRule()
     {
-        var testCase = NamedCases.Find(_fileRuleStrictnessCases, caseName);
-        var settings = $"{{ \"strictness\": \"{testCase.Preset}\", \"rules\": [" + (testCase.TeamRule ? ReviewSources.Team010 : "") + "] }";
-        var after = WithLine(testCase.CompileError ? "// commitfence:allow CS1002: still a compile error" : "", BadIf.Replace("x > 0", "x != 0", StringComparison.Ordinal));
+        var after = ReviewSources.Class("Core", ReviewSources.SignBad, MisorderedMethod);
+        var breach = $"TEAM010 {Path}:{ReviewSources.LineOf(after, "if(x > 0)")} Block";
+        var suggestion = $"IDE0036 {Path}:{ReviewSources.LineOf(after, "static public")} Warn";
 
-        using(var harness = new ReviewHarness())
-        {
-            AddChanges(harness, settings, ReviewSources.Class("Core", ReviewSources.SignOk), after);
+        var standard = ReviewStyledRange("standard", after);
+        var quiet = ReviewStyledRange("quiet", after);
 
-            var result = harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
-
-            Assert.Equal(testCase.ExpectedCode, result.ExitCode);
-            Assert.Null(SeverityOfRule(result.Findings, "CA1000"));
-            Assert.Equal(testCase.TeamRule ? Severity.Block : null, SeverityOfRule(result.Findings, "TEAM010"));
-            Assert.False(HasCompileError(result.Findings));
-        }
+        Assert.Equal(new string[] { breach, suggestion }, PlacesIn(standard));
+        Assert.Equal(ExitCode.Blocked, standard.ExitCode);
+        Assert.Equal(new string[] { breach }, PlacesIn(quiet));
+        Assert.Equal(ExitCode.Blocked, quiet.ExitCode);
     }
 
     /// <summary>
@@ -174,36 +154,33 @@ public sealed class ReviewPolicyTests
         Assert.Equal(expectedTarget, exemption.Target);
     }
 
-    private static Severity? SeverityOfRule(IReadOnlyList<Finding> findings, string ruleId)
+    // a range from a clean class to the given one, with the team rule, the preset and an .editorconfig that only suggests
+    private static ReviewResult ReviewStyledRange(string preset, string after)
     {
-        var match = (Finding)null;
+        var settings = $"{{ \"strictness\": \"{preset}\", \"rules\": [{ReviewSources.Team010}] }}";
+        var before = ReviewSources.Class("Core", ReviewSources.SignOk);
 
-        foreach(var finding in findings)
+        using(var harness = new ReviewHarness())
         {
-            if(string.CompareOrdinal(finding.RuleId, ruleId) != 0)
-                continue;
+            harness.UseCSharp();
+            harness.Fake.AddCommit("old", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, [".editorconfig"] = SuggestedOrder, [Path] = before });
+            harness.Fake.AddCommit("new", new Dictionary<string, string>(StringComparer.Ordinal) { ["commitfence.json"] = settings, [".editorconfig"] = SuggestedOrder, [Path] = after }, "old");
+            harness.WriteCommitToWorkFolder("new");
 
-            if(match != null)
-                throw new InvalidOperationException("More than one finding for rule " + ruleId);
-
-            match = finding;
+            return harness.Service().ReviewChanges(harness.RepositoryFolder, ReviewScope.ForRange("old", "new"), null);
         }
-
-        if(match == null)
-            return null;
-
-        return match.Severity;
     }
 
-    private static bool HasCompileError(IReadOnlyList<Finding> findings)
+    private static List<string> PlacesIn(ReviewResult result)
     {
-        foreach(var finding in findings)
+        var places = new List<string>();
+
+        foreach(var finding in result.Findings)
         {
-            if(finding.IsCompileError)
-                return true;
+            places.Add($"{finding.RuleId} {finding.File}:{finding.Line} {finding.Severity}");
         }
 
-        return false;
+        return places;
     }
 
     private static SourceExemption SingleExemption(IReadOnlyList<SourceExemption> exemptions, string ruleId)

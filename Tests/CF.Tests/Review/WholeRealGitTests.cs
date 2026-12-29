@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CF.Core.Collections;
+using CF.Core.Ports;
 using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using Xunit;
@@ -8,8 +9,8 @@ using Xunit;
 namespace CF.Tests.Review;
 
 /// <summary>
-/// The whole-folder review on real git, and the push and the range review that must agree on a breach in code that does not
-/// compile. These start git and the program.
+/// The whole-folder review on real git, and the push and the range review that must agree on code that does not compile, with
+/// a breach and once it is fixed. These start git and the program.
 /// </summary>
 public sealed class WholeRealGitTests
 {
@@ -25,6 +26,8 @@ public sealed class WholeRealGitTests
         """;
 
     private static string OneBreachSummary { get; } = "1 of 1 files reviewed: 1 blocking, 0 warning.";
+
+    private static string CleanSummary { get; } = "1 of 1 files reviewed: 0 blocking, 0 warning.";
 
     private static string CallToAdd { get; } = """
         public int Three()
@@ -70,11 +73,11 @@ public sealed class WholeRealGitTests
 
     /// <summary>
     /// A renamed library file breaks a rule and loses a method that an untouched project still calls. The push hook and a range
-    /// review of the same commits both stop on the one breach, at its line under the new path. Neither makes a build, so
-    /// neither reports the compiler's error.
+    /// review of the same commits both stop on the one breach, at its line under the new path. With only the breach fixed both
+    /// review the file and pass, though the project still does not compile: neither makes a build.
     /// </summary>
     [Fact]
-    public void APushAndARangeReviewReportTheSameBreachInARenamedFile()
+    public void APushAndARangeReviewStopOnABreachAndPassOnceItIsFixedInCodeThatDoesNotCompile()
     {
         using(var sandbox = new GitSandbox())
         {
@@ -123,7 +126,28 @@ public sealed class WholeRealGitTests
             // the summary also counts a finding that names no line, as a compiler's error can
             Assert.Contains(OneBreachSummary, hookText, StringComparison.Ordinal);
             Assert.Contains(OneBreachSummary, range.Output, StringComparison.Ordinal);
+
+            // only the breach is fixed: Add is still gone and the consumer still calls it
+            repository.Write("Library/Salutation.cs", ReviewSources.Class("Greeter", ReviewSources.Twice, ReviewSources.SignOk));
+            var correctedTip = repository.Commit("the breach is fixed, Add is still missing");
+
+            var correctedPush = sandbox.RunGit(repository.Folder, "push", "origin", "main");
+            var correctedRange = sandbox.RunProgram(repository.Folder, "review", "--base", cleanTip, "--head", correctedTip);
+
+            AssertOneFilePassed(correctedPush);
+            AssertOneFilePassed(correctedRange);
+            Assert.Equal("refs/heads/main " + correctedTip, repository.RemoteRefs());
         }
+    }
+
+    // a review that covered no file would pass as well, so the summary must count the one file
+    private static void AssertOneFilePassed(ProcessResult review)
+    {
+        var text = review.Output + review.Error;
+
+        Assert.True(review.ExitCode == 0, text);
+        Assert.Contains(CleanSummary, text, StringComparison.Ordinal);
+        Assert.Empty(FindingsIn(text));
     }
 
     /// <summary>

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0.40 - 2026-12-29
+- Verify quiet reviews and Git pushes with real rule findings
+  Replace six cases that never supplied a style diagnostic with one C#
+  range test. It verifies that quiet hides the IDE0036 suggestion while
+  TEAM010 still blocks. Remove the unused strictness case class.
+  Extend the Git test to fix only the rule violation in the renamed file.
+  Require the hook and range review to check one file and pass even though
+  the consumer still calls a missing method. Verify the remote advances.
+
 ## 1.0.0.39 - 2026-12-29
 - Run the Git review checks with the .NET 11 SDK alone
   Remove the .NET 9 SDK installation from the Windows, Linux and macOS

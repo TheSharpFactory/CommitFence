@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0.38 - 2026-12-28
+- Remove the unused multi-file finding filter
+  FileReviewer filters findings one changed file at a time. Delete the
+  unused ReachFilter.Keep overload, its private IsKept helper and the
+  remarks that described the multi-file behavior.
+  Remove the only test that called the overload and narrow the summary
+  of WholeFindingsTests. The live filter, path lookup and handling of
+  compiler diagnostics are unchanged.
+
 ## 1.0.0.37 - 2026-12-28
 - Reduce allocations when C# reviews encounter repeated references
   Create the target, type and assembly properties once per usage group

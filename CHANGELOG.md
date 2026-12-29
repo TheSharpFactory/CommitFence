@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0.41 - 2026-12-29
+- Show the configured architecture without obsolete saved judgments
+  Remove the saved structure result store, serializer and review plumbing.
+  No current analysis produces these judgments. The CLI and desktop now
+  read the structure settings directly and leave existing data on disk.
+  Remove stale verdicts, breach overlays and the ARCH001 navigation special
+  case. Keep layer editing, diagram routing, ordinary history and the
+  explicit reporting of checks that cannot run.
+  Remove tests that manufactured stored judgments, move the remaining
+  diagram helper to test support and refresh the Architecture illustration.
+
 ## 1.0.0.40 - 2026-12-29
 - Verify quiet reviews and Git pushes with real rule findings
   Replace six cases that never supplied a style diagnostic with one C#

@@ -10,11 +10,6 @@ namespace CF.Core.Review;
 /// Keeps the findings on artifacts the change touched: code nobody touched is never
 /// reported.
 /// </summary>
-/// <remarks>
-/// A finding the build gives with no reach (no place in a file) is kept when it names no file (it belongs to a project
-/// under review), when it is a compile error (the project does not build, wherever the error lies), or when it names a
-/// file of the change. A rule finding with no place on a file the change does not hold is an old breach: it is dropped.
-/// </remarks>
 internal static class ReachFilter
 {
     public static IReadOnlyList<Finding> Keep(IReadOnlyList<Finding> findings, ChangedFile file)
@@ -28,29 +23,6 @@ internal static class ReachFilter
         }
 
         return kept;
-    }
-
-    public static IReadOnlyList<Finding> Keep(IReadOnlyList<Finding> findings, IReadOnlyList<ChangedFile> changedFiles)
-    {
-        var kept = new List<Finding>();
-
-        foreach(var finding in findings)
-        {
-            if(IsKept(finding, changedFiles))
-                kept.Add(finding);
-        }
-
-        return kept;
-    }
-
-    private static bool IsKept(Finding finding, IReadOnlyList<ChangedFile> changedFiles)
-    {
-        var file = FindFile(finding.File, changedFiles);
-
-        if(finding.Reach == null)
-            return finding.File == null || file != null || finding.IsCompileError;
-
-        return file != null && IsTouched(finding, file);
     }
 
     public static ChangedFile FindFile(string path, IReadOnlyList<ChangedFile> changedFiles)

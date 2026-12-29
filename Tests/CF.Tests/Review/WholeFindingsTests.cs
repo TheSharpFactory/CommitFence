@@ -15,8 +15,8 @@ using Xunit;
 namespace CF.Tests.Review;
 
 /// <summary>
-/// What a whole review of a folder reports: only findings in the files it selected, a build failure wherever it lies, a
-/// file no project compiles, a prerequisite that does not build, and the settings it was told to use.
+/// What a whole review of a folder reports: only findings in the files it selected, a file no project compiles, a
+/// prerequisite that does not build, and the settings it was told to use.
 /// </summary>
 public sealed class WholeFindingsTests
 {
@@ -26,61 +26,6 @@ public sealed class WholeFindingsTests
             "directions": { "allow": ["high -> low"] }
         }
         """;
-
-    /// <summary>
-    /// The reach filter keeps compiler and project diagnostics outside the changed file scope while dropping out-of-scope rule findings.
-    /// </summary>
-    [Fact]
-    public void ReachFilterPreservesBuildFailuresOutsideSourceScope()
-    {
-        var changed = new List<ChangedFile> { new ChangedFile
-        {
-            Path = "src/In.cs",
-            Language = "csharp",
-            Status = ChangeStatus.Added,
-            ChangedLines = new List<LineRange> { LineRange.ForWholeFile() }
-        } };
-        var linkedCompileError = new Finding
-        {
-            RuleId = "CS0117",
-            Source = FindingSource.Compiler,
-            Severity = Severity.Block,
-            Language = "csharp",
-            Project = "App",
-            TargetFramework = "net11.0",
-            File = "shared/Linked.cs",
-            Line = 3,
-            Column = 5,
-            Message = "a member is missing"
-        };
-        var oldRuleBreach = new Finding
-        {
-            RuleId = "TEAM010",
-            Source = FindingSource.CodeRule,
-            Severity = Severity.Block,
-            Language = "csharp",
-            Project = "App",
-            TargetFramework = "net11.0",
-            File = "shared/Linked.cs",
-            Line = 7,
-            Column = 1,
-            Message = "braces"
-        };
-        var projectDiagnostic = new Finding
-        {
-            RuleId = "MSB3277",
-            Source = FindingSource.Compiler,
-            Severity = Severity.Warn,
-            Language = "csharp",
-            Project = "App",
-            TargetFramework = "net11.0",
-            Message = "a version conflict"
-        };
-
-        var kept = ReachFilter.Keep(new Finding[] { linkedCompileError, oldRuleBreach, projectDiagnostic }, changed);
-
-        Assert.Equal(new Finding[] { linkedCompileError, projectDiagnostic }, kept);
-    }
 
     /// <summary>
     /// A whole-folder review judges the files where they lie in the working folder, with the analysis library and no build: it

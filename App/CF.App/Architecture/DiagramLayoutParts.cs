@@ -1,12 +1,11 @@
 using System.Collections.Generic;
-using CF.Core.Ports;
 using CF.Core.Services;
 
 namespace CF.App.Architecture;
 
 /// <summary>
-/// What the diagram of one module is laid out from: the layers of the modules, the chosen module, the allowed directions, the
-/// breach to draw, and the width the diagram has.
+/// What the diagram of one module is laid out from: the layers of the modules, the chosen module, the allowed directions,
+/// and the width the diagram has.
 /// </summary>
 internal sealed class DiagramLayoutParts
 {
@@ -18,9 +17,6 @@ internal sealed class DiagramLayoutParts
 
     /// <summary>Every allowed direction.</summary>
     public IReadOnlyList<StructureDirection> Directions { get; init; }
-
-    /// <summary>The use that breaks a direction; its line is drawn when the chosen module is one of its ends.</summary>
-    public StructureBreach Breach { get; init; }
 
     /// <summary>The width of the panel the diagram stands in.</summary>
     public double Viewport { get; init; }

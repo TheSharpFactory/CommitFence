@@ -74,7 +74,7 @@ rules found the most, which never fired, and how long a push waited.
 **Architecture.** The modules of the repository in layers, each above the ones it may use. Every direction is also a
 list by layer, and each change is saved at once.
 
-![The Architecture screen: eleven modules in layers, the chosen module's lines, and one use that breaks a direction](docs/images/architecture-screen.png)
+![The Architecture screen: eleven modules in seven layers with core-review chosen, solid lines to the three modules it may use and dashed lines from the four that use it](docs/images/architecture-screen.png)
 
 **Exemptions, Settings and Doctor.** Every line that sets a rule aside, with its reason; the strictness of the
 repository, a preset or your own, the version and its updates; and seven checks of whether a push from this machine will

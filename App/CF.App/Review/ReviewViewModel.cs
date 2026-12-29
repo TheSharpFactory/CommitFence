@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using CF.App.Shell;
 using CF.Core.Changes;
 using CF.Core.Findings;
-using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -426,23 +425,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
             requested();
     }
 
-    /// <summary>Whether one of the saved review results contains this judgment.</summary>
-    public bool HoldsStructureJudgment(StructureJudgment judgment)
-    {
-        return !IsBusy && (ReviewStates.Matches(_result, judgment) || _states.Holds(judgment));
-    }
-
-    public bool ShowStructureJudgment(StructureJudgment judgment)
-    {
-        if(!HoldsStructureJudgment(judgment))
-            return false;
-
-        if(!ReviewStates.Matches(_result, judgment))
-            SelectedChoice = ChoiceOf(_states.KindHolding(judgment));
-
-        return true;
-    }
-
     /// <summary>
     /// Names the folder or project file the folder review is of (an empty path is the whole repository). Nothing is started: the run
     /// button says "Review now".
@@ -746,21 +728,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public void ShowRulesLine(RulesOn counts)
     {
         RulesLine = new RulesLineViewModel(counts);
-    }
-
-    private ReviewChoiceViewModel ChoiceOf(ReviewKind kind)
-    {
-        switch(kind)
-        {
-            case ReviewKind.Staged:
-                return Choices[1];
-            case ReviewKind.Folder:
-                return Choices[2];
-            case ReviewKind.Unstaged:
-                return Choices[3];
-            default:
-                return Choices[0];
-        }
     }
 
     private ReviewKind KindOf(ReviewChoiceViewModel choice)

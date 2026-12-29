@@ -3,9 +3,9 @@ namespace CF.Core.Services;
 /// <summary>Reads and edits the structure rules of a settings file.</summary>
 public interface IStructureService
 {
-    /// <summary>Reads the modules, their directions and the last review that judged them.</summary>
+    /// <summary>Reads the modules and their directions from the current settings.</summary>
     /// <param name="folder">The folder containing the settings.</param>
-    /// <returns>The current modules, directions and last completed judgment.</returns>
+    /// <returns>The modules and directions of the current settings.</returns>
     StructureReport Show(string folder);
 
     /// <summary>Adds a module with no parts.</summary>

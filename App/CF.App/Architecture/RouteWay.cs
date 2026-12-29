@@ -3,23 +3,17 @@ using System.Collections.Generic;
 namespace CF.App.Architecture;
 
 /// <summary>
-/// A line worked out as a path at right angles: its points, its straight runs, and where it starts and ends.
+/// A line worked out as a path at right angles: its points in order, and the last of them.
 /// </summary>
 internal sealed class RouteWay
 {
-    public RouteWay(List<DiagramPoint> points, List<DiagramRun> runs, DiagramPoint start, DiagramPoint end)
+    public RouteWay(List<DiagramPoint> points, DiagramPoint end)
     {
         Points = points;
-        Runs = runs;
-        Start = start;
         End = end;
     }
 
     public List<DiagramPoint> Points { get; }
-
-    public List<DiagramRun> Runs { get; }
-
-    public DiagramPoint Start { get; }
 
     public DiagramPoint End { get; }
 }

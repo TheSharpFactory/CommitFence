@@ -9,15 +9,14 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
-using CF.App.Parts;
 using CF.Core.Collections;
 
 namespace CF.App.Architecture;
 
 /// <summary>
 /// Every direction written out: one group per layer, the top first, and in it one row per module with the modules it may
-/// use as tokens. A use that breaks a direction is a red token, first in its row. The list does not edit; a row chooses
-/// its module, and the list has one tab stop (the chosen module's row) that the arrow keys move.
+/// use as tokens. The list does not edit; a row chooses its module, and the list has one tab stop (the chosen module's
+/// row) that the arrow keys move.
 /// Choosing a module only restyles the old and the new row (and the tokens that name them). The rows are made again only
 /// when the structure changes, and each layer and each row is made when it comes near the visible part of the screen: until
 /// then a place of about its height stands there, so a graph of hundreds of modules costs only what is looked at.
@@ -33,7 +32,6 @@ internal sealed class DirectionList : UserControl
     private ArchitectureViewModel _model;
     private object _shownReport;
     private object _shownLayers;
-    private object _shownBreaches;
     private string _selected = string.Empty;
     private bool _onePane;
 
@@ -45,7 +43,7 @@ internal sealed class DirectionList : UserControl
     public void Show(ArchitectureViewModel model, bool onePane)
     {
         var same = model != null && IsVisible && _rows.Count > 0 && ReferenceEquals(_model, model) && _onePane == onePane &&
-            ReferenceEquals(_shownReport, model.Report) && ReferenceEquals(_shownLayers, model.Layers) && ReferenceEquals(_shownBreaches, model.ActiveBreaches);
+            ReferenceEquals(_shownReport, model.Report) && ReferenceEquals(_shownLayers, model.Layers);
 
         _model = model;
         _onePane = onePane;
@@ -67,7 +65,6 @@ internal sealed class DirectionList : UserControl
 
         _shownReport = model.Report;
         _shownLayers = model.Layers;
-        _shownBreaches = model.ActiveBreaches;
         _selected = model.SelectedName;
         Lay(model);
         if(_rows.TryGetValue(_selected, out var chosen))
@@ -84,7 +81,6 @@ internal sealed class DirectionList : UserControl
         var rank = new Dictionary<string, int>(StringComparer.Ordinal);
         var order = model.Layers.Order;
         var uses = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var breaks = Breaches(model);
 
         for(var i = 0; i < order.Count; i++)
         {
@@ -105,11 +101,11 @@ internal sealed class DirectionList : UserControl
 
             foreach(var name in model.Layers.Rows[i])
             {
-                var row = new DirectionListRow(name, i, UsesOf(uses, name), UsesOf(breaks, name));
+                var row = new DirectionListRow(name, i, UsesOf(uses, name));
                 var draw = new DirectionRowDrawing(this, model, row);
 
                 StableSort.Sort(row.Uses, byRank.Compare);
-                row.Place = new DirectionListPlace(draw.Build, Estimate(row.Uses.Concat(row.Broken).ToList()));
+                row.Place = new DirectionListPlace(draw.Build, Estimate(row.Uses));
                 _rows.Add(row.Name, row);
                 rows.Add(row);
                 height += row.Place.Height + 2;
@@ -179,21 +175,6 @@ internal sealed class DirectionList : UserControl
     private static void FocusRow(DirectionListRow row)
     {
         Dispatcher.UIThread.Post(row.Focus, DispatcherPriority.Loaded);
-    }
-
-    /// <summary>The distinct uses that break a direction, by the module that holds them.</summary>
-    private static Dictionary<string, List<string>> Breaches(ArchitectureViewModel model)
-    {
-        var breaks = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var seen = new HashSet<ModulePair>();
-
-        foreach(var breach in model.ActiveBreaches)
-        {
-            if(seen.Add(new ModulePair(breach.FromModule, breach.ToModule)))
-                AddUse(breaks, breach.FromModule, breach.ToModule);
-        }
-
-        return breaks;
     }
 
     private static void AddUse(Dictionary<string, List<string>> groups, string from, string to)
@@ -277,7 +258,7 @@ internal sealed class DirectionList : UserControl
             Content = RowContent(row)
         };
 
-        AutomationProperties.SetName(button, Sentence(name, row.Uses, row.Broken));
+        AutomationProperties.SetName(button, Sentence(name, row.Uses));
         button.Click += choose;
         button.KeyDown += OnRowKey;
         var shell = new Border { CornerRadius = new CornerRadius(10), Child = button };
@@ -333,26 +314,19 @@ internal sealed class DirectionList : UserControl
         }
     }
 
-    private static string Sentence(string name, List<string> uses, List<string> broken)
+    private static string Sentence(string name, List<string> uses)
     {
-        var text = name + (uses.Count == 0 ? " may use no module" : " may use " + string.Join(", ", uses));
-
-        return broken.Count == 0 ? text : text + "; it uses " + string.Join(", ", broken) + ", which breaks a direction";
+        return name + (uses.Count == 0 ? " may use no module" : " may use " + string.Join(", ", uses));
     }
 
     private Grid RowContent(DirectionListRow row)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(_onePane ? "144,*" : "168,*"), ColumnSpacing = 12 };
 
-        grid.Children.Add(NameOf(row.Name, row.Broken.Count > 0));
+        grid.Children.Add(NameOf(row.Name));
         var tokens = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
 
         Grid.SetColumn(tokens, 1);
-        foreach(var other in row.Broken)
-        {
-            tokens.Children.Add(BreakToken(other));
-        }
-
         foreach(var use in row.Uses)
         {
             var token = Token(use, string.CompareOrdinal(use, _selected) == 0);
@@ -379,26 +353,12 @@ internal sealed class DirectionList : UserControl
         return grid;
     }
 
-    private static Grid NameOf(string name, bool holdsBreach)
+    private static Grid NameOf(string name)
     {
         var text = ArchitectureVisuals.Text(name, "code-strong", "ink");
 
         text.TextWrapping = TextWrapping.Wrap;
-        var panel = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6, MinHeight = 26, VerticalAlignment = VerticalAlignment.Top };
-
-        if(holdsBreach)
-        {
-            var mark = new EffectMark { Width = 14, Height = 14, Kind = EffectKind.Block, VerticalAlignment = VerticalAlignment.Center, Classes = { "block" } };
-
-            panel.Children.Add(mark);
-        }
-
-        Grid.SetColumn(text, 1);
-        panel.Children.Add(text);
-        if(!holdsBreach)
-            panel.ColumnSpacing = 0;
-
-        return panel;
+        return new Grid { MinHeight = 26, VerticalAlignment = VerticalAlignment.Top, Children = { text } };
     }
 
     /// <summary>A module a row may use: a small white token with the quiet edge; the chosen module's, edged in ink.</summary>
@@ -419,31 +379,6 @@ internal sealed class DirectionList : UserControl
         token.Bind(Border.BorderBrushProperty, token.GetResourceObservable(ofChosen ? "ink" : "line-strong"));
         if(token.Child is TextBlock text)
             text.Bind(ThemeProperty, text.GetResourceObservable(ofChosen ? "code-strong" : "code"));
-    }
-
-    /// <summary>A use that breaks a direction: red, with the stop sign, the name of the module it may not use, a rule and "Breaks".</summary>
-    private static Border BreakToken(string name)
-    {
-        var token = new Border { Height = 26, CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 0, 10, 0) };
-
-        token.Bind(Border.BackgroundProperty, token.GetResourceObservable("block"));
-        var mark = new EffectMark { Width = 14, Height = 14, Kind = EffectKind.Block, VerticalAlignment = VerticalAlignment.Center };
-
-        mark.Bind(EffectMark.ShapeProperty, mark.GetResourceObservable("on-block"));
-        mark.Bind(EffectMark.SignProperty, mark.GetResourceObservable("block"));
-        var rule = ArchitectureVisuals.Fill("on-block", 1, 16, 0);
-
-        rule.Margin = new Thickness(2, 0, 0, 0);
-        rule.VerticalAlignment = VerticalAlignment.Center;
-        var word = ArchitectureVisuals.Text("Breaks", "type-label", "on-block");
-
-        token.Child = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            Children = { mark, ArchitectureVisuals.Text(name, "code-strong", "on-block"), rule, word }
-        };
-        return token;
     }
 
     private void OnRowKey(object sender, KeyEventArgs e)

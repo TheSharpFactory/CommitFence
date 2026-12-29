@@ -65,7 +65,6 @@ public sealed class NamedFilesUnrunRulesTests
             var clean = commands.Run("review", "--files", "src/Domain/Clean.cs", "--settings", "commitfence.json");
             var braced = commands.Run("review", "--files", "src/Domain/Braced.cs", "--settings", "commitfence.json");
 
-            // the layer rule cannot be judged from one file: it is not listed, and the review of a clean file passes
             Assert.Equal(ExitCode.Passed, clean.ExitCode);
             Assert.DoesNotContain(" error ", clean.Output, StringComparison.Ordinal);
 
@@ -73,7 +72,6 @@ public sealed class NamedFilesUnrunRulesTests
             {
                 Assert.DoesNotContain("TEAM011", output, StringComparison.Ordinal);
                 Assert.DoesNotContain("TEAM012", output, StringComparison.Ordinal);
-                Assert.DoesNotContain("ARCH001", output, StringComparison.Ordinal);
                 Assert.DoesNotContain("not run:", output, StringComparison.Ordinal);
             }
 

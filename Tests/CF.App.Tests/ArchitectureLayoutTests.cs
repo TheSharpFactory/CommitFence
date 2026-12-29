@@ -5,7 +5,6 @@ using CF.App.Architecture;
 using CF.App.Tests.Support;
 using CF.App.Tests.Support.Architecture;
 using CF.Core.Collections;
-using CF.Core.Ports;
 using CF.Core.Services;
 using CF.Core.Texts;
 using Xunit;
@@ -28,15 +27,12 @@ public sealed class ArchitectureLayoutTests
     };
 
     /// <summary>
-    /// Random sets of modules, with and without a broken direction, are routed without crossing lines, overlapping boxes or
-    /// leaving the canvas, and the same set is drawn the same way twice.
+    /// Random sets of modules are routed without crossing lines, overlapping boxes or leaving the canvas, every direction of the
+    /// chosen module is drawn, and the same set is drawn the same way twice.
     /// </summary>
     [Fact]
     public void RandomModuleSetsAreRoutedWithoutCrossingOverlapOrLeavingTheCanvas()
     {
-        var drawings = 0;
-        var lines = 0;
-
         foreach(var shape in _randomSetShapes)
         {
             for(var seed = 1; seed <= shape.Sets; seed++)
@@ -47,49 +43,29 @@ public sealed class ArchitectureLayoutTests
 
                 foreach(var module in report.Modules)
                 {
-                    var others = ModulesNotAllowedFrom(report, module.Name);
-                    var breaches = new List<StructureBreach> { null };
-
-                    if(others.Count > 0)
+                    var layout = new DiagramLayout(new DiagramLayoutParts
                     {
-                        var target = others[random.Next(others.Count)].Name;
+                        Layers = layers,
+                        Chosen = module.Name,
+                        Directions = report.AllowedDirections,
+                        Viewport = shape.Viewport
+                    });
 
-                        breaches.Add(Breach(module.Name, target));
-                        breaches.Add(Breach(target, module.Name));
-                    }
-
-                    foreach(var breach in breaches)
+                    Assert.Equal(string.Empty, RouteCheck.Problem(layout));
+                    Assert.Equal(SortedByText(DirectionsOf(report.AllowedDirections, module.Name)), SortedByText(DirectionsDrawn(layout)));
+                    var again = new DiagramLayout(new DiagramLayoutParts
                     {
-                        var layout = new DiagramLayout(new DiagramLayoutParts
-                        {
-                            Layers = layers,
-                            Chosen = module.Name,
-                            Directions = report.AllowedDirections,
-                            Breach = breach,
-                            Viewport = shape.Viewport
-                        });
+                        Layers = layers,
+                        Chosen = module.Name,
+                        Directions = report.AllowedDirections,
+                        Viewport = shape.Viewport
+                    });
 
-                        Assert.Equal(string.Empty, RouteCheck.Problem(layout));
-                        var again = new DiagramLayout(new DiagramLayoutParts
-                        {
-                            Layers = layers,
-                            Chosen = module.Name,
-                            Directions = report.AllowedDirections,
-                            Breach = breach,
-                            Viewport = shape.Viewport
-                        });
-
-                        Assert.Equal(layout.Boxes.Values, again.Boxes.Values);
-                        Assert.Equal(PointsOf(layout), PointsOf(again));
-                        drawings++;
-                        lines += layout.Lines.Count;
-                    }
+                    Assert.Equal(layout.Boxes.Values, again.Boxes.Values);
+                    Assert.Equal(PointsOf(layout), PointsOf(again));
                 }
             }
         }
-
-        Assert.True(drawings > 300);
-        Assert.True(lines > 1000);
     }
 
     /// <summary>
@@ -112,29 +88,25 @@ public sealed class ArchitectureLayoutTests
         var layers = new ModuleLayers(report);
 
         Assert.Equal(new List<string> { "a", "b", "c" }, Assert.Single(RowsOfLength(layers, 3)).Order().ToList());
-        var foot = ListFoot.Text(layers, edges.Count, Array.Empty<StructureBreach>());
+        var foot = ListFoot.Text(layers, edges.Count);
 
         Assert.DoesNotContain("only modules in the layers after its own", foot, StringComparison.Ordinal);
         Assert.Contains("a, b and c may use each other: they share a layer.", foot, StringComparison.Ordinal);
 
         foreach(var chosen in new List<string> { "a", "b", "c" })
         {
-            foreach(var breach in new List<StructureBreach> { null, Breach(chosen, "d") })
+            var layout = new DiagramLayout(new DiagramLayoutParts
             {
-                var layout = new DiagramLayout(new DiagramLayoutParts
-                {
-                    Layers = layers,
-                    Chosen = chosen,
-                    Directions = edges,
-                    Breach = breach,
-                    Viewport = 876
-                });
+                Layers = layers,
+                Chosen = chosen,
+                Directions = edges,
+                Viewport = 876
+            });
 
-                Assert.Equal(string.Empty, RouteCheck.Problem(layout));
-                var drawn = DirectionsDrawn(layout);
+            Assert.Equal(string.Empty, RouteCheck.Problem(layout));
+            var drawn = DirectionsDrawn(layout);
 
-                Assert.Equal(SortedByText(DirectionsOf(edges, chosen)), SortedByText(drawn));
-            }
+            Assert.Equal(SortedByText(DirectionsOf(edges, chosen)), SortedByText(drawn));
         }
     }
 
@@ -157,7 +129,6 @@ public sealed class ArchitectureLayoutTests
                     Layers = layers,
                     Chosen = chosen,
                     Directions = Array.Empty<StructureDirection>(),
-                    Breach = null,
                     Viewport = viewport
                 });
 
@@ -172,8 +143,8 @@ public sealed class ArchitectureLayoutTests
     }
 
     /// <summary>
-    /// CommitFence's own modules stand above the modules they use, and each row keeps the same order whichever module is chosen
-    /// and whether a broken direction is drawn or not.
+    /// CommitFence's own modules stand above the modules they use, and each row keeps the same order whichever module is
+    /// chosen.
     /// </summary>
     [Fact]
     public void CommitFenceModulesStandAboveWhatTheyUseInTheSameOrderWhicheverIsChosen()
@@ -183,30 +154,25 @@ public sealed class ArchitectureLayoutTests
         Assert.Equal(11, report.Modules.Count);
         Assert.Equal(28, report.AllowedDirections.Count);
         var layers = new ModuleLayers(report);
-        var breach = Breach("core-rules", "core-review");
         var rowsOf = new List<List<List<string>>>();
 
         foreach(var module in report.Modules)
         {
-            foreach(var drawn in new List<StructureBreach> { null, breach })
+            var layout = new DiagramLayout(new DiagramLayoutParts
             {
-                var layout = new DiagramLayout(new DiagramLayoutParts
-                {
-                    Layers = layers,
-                    Chosen = module.Name,
-                    Directions = report.AllowedDirections,
-                    Breach = drawn,
-                    Viewport = 876
-                });
+                Layers = layers,
+                Chosen = module.Name,
+                Directions = report.AllowedDirections,
+                Viewport = 876
+            });
 
-                foreach(var edge in report.AllowedDirections)
-                {
-                    Assert.True(layers.Level[edge.From] > layers.Level[edge.To]);
-                    Assert.True(layout.Boxes[edge.From].Bottom < layout.Boxes[edge.To].Y);
-                }
-
-                rowsOf.Add(RowsLeftToRight(layers, layout));
+            foreach(var edge in report.AllowedDirections)
+            {
+                Assert.True(layers.Level[edge.From] > layers.Level[edge.To]);
+                Assert.True(layout.Boxes[edge.From].Bottom < layout.Boxes[edge.To].Y);
             }
+
+            rowsOf.Add(RowsLeftToRight(layers, layout));
         }
 
         foreach(var rows in rowsOf)
@@ -230,7 +196,6 @@ public sealed class ArchitectureLayoutTests
                 Layers = new ModuleLayers(report),
                 Chosen = "invoicing-app",
                 Directions = report.AllowedDirections,
-                Breach = null,
                 Viewport = viewport
             });
 
@@ -303,19 +268,6 @@ public sealed class ArchitectureLayoutTests
         return modules;
     }
 
-    private static List<StructureModuleReport> ModulesNotAllowedFrom(StructureReport report, string name)
-    {
-        var others = new List<StructureModuleReport>();
-
-        foreach(var other in report.Modules)
-        {
-            if(string.CompareOrdinal(other.Name, name) != 0 && !report.AllowedDirections.Contains(new StructureDirection(name, other.Name)))
-                others.Add(other);
-        }
-
-        return others;
-    }
-
     private static List<DiagramPoint> PointsOf(DiagramLayout layout)
     {
         var points = new List<DiagramPoint>();
@@ -347,14 +299,13 @@ public sealed class ArchitectureLayoutTests
 
         foreach(var line in layout.Lines)
         {
-            if(line.Kind != DiagramLineKind.Breach)
-                drawn.Add(line.Direction);
+            drawn.Add(line.Direction);
         }
 
         return drawn;
     }
 
-    private static List<StructureDirection> DirectionsOf(List<StructureDirection> edges, string module)
+    private static List<StructureDirection> DirectionsOf(IReadOnlyList<StructureDirection> edges, string module)
     {
         var touching = new List<StructureDirection>();
 
@@ -422,18 +373,5 @@ public sealed class ArchitectureLayoutTests
         }
 
         return false;
-    }
-
-    private static StructureBreach Breach(string fromModule, string toModule)
-    {
-        return new StructureBreach
-        {
-            FromModule = fromModule,
-            ToModule = toModule,
-            Member = "A.B",
-            UsedType = "C",
-            File = "src/a.cs",
-            Line = 1
-        };
     }
 }

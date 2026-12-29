@@ -1,11 +1,6 @@
-using System;
 using System.Collections.Generic;
 using CF.App.Review;
-using CF.App.Tests.Support;
-using CF.Core.Changes;
 using CF.Core.Findings;
-using CF.Core.Ports;
-using CF.Core.Review;
 using Xunit;
 
 namespace CF.App.Tests;
@@ -95,26 +90,6 @@ public sealed class UnstagedReviewStateTests
     }
 
     /// <summary>
-    /// A judgment kept only in the unstaged result is found there and named as the unstaged review's, not the folder's.
-    /// </summary>
-    [Fact]
-    public void AJudgmentKeptInTheUnstagedResultIsNamedAsTheUnstagedReviews()
-    {
-        var states = new ReviewStates();
-        var judgment = StructureSamples.Broken();
-        var other = new StructureJudgment(Samples.Now.AddMinutes(1), null, Array.Empty<StructureBreach>());
-
-        Assert.False(states.Holds(judgment));
-
-        states.Save(ReviewKind.Push, State("push", ResultWith(other, ScopeKind.Push)));
-        states.Save(ReviewKind.Unstaged, State("unstaged", ResultWith(judgment, ScopeKind.Unstaged)));
-
-        Assert.True(states.Holds(judgment));
-        Assert.Equal(ReviewKind.Unstaged, states.KindHolding(judgment));
-        Assert.Equal(ReviewKind.Push, states.KindHolding(other));
-    }
-
-    /// <summary>
     /// The words that name the unstaged review in sentences and in its first fact are its own, never the push's or the staged
     /// changes'.
     /// </summary>
@@ -130,26 +105,14 @@ public sealed class UnstagedReviewStateTests
         Assert.Equal(ReviewKind.Push, new ReviewFactsRequest().Kind);
     }
 
-    private static ReviewResult ResultWith(StructureJudgment judgment, ScopeKind scope)
-    {
-        return new ReviewResult
-        {
-            Outcome = ReviewOutcome.Clean,
-            Findings = Array.Empty<Finding>(),
-            Coverage = Array.Empty<Coverage>(),
-            Scope = scope,
-            StructureJudgment = judgment
-        };
-    }
-
-    private static ReviewState State(string label, ReviewResult result = null)
+    private static ReviewState State(string label)
     {
         var blank = ReviewStates.Blank(ReviewKind.Push);
 
         return new ReviewState
         {
             Verdict = VerdictViewModel.Blank(VerdictKind.NoReview, label, label),
-            HasResult = result != null,
+            HasResult = false,
             FileGroups = new List<FileGroupViewModel>(),
             Panel = blank.Panel,
             FilesLine = label,
@@ -158,7 +121,7 @@ public sealed class UnstagedReviewStateTests
             RulesHead = string.Empty,
             ChosenRule = null,
             ShowAllText = string.Empty,
-            Result = result,
+            Result = null,
             RuleInfos = new Dictionary<Finding, RuleInfo>(),
             ResultTarget = string.Empty,
             ResultLabel = label,

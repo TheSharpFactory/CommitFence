@@ -1,4 +1,3 @@
-using CF.Core.Ports;
 using CF.Core.Review;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
@@ -10,13 +9,11 @@ namespace CF.Cli.Commands;
 internal sealed class StructureCommand
 {
     private readonly IStructureService _structure;
-    private readonly IClock _clock;
     private readonly CommandEnvironment _environment;
 
-    public StructureCommand(IStructureService structure, IClock clock, CommandEnvironment environment)
+    public StructureCommand(IStructureService structure, CommandEnvironment environment)
     {
         _structure = structure;
-        _clock = clock;
         _environment = environment;
     }
 
@@ -105,11 +102,6 @@ internal sealed class StructureCommand
         }
 
         output.WriteLine(report.CountSentence);
-        output.WriteLine(report.JudgmentSentence(_clock.Now));
-        foreach(var breach in report.ActiveBreaches)
-        {
-            output.WriteLine($"  {breach.Sentence}");
-        }
     }
 
     private ExitCode Fail(string message)

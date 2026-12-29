@@ -13,11 +13,9 @@ public sealed class StructureService : IStructureService
     private readonly ISettingsLock _settingsLock;
     private readonly SettingsFile _file;
     private readonly SettingsSaver _saver;
-    private readonly IGit _git;
-    private readonly IStructureJudgments _judgments;
 
-    /// <summary>Creates the service over the settings and judgment stores.</summary>
-    /// <param name="parts">The settings files, their lock, the languages, Git and the judgment store.</param>
+    /// <summary>Creates the service over the settings files.</summary>
+    /// <param name="parts">The file system, the lock of the settings file and the languages.</param>
     public StructureService(StructureServiceParts parts)
     {
         var reader = new SettingsReader(parts.Languages);
@@ -25,8 +23,6 @@ public sealed class StructureService : IStructureService
         _settingsLock = parts.SettingsLock;
         _file = new SettingsFile(parts.Files, reader);
         _saver = new SettingsSaver(parts.Files, reader);
-        _git = parts.Git;
-        _judgments = parts.Judgments;
     }
 
     /// <inheritdoc />
@@ -39,9 +35,8 @@ public sealed class StructureService : IStructureService
         var lists = new StructureDirectionLists(
             directions.HasAllowList ? DescribePairs(directions.Allow) : null,
             directions.HasForbidList ? DescribePairs(directions.Forbid) : null);
-        var repository = _git.FindRepository(folder);
 
-        return new StructureReport(modules, lists, pairs, repository == null ? null : _judgments.Read(repository));
+        return new StructureReport(modules, lists, pairs);
     }
 
     private static List<StructureDirection> AllowedPairs(StructureRules structure)

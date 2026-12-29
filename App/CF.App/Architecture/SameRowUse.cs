@@ -2,9 +2,7 @@ using CF.Core.Services;
 
 namespace CF.App.Architecture;
 
-/// <summary>
-/// A line between the chosen module and another module of its row: an allowed direction, or the use that breaks one.
-/// </summary>
+/// <summary>An allowed direction between the chosen module and another module of its row.</summary>
 internal sealed class SameRowUse
 {
     public StructureDirection Direction { get; init; }

@@ -11,8 +11,6 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
-using CF.App.Parts;
-using CF.Core.Ports;
 
 namespace CF.App.Architecture;
 
@@ -23,6 +21,8 @@ internal sealed class ModuleDiagram : UserControl
     private static double StripWidth { get; } = 16;
     private static double StripGap { get; } = 12;
     private static double NumberDrop { get; } = 9;
+    private static double ArrowHalf { get; } = 4.5;
+    private static double ArrowLength { get; } = 8;
 
     private readonly Canvas _canvas = new Canvas();
     private readonly Canvas _numbers = new Canvas { Width = StripWidth };
@@ -80,14 +80,12 @@ internal sealed class ModuleDiagram : UserControl
 
         _canvas.Children.Clear();
         _buttons.Clear();
-        var breach = BreachFor(selected.Name);
 
         _layout = new DiagramLayout(new DiagramLayoutParts
         {
             Layers = _model.Layers,
             Chosen = selected.Name,
             Directions = _model.Directions,
-            Breach = breach,
             Viewport = Viewport
         });
         _canvas.Width = _layout.Width;
@@ -108,8 +106,7 @@ internal sealed class ModuleDiagram : UserControl
 
         foreach(var box in _layout.Boxes.Values)
         {
-            AddModule(box, string.CompareOrdinal(box.Name, selected.Name) == 0, linked.Contains(box.Name),
-                breach != null && string.CompareOrdinal(breach.FromModule, box.Name) == 0);
+            AddModule(box, string.CompareOrdinal(box.Name, selected.Name) == 0, linked.Contains(box.Name));
         }
 
         var widthNeeded = WidthNeeded;
@@ -158,18 +155,7 @@ internal sealed class ModuleDiagram : UserControl
         return false;
     }
 
-    private StructureBreach BreachFor(string name)
-    {
-        foreach(var breach in _model.ActiveBreaches)
-        {
-            if(string.CompareOrdinal(breach.FromModule, name) == 0 || string.CompareOrdinal(breach.ToModule, name) == 0)
-                return breach;
-        }
-
-        return _model.DrawnBreach;
-    }
-
-    private void AddModule(ModuleBox box, bool current, bool linked, bool breaks)
+    private void AddModule(ModuleBox box, bool current, bool linked)
     {
         var button = new Button { Width = box.Width, Height = DiagramLayout.BoxHeight, IsTabStop = current, Tag = box.Name, Padding = new Thickness(10, 0) };
 
@@ -178,12 +164,9 @@ internal sealed class ModuleDiagram : UserControl
         button.Classes.Set("current", current);
         button.Classes.Set("unlinked", !current && !linked);
         AutomationProperties.SetName(button, $"{box.Name}, layer {box.Row + 1}");
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+        var content = ArchitectureVisuals.Text(box.Name, current || linked ? "code-strong" : "code", "ink");
 
-        if(breaks)
-            content.Children.Add(new EffectMark { Width = 14, Height = 14, Kind = EffectKind.Block, Classes = { "block" } });
-
-        content.Children.Add(ArchitectureVisuals.Text(box.Name, current || linked ? "code-strong" : "code", "ink"));
+        content.HorizontalAlignment = HorizontalAlignment.Center;
         button.Content = content;
         Canvas.SetLeft(button, box.X);
         Canvas.SetTop(button, box.Y);
@@ -220,24 +203,22 @@ internal sealed class ModuleDiagram : UserControl
 
     private void AddLine(DiagramLine line)
     {
-        var breach = line.Kind == DiagramLineKind.Breach;
-        var brush = breach ? "block" : line.Kind == DiagramLineKind.Incoming ? "ink-2" : "ink";
+        var incoming = line.Kind == DiagramLineKind.Incoming;
+        var brush = incoming ? "ink-2" : "ink";
         var path = new Path
         {
             Data = PathOf(line),
-            StrokeThickness = breach ? 3 : line.Kind == DiagramLineKind.Incoming ? 1.75 : 2,
+            StrokeThickness = incoming ? 1.75 : 2,
             StrokeJoin = PenLineJoin.Round,
             IsHitTestVisible = false
         };
 
         path.Bind(Shape.StrokeProperty, path.GetResourceObservable(brush));
-        if(line.Kind == DiagramLineKind.Incoming)
+        if(incoming)
             path.StrokeDashArray = new AvaloniaList<double> { 6 / 1.75, 3 / 1.75 };
 
         _canvas.Children.Add(path);
         AddArrow(line, brush);
-        if(line.Word.HasValue)
-            AddBreachLabel(line.Word.Value);
     }
 
     /// <summary>The line's corners, each rounded by the line's radius (less where a run is too short for it).</summary>
@@ -275,52 +256,27 @@ internal sealed class ModuleDiagram : UserControl
 
     private void AddArrow(DiagramLine line, string brush)
     {
-        var tip = line.Arrow.Tip;
-        var breach = line.Kind == DiagramLineKind.Breach;
-        var half = breach ? 6 : 4.5;
-        var length = breach ? 10 : 8;
         var arrow = new Polygon { IsHitTestVisible = false };
 
         arrow.Bind(Shape.FillProperty, arrow.GetResourceObservable(brush));
-        arrow.Points = ArrowPoints(line.Arrow.Pointing, tip, half, length);
+        arrow.Points = ArrowPoints(line.Arrow);
         _canvas.Children.Add(arrow);
     }
 
-    private static List<Point> ArrowPoints(ArrowPointing pointing, DiagramPoint tip, double half, int length)
+    private static List<Point> ArrowPoints(DiagramArrow arrow)
     {
-        switch(pointing)
+        var tip = arrow.Tip;
+
+        switch(arrow.Pointing)
         {
             case ArrowPointing.Left:
-                return new List<Point> { new Point(tip.X + length, tip.Y - half), new Point(tip.X + length, tip.Y + half), new Point(tip.X, tip.Y) };
+                return new List<Point> { new Point(tip.X + ArrowLength, tip.Y - ArrowHalf), new Point(tip.X + ArrowLength, tip.Y + ArrowHalf), new Point(tip.X, tip.Y) };
             case ArrowPointing.Right:
-                return new List<Point> { new Point(tip.X - length, tip.Y - half), new Point(tip.X - length, tip.Y + half), new Point(tip.X, tip.Y) };
-            case ArrowPointing.Up:
-                return new List<Point> { new Point(tip.X - half, tip.Y + length), new Point(tip.X + half, tip.Y + length), new Point(tip.X, tip.Y) };
+                return new List<Point> { new Point(tip.X - ArrowLength, tip.Y - ArrowHalf), new Point(tip.X - ArrowLength, tip.Y + ArrowHalf), new Point(tip.X, tip.Y) };
             case ArrowPointing.Down:
-                return new List<Point> { new Point(tip.X - half, tip.Y - length), new Point(tip.X + half, tip.Y - length), new Point(tip.X, tip.Y) };
+                return new List<Point> { new Point(tip.X - ArrowHalf, tip.Y - ArrowLength), new Point(tip.X + ArrowHalf, tip.Y - ArrowLength), new Point(tip.X, tip.Y) };
             default:
-                throw new InvalidOperationException("An arrow points left, right, up or down.");
+                throw new InvalidOperationException("An arrow points left, right or down.");
         }
-    }
-
-    /// <summary>The word "Breaks" in a 54 by 22 shape, set in an edge of the panel's colour that parts it from any line beneath.</summary>
-    private void AddBreachLabel(DiagramPoint centre)
-    {
-        var edge = ArchitectureVisuals.Fill("side", 60, 28, 9);
-
-        edge.IsHitTestVisible = false;
-        Canvas.SetLeft(edge, centre.X - 30);
-        Canvas.SetTop(edge, centre.Y - 14);
-        _canvas.Children.Add(edge);
-        var label = ArchitectureVisuals.Fill("block", 54, 22, 6);
-        var words = ArchitectureVisuals.Text("Breaks", "type-meta-strong", "on-block");
-
-        words.FontSize = 12;
-        words.HorizontalAlignment = HorizontalAlignment.Center;
-        label.Child = words;
-        label.IsHitTestVisible = false;
-        Canvas.SetLeft(label, centre.X - 27);
-        Canvas.SetTop(label, centre.Y - 11);
-        _canvas.Children.Add(label);
     }
 }

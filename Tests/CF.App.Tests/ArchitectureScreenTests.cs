@@ -11,14 +11,13 @@ using CF.App.Architecture;
 using CF.App.Tests.Support;
 using CF.App.Tests.Support.Architecture;
 using CF.App.Tests.Support.Screens;
-using CF.Core.Ports;
 using CF.Core.Services;
 using Xunit;
 
 namespace CF.App.Tests;
 
 /// <summary>
-/// Editing of the repository's module graph on the Architecture screen: the diagram, the list of every direction, the summary and
+/// Editing of the repository's module graph on the Architecture screen: the diagram, the list of every direction, the count and
 /// the edits that go through the structure service.
 /// </summary>
 public sealed class ArchitectureScreenTests
@@ -104,39 +103,36 @@ public sealed class ArchitectureScreenTests
     }
 
     /// <summary>
-    /// Allowing the broken direction from the panel writes it and draws it as an outgoing line, and a refusal to write the file
-    /// says why and turns editing off.
+    /// Allowing a direction writes it and draws it as an outgoing line, and a refusal to write the file says why and turns
+    /// editing off.
     /// </summary>
     [AvaloniaFact]
-    public void AllowingTheBrokenDirectionFromThePanelRedrawsItAndAWriteRefusalDisablesEditing()
+    public void AllowingADirectionDrawsItAndAWriteRefusalDisablesEditing()
     {
         using(var shell = new ShellHost())
         {
-            var broken = StructureSamples.Own(StructureSamples.Broken());
+            var own = StructureSamples.Own();
             var reverse = new StructureDirection("core-review", "core-rules");
 
-            shell.Structure.Report = FakeStructureService.Build(broken.Modules, DirectionsOtherThan(broken.AllowedDirections, reverse), broken.LastJudgment);
+            shell.Structure.Report = FakeStructureService.Build(own.Modules, DirectionsOtherThan(own.AllowedDirections, reverse));
             var model = shell.Model.Architecture;
 
             model.AgainCommand.Execute(null);
+            model.Choose("core-rules");
             var view = new ArchitectureView { DataContext = model };
 
             using(var host = new ViewHost(view, 1440, 900))
             {
                 Assert.Equal("core-rules", model.SelectedName);
-                var allow = Assert.IsType<Button>(host.Find<Button>(new VisibleButtonHoldingText("Allow this direction").Matches));
 
-                Assert.True(allow.IsEffectivelyEnabled);
-                allow.Command.Execute(null);
+                model.SetDirection("core-rules", "core-review", true);
                 host.Pump();
                 Assert.Contains("allow core-rules -> core-review", shell.Structure.Calls);
-                Assert.Empty(model.ActiveBreaches);
                 var layout = new DiagramLayout(new DiagramLayoutParts
                 {
                     Layers = model.Layers,
                     Chosen = model.SelectedName,
                     Directions = model.Directions,
-                    Breach = model.DrawnBreach,
                     Viewport = 876
                 });
 
@@ -153,15 +149,15 @@ public sealed class ArchitectureScreenTests
     }
 
     /// <summary>
-    /// The list of every direction has a row for each module, layer by layer, marks the chosen one, says which use breaks a
-    /// direction, and the arrow keys, Home and End choose along it.
+    /// The list of every direction has a row for each module, layer by layer, marks the chosen one, names the modules each
+    /// may use, and the arrow keys, Home and End choose along it.
     /// </summary>
     [AvaloniaFact]
     public void EveryDirectionListsTheModulesByLayerMarksTheChosenOneAndTheArrowKeysChoose()
     {
         using(var shell = new ShellHost())
         {
-            shell.Structure.Report = StructureSamples.Own(StructureSamples.Broken());
+            shell.Structure.Report = StructureSamples.Own();
             var model = shell.Model.Architecture;
 
             model.AgainCommand.Execute(null);
@@ -184,12 +180,8 @@ public sealed class ArchitectureScreenTests
 
                 var rules = Assert.Single(RowsTagged(rows, "core-rules"));
 
-                Assert.Contains("which breaks a direction", AutomationProperties.GetName(rules), StringComparison.Ordinal);
-                var texts = TextsWithin.Of(rules);
-
-                Assert.Equal("core-rules", texts[0]);
-                Assert.Equal(new List<string> { "core-review", "Breaks" }, texts.Skip(1).Take(2).ToList());
-                Assert.Contains("core-rules, in layer 5, uses core-review, in layer 4: that use breaks a direction.", view.Foot.Text, StringComparison.Ordinal);
+                Assert.Equal("core-rules may use core-structure, core", AutomationProperties.GetName(rules));
+                Assert.Equal(new List<string> { "core-rules", "core-structure", "core" }, TextsWithin.Of(rules));
                 Assert.StartsWith("Every direction: 28. Each row is a module and the modules it may use.", view.Foot.Text, StringComparison.Ordinal);
 
                 var order = model.Layers.Order.ToList();
@@ -216,7 +208,7 @@ public sealed class ArchitectureScreenTests
     {
         using(var shell = new ShellHost())
         {
-            shell.Structure.Report = StructureSamples.Own(StructureSamples.Broken());
+            shell.Structure.Report = StructureSamples.Own();
             var model = shell.Model.Architecture;
 
             model.AgainCommand.Execute(null);
@@ -251,72 +243,6 @@ public sealed class ArchitectureScreenTests
     }
 
     /// <summary>
-    /// The summary and the module's box say what the last judgment found, and the link to its review is offered only while that
-    /// review is held.
-    /// </summary>
-    [AvaloniaFact]
-    public void SummaryAndModuleBoxUseTheLastJudgmentAndOnlyLinkToAHeldReview()
-    {
-        using(var shell = new ShellHost())
-        {
-            var clock = shell.Clock;
-            var changes = new ManualChanges();
-            var opened = Samples.Folder(shell.RepositoryPath);
-            var review = new ReviewOpening();
-
-            using(var model = new ArchitectureViewModel(new ArchitectureParts
-            {
-                Service = shell.Structure,
-                Clock = clock,
-                Folder = opened,
-                Changes = changes,
-                HoldsReview = review.Holds,
-                OpenReview = review.Open
-            }))
-            {
-                shell.Structure.Report = StructureSamples.Own();
-                model.AgainCommand.Execute(null);
-
-                Assert.Equal("Not judged by a review", model.Judgment);
-                Assert.Equal("11 modules, 28 allowed directions", model.Count);
-
-                var clean = StructureSamples.Clean() with { Folder = "src/Billing" };
-
-                shell.Structure.Report = StructureSamples.Own(clean);
-                model.AgainCommand.Execute(null);
-                Assert.StartsWith("Nothing breaks them in the last review of src/Billing, today ", model.Judgment, StringComparison.Ordinal);
-
-                review.Held = StructureSamples.Broken();
-                shell.Structure.Report = StructureSamples.Own(review.Held);
-                model.AgainCommand.Execute(null);
-                model.Choose("core-rules");
-                Assert.Equal("1 use breaks a direction", model.Judgment);
-                Assert.Contains("SettingsScanner.Scan uses ReadingRules", Assert.Single(model.ShownBreaches).Sentence, StringComparison.Ordinal);
-                Assert.NotNull(model.DirectionRefusal("core-rules", "core-review"));
-                Assert.True(model.CanOpenReview);
-                model.OpenReviewCommand.Execute(null);
-                Assert.Same(review.Held, review.Requested);
-                review.Held = null;
-                Assert.False(model.CanOpenReview);
-
-                var modules = model.Report.Modules.Take(3).ToList();
-
-                shell.Structure.Report = FakeStructureService.Build(modules, Array.Empty<StructureDirection>(), review.Requested) with
-                {
-                    Directions = new StructureDirectionLists(null, null)
-                };
-                changes.Raise();
-                Assert.Equal("3 modules, no directions set: every use is allowed", model.Count);
-                Assert.False(model.HasJudgedBreaches);
-                Assert.Null(model.DrawnBreach);
-                Assert.Empty(model.ShownBreaches);
-                model.AllowBreachCommand.Execute(null);
-                Assert.Empty(shell.Structure.Calls);
-            }
-        }
-    }
-
-    /// <summary>
     /// A new module can be cancelled, which undoes it, and a structure changed outside is read again, also while a name is being
     /// written.
     /// </summary>
@@ -330,11 +256,8 @@ public sealed class ArchitectureScreenTests
             using(var model = new ArchitectureViewModel(new ArchitectureParts
             {
                 Service = shell.Structure,
-                Clock = shell.Clock,
                 Folder = Samples.Folder(shell.RepositoryPath),
-                Changes = changes,
-                HoldsReview = HoldsNoReview,
-                OpenReview = OpenNoReview
+                Changes = changes
             }))
             {
                 model.AgainCommand.Execute(null);
@@ -350,6 +273,7 @@ public sealed class ArchitectureScreenTests
                 shell.Structure.Report = StructureSamples.Own();
                 changes.Raise();
                 Assert.Equal(11, model.Report.Modules.Count);
+                Assert.Equal("11 modules, 28 allowed directions", model.Count);
                 model.NewModuleCommand.Execute(null);
                 Assert.Equal("module-12", model.SelectedName);
                 model.FinishName("tools");
@@ -365,6 +289,13 @@ public sealed class ArchitectureScreenTests
                 model.FinishName("renamed");
                 Assert.Equal(fallback, model.SelectedName);
                 Assert.DoesNotContain("rename " + fallback, shell.Structure.Calls);
+
+                shell.Structure.Report = FakeStructureService.Build(model.Report.Modules.Take(3), Array.Empty<StructureDirection>()) with
+                {
+                    Directions = new StructureDirectionLists(null, null)
+                };
+                changes.Raise();
+                Assert.Equal("3 modules, no directions set: every use is allowed", model.Count);
             }
         }
     }
@@ -562,15 +493,6 @@ public sealed class ArchitectureScreenTests
         }
 
         return false;
-    }
-
-    private static bool HoldsNoReview(StructureJudgment judgment)
-    {
-        return false;
-    }
-
-    private static void OpenNoReview(StructureJudgment judgment)
-    {
     }
 
     private static Button FindRow(ViewHost host, string name)

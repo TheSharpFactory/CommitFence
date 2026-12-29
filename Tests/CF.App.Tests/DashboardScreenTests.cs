@@ -321,14 +321,14 @@ public sealed class DashboardScreenTests
     }
 
     /// <summary>
-    /// The chart names its scale, and a finding of the product's own rules opens the screen of its rule.
+    /// The chart names its scale, and an exemption without a reason opens Exemptions from the keyboard.
     /// </summary>
     /// <param name="grouped">Whether the days are busy enough for the chart to group them into blocks.</param>
     /// <param name="chartLabel">The words of the scale that the chart's name is expected to hold.</param>
     [AvaloniaTheory]
     [InlineData(false, "each box is one review")]
     [InlineData(true, "each block is a day's reviews of one kind")]
-    public async Task ChartNamesItsScaleAndProductFindingsOpenTheirScreens(bool grouped, string chartLabel)
+    public async Task ChartNamesItsScaleAndAnExemptionFindingOpensExemptions(bool grouped, string chartLabel)
     {
         using(var shell = new ShellHost())
         {
@@ -344,13 +344,12 @@ public sealed class DashboardScreenTests
 
             days[lastIndex] = days[lastIndex] with { Allowed = 40 };
 
-            var architecture = new StatsRule("ARCH001", "A use breaks a direction", false, Severity.Block);
             var exemption = new StatsRule("ALLOW001", "An exemption needs a reason", false, Severity.Block);
 
             shell.Stats.Report = report with
             {
                 Days = days,
-                MostBroken = new StatsFindingCount[] { new StatsFindingCount(architecture.Id, 2, architecture), new StatsFindingCount(exemption.Id, 1, exemption) }
+                MostBroken = new StatsFindingCount[] { new StatsFindingCount(exemption.Id, 1, exemption) }
             };
             shell.Model.CurrentScreen = Screen.Dashboard;
 
@@ -364,20 +363,15 @@ public sealed class DashboardScreenTests
             {
                 Assert.Contains(chartLabel, AutomationProperties.GetName(view.Chart), StringComparison.Ordinal);
 
-                foreach(var brokenRow in model.BrokenRows)
-                {
-                    Assert.True(brokenRow.Blocks);
-                }
+                var brokenRow = Assert.Single(model.BrokenRows);
 
-                Assert.Equal(new List<string> { architecture.Title, exemption.Title }, TitlesOf(model.BrokenRows));
+                Assert.True(brokenRow.Blocks);
+                Assert.Equal(exemption.Title, brokenRow.Title);
 
                 var row = Assert.IsType<ListBoxItem>(view.BrokenList.ContainerFromIndex(0));
 
                 Assert.True(row.Focus(NavigationMethod.Tab));
                 host.Press(PhysicalKey.Enter);
-                Assert.Equal(Screen.Architecture, shell.Model.CurrentScreen);
-
-                model.OpenRule(model.BrokenRows[1]);
                 Assert.Equal(Screen.Exemptions, shell.Model.CurrentScreen);
                 await Signals.Until(shell.Model.Exemptions, new ExemptionsListShown(shell.Model.Exemptions).IsMet);
             }
@@ -613,18 +607,6 @@ public sealed class DashboardScreenTests
         }
 
         return ids;
-    }
-
-    private static List<string> TitlesOf(IReadOnlyList<DashboardRuleRow> rows)
-    {
-        var titles = new List<string>();
-
-        foreach(var row in rows)
-        {
-            titles.Add(row.Title);
-        }
-
-        return titles;
     }
 
     private static DashboardRuleRow SingleBrokenRow(DashboardViewModel model, string id)

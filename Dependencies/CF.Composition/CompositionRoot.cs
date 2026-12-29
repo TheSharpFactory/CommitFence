@@ -47,7 +47,6 @@ public static class CompositionRoot
         var analyses = new ICodeAnalysis[] { new CSharpCodeAnalysis() };
         var rules = new RuleService(fileSystem, new FileSettingsLock(dataFolder), languages, analyses);
         var settingsFile = new SettingsFile(fileSystem, new SettingsReader(languages));
-        var judgments = new FileStructureJudgments(dataFolder, fileSystem);
         var history = new FileReviewHistory(dataFolder);
         var review = CreateReviewService(new ReviewServiceRequest
         {
@@ -97,9 +96,7 @@ public static class CompositionRoot
             {
                 Files = fileSystem,
                 SettingsLock = new FileSettingsLock(dataFolder),
-                Languages = languages,
-                Git = git,
-                Judgments = judgments
+                Languages = languages
             }),
             LanguageReports = new LanguageService(git, languages),
             Machine = new FileMachineSettings(dataFolder),

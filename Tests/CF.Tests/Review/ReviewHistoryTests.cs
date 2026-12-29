@@ -37,8 +37,7 @@ public sealed class ReviewHistoryTests
     {
         new ExpectedRuleHitCount("TEAM010", 5L),
         new ExpectedRuleHitCount("REMOVED01", 2L),
-        new ExpectedRuleHitCount("ALLOW001", 1L),
-        new ExpectedRuleHitCount("ARCH001", 1L)
+        new ExpectedRuleHitCount("ALLOW001", 1L)
     };
 
     /// <summary>
@@ -302,7 +301,6 @@ public sealed class ReviewHistoryTests
             Assert.Equal(Severity.Block, report.MostBroken[0].Rule.Effect);
             Assert.Null(report.MostBroken[1].Rule);
             Assert.Equal(new StatsRule("ALLOW001", "An exemption needs a reason", false, Severity.Block), report.MostBroken[2].Rule);
-            Assert.Equal(new StatsRule("ARCH001", "A use breaks a direction", false, Severity.Block), report.MostBroken[3].Rule);
             Assert.Equal(5, report.RulesInForce);
             Assert.Equal(_expectedNeverFired, RuleIds(report.NeverFired));
         }
@@ -369,10 +367,9 @@ public sealed class ReviewHistoryTests
 
                     Assert.Contains("5 reviews in 30 days\nFrom the hook: 5 reviews, 1 blocked.\n1 blocked, 1 incomplete, 3 allowed\n12 s typical, 48 s slowest", text, StringComparison.Ordinal);
                     Assert.Contains("Today, 24 Nov: 4 reviews, 1 blocked, 1 incomplete, 2 allowed", text, StringComparison.Ordinal);
-                    Assert.Contains("Most broken\n4 rules had findings", text, StringComparison.Ordinal);
+                    Assert.Contains("Most broken\n3 rules had findings", text, StringComparison.Ordinal);
                     Assert.Contains("REMOVED01: 2", text, StringComparison.Ordinal);
                     Assert.Contains("ALLOW001 An exemption needs a reason (Blocks): 1", text, StringComparison.Ordinal);
-                    Assert.Contains("ARCH001 A use breaks a direction (Blocks): 1", text, StringComparison.Ordinal);
                     Assert.Contains("4 of the 5 rules in force found nothing in 30 days.", text, StringComparison.Ordinal);
                     Assert.Contains("  IDE0005 ", text, StringComparison.Ordinal);
                     if(showAll)
@@ -462,7 +459,7 @@ public sealed class ReviewHistoryTests
                 FullEntry(_today.AddDays(-30), RecordedReviewOutcome.Blocked, 60000, new RecordedRuleCount("TEAM011", 99)),
                 FullEntry(_today.AddHours(-1), RecordedReviewOutcome.Warned, 8000, new RecordedRuleCount("TEAM010", 2)),
                 FullEntry(_today, RecordedReviewOutcome.Blocked, 48000, new RecordedRuleCount("TEAM010", 3),
-                    new RecordedRuleCount("ALLOW001", 1), new RecordedRuleCount("ARCH001", 1)),
+                    new RecordedRuleCount("ALLOW001", 1)),
                 FullEntry(_today, RecordedReviewOutcome.Incomplete, 12000, new RecordedRuleCount("REMOVED01", 2)),
                 QuickEntry(_today, RecordedReviewOutcome.Clean, 9000),
                 QuickEntry(_today, RecordedReviewOutcome.Clean, 3000)

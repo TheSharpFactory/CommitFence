@@ -38,7 +38,6 @@ internal sealed class CommandRunner
     private readonly IDoctorService _doctor;
     private readonly ISettingsService _settings;
     private readonly IStructureService _structure;
-    private readonly IClock _clock;
     private readonly IExemptionService _exemptions;
     private readonly IStatsService _stats;
     private readonly IFixService _fixes;
@@ -65,7 +64,6 @@ internal sealed class CommandRunner
         _doctor = services.Doctor;
         _settings = services.Settings;
         _structure = services.Structure;
-        _clock = services.Clock;
         _exemptions = services.Exemptions;
         _stats = services.Stats;
         _fixes = services.Fixes;
@@ -182,7 +180,7 @@ internal sealed class CommandRunner
 
     private ExitCode RunStructure(string[] args)
     {
-        return new StructureCommand(_structure, _clock, SettingsEnvironment()).Run(args);
+        return new StructureCommand(_structure, SettingsEnvironment()).Run(args);
     }
 
     private ExitCode RunExemptions(string[] args)

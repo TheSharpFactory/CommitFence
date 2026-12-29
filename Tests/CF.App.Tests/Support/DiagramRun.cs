@@ -1,4 +1,6 @@
-namespace CF.App.Architecture;
+using CF.App.Architecture;
+
+namespace CF.App.Tests.Support;
 
 /// <summary>
 /// One straight part of a line of the diagram, from one of its points to the next.

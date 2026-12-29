@@ -206,9 +206,6 @@ internal sealed partial class ArchitectureView : UserControl
 
         AddKey(LineSample("ink", 2), name + " may use");
         AddKey(LineSample("ink-2", 1.75, true), "Uses " + name);
-        if(model.DrawnBreach != null)
-            AddKey(LineSample("block", 3), "Breaks a direction");
-
         AddKey(NotLinkedSample(), "Not linked");
         var rows = model.Layers.Rows.Count;
         var layers = rows == 1 ? "The row is layer 1" : $"The rows are the layers 1 to {rows}";
@@ -218,32 +215,15 @@ internal sealed partial class ArchitectureView : UserControl
 
     private void WriteListLegend(ArchitectureViewModel model, string name)
     {
-        AddKey(KeyToken(name, false), "Uses " + name);
-        if(model.DrawnBreach != null)
-            AddKey(KeyToken("Breaks", true), "A use that breaks a direction");
-
-        Foot.Text = ListFoot.Text(model.Layers, model.Directions.Count, model.ActiveBreaches);
+        AddKey(KeyToken(name), "Uses " + name);
+        Foot.Text = ListFoot.Text(model.Layers, model.Directions.Count);
     }
 
-    /// <summary>The key of the list: the chosen module's token, or the red token of a use that breaks a direction.</summary>
-    private static Border KeyToken(string text, bool breaks)
+    /// <summary>The key of the list: the chosen module's token.</summary>
+    private static Border KeyToken(string text)
     {
-        var token = new Border { Height = 20, CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 0) };
+        var token = new Border { Height = 20, CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 0), BorderThickness = new Thickness(1.5) };
 
-        if(breaks)
-        {
-            token.Bind(Border.BackgroundProperty, token.GetResourceObservable("block"));
-            var mark = new EffectMark { Width = 14, Height = 14, Kind = EffectKind.Block, VerticalAlignment = VerticalAlignment.Center };
-
-            mark.Bind(EffectMark.ShapeProperty, mark.GetResourceObservable("on-block"));
-            mark.Bind(EffectMark.SignProperty, mark.GetResourceObservable("block"));
-            var word = ArchitectureVisuals.Text(text, "type-label", "on-block");
-
-            token.Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { mark, word } };
-            return token;
-        }
-
-        token.BorderThickness = new Thickness(1.5);
         token.Bind(Border.BackgroundProperty, token.GetResourceObservable("page"));
         token.Bind(Border.BorderBrushProperty, token.GetResourceObservable("ink"));
         token.Child = ArchitectureVisuals.Text(text, "code-strong", "ink");
@@ -315,7 +295,7 @@ internal sealed partial class ArchitectureView : UserControl
             Heading = "No structure rules",
             Emblem = specimen,
             ButtonText = "New module",
-            Lead = "Name the parts of CommitFence as modules, then say which may use which. A push that makes a part use one it may not is refused."
+            Lead = "Name the parts of CommitFence as modules, then say which may use which."
         };
 
         block.Bind(EmptyBlock.ButtonIconProperty, block.GetResourceObservable("i-plus"));

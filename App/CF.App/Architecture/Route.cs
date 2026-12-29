@@ -5,21 +5,18 @@ namespace CF.App.Architecture;
 /// <summary>One line of one side of the chosen module, from the far module to the chosen one, as it is being worked out.</summary>
 internal sealed class Route
 {
-    public Route(RouteKind kind, string far, int farRow, double farX)
+    public Route(string far, int farRow, double farX)
     {
-        Kind = kind;
         Far = far;
         FarRow = farRow;
         FarX = farX;
     }
 
-    public RouteKind Kind { get; }
-
     public string Far { get; }
 
     public int FarRow { get; }
 
-    public double FarX { get; set; }
+    public double FarX { get; }
 
     public double X { get; set; }
 

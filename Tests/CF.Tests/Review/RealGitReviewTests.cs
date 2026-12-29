@@ -508,7 +508,7 @@ public sealed class RealGitReviewTests
 
     /// <summary>
     /// A push review is recorded in the history of reviews and keeps nothing else: the data folder holds the one folder of the
-    /// repository (the files of the install beside it do not count), and that folder holds the history file alone (no lock, no judgment of layers).
+    /// repository (the files of the install beside it do not count), and that folder holds the history file alone (no lock).
     /// </summary>
     private static void AssertOnlyTheHistoryIsKept(string dataFolder)
     {

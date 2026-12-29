@@ -10,7 +10,6 @@ using CF.App.Rules;
 using CF.App.Rules.Page;
 using CF.App.Settings;
 using CF.App.Updates;
-using CF.Core.Ports;
 using CF.Core.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -78,11 +77,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
         Architecture = new ArchitectureViewModel(new ArchitectureParts
         {
             Service = services.Structure,
-            Clock = services.Clock,
             Folder = opened,
-            Changes = parts.WatchFile(opened.SettingsPath),
-            HoldsReview = Review.HoldsStructureJudgment,
-            OpenReview = OpenStructureJudgment
+            Changes = parts.WatchFile(opened.SettingsPath)
         });
         Settings = new SettingsViewModel(new SettingsParts
         {
@@ -332,15 +328,6 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
     }
 
     /// <summary>
-    /// Shows on the Review screen the result that holds a judgment of the structure, when one of its results does.
-    /// </summary>
-    private void OpenStructureJudgment(StructureJudgment judgment)
-    {
-        if(Review.ShowStructureJudgment(judgment))
-            ShowReview();
-    }
-
-    /// <summary>
     /// The .editorconfig beside the settings file of the folder.
     /// </summary>
     private static string EditorConfigPathOf(OpenedFolder opened)
@@ -361,11 +348,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject, IDisposabl
 
     private void OpenDashboardRule(string ruleId)
     {
-        if(string.Equals(ruleId, StatsRule.LayerDirectionId, StringComparison.OrdinalIgnoreCase))
-        {
-            CurrentScreen = Screen.Architecture;
-        }
-        else if(string.Equals(ruleId, StatsRule.MissingExemptionReasonId, StringComparison.OrdinalIgnoreCase))
+        if(string.Equals(ruleId, StatsRule.MissingExemptionReasonId, StringComparison.OrdinalIgnoreCase))
         {
             CurrentScreen = Screen.Exemptions;
         }

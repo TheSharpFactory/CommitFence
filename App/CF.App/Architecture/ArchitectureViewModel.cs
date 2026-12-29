@@ -5,7 +5,6 @@ using System.Linq;
 using Avalonia.Threading;
 using CF.App.Rules;
 using CF.App.Shell;
-using CF.Core.Ports;
 using CF.Core.Rules;
 using CF.Core.Rules.Settings;
 using CF.Core.Services;
@@ -18,11 +17,8 @@ namespace CF.App.Architecture;
 internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenModel, IDisposable
 {
     private readonly IStructureService _service;
-    private readonly IClock _clock;
     private readonly OpenedFolder _folder;
     private readonly ISettingsChangeSource _changes;
-    private readonly Func<StructureJudgment, bool> _holdsReview;
-    private readonly Action<StructureJudgment> _openReview;
     private readonly DispatcherTimer _undoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
     private StructureChange _created;
     private StructureChange _removed;
@@ -31,11 +27,8 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     public ArchitectureViewModel(ArchitectureParts parts)
     {
         _service = parts.Service;
-        _clock = parts.Clock;
         _folder = parts.Folder;
         _changes = parts.Changes;
-        _holdsReview = parts.HoldsReview;
-        _openReview = parts.OpenReview;
         _changes.Changed += OnFileChanged;
         _undoTimer.Tick += OnUndoTick;
     }
@@ -43,8 +36,8 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     public event Action Changed;
     public event Action<string> OpenFileRequested;
 
-    public StructureReport Report { get; private set; } = new StructureReport(Array.Empty<StructureModuleReport>(), new StructureDirectionLists(null, null), Array.Empty<StructureDirection>(), null);
-    public ModuleLayers Layers { get; private set; } = new ModuleLayers(new StructureReport(Array.Empty<StructureModuleReport>(), new StructureDirectionLists(null, null), Array.Empty<StructureDirection>(), null));
+    public StructureReport Report { get; private set; } = new StructureReport(Array.Empty<StructureModuleReport>(), new StructureDirectionLists(null, null), Array.Empty<StructureDirection>());
+    public ModuleLayers Layers { get; private set; } = new ModuleLayers(new StructureReport(Array.Empty<StructureModuleReport>(), new StructureDirectionLists(null, null), Array.Empty<StructureDirection>()));
     public StructureModuleReport Selected { get; private set; }
     public string SelectedName
     {
@@ -98,105 +91,9 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     {
         get { return Report.CountSentence; }
     }
-    public string Judgment
-    {
-        get { return Report.JudgmentSentence(_clock.Now); }
-    }
-    public bool IsUnjudged
-    {
-        get { return Report.LastJudgment == null; }
-    }
-    public bool IsClean
-    {
-        get { return !IsUnjudged && ActiveBreaches.Count == 0; }
-    }
-    public bool HasJudgedBreaches
-    {
-        get { return ActiveBreaches.Count > 0; }
-    }
     public IReadOnlyList<StructureDirection> Directions
     {
         get { return ListsAreAbsent ? Array.Empty<StructureDirection>() : Report.AllowedDirections; }
-    }
-    public IReadOnlyList<StructureBreach> ActiveBreaches { get; private set; } = Array.Empty<StructureBreach>();
-    public StructureBreach DrawnBreach
-    {
-        get { return ActiveBreaches.Count == 0 ? null : ActiveBreaches[0]; }
-    }
-    public StructureBreach SelectedBreach
-    {
-        get
-        {
-            foreach(var breach in ActiveBreaches)
-            {
-                if(IsFromSelected(breach))
-                    return breach;
-            }
-
-            return null;
-        }
-    }
-    public bool HasSelectedBreach
-    {
-        get { return SelectedBreach != null; }
-    }
-    public bool HasMoreBreaches
-    {
-        get { return MoreBreaches != null; }
-    }
-    public bool CanOpenReview
-    {
-        get { return HasSelectedBreach && Report.LastJudgment != null && _holdsReview(Report.LastJudgment); }
-    }
-    public IReadOnlyList<StructureBreach> ShownBreaches
-    {
-        get
-        {
-            var shown = new List<StructureBreach>();
-
-            foreach(var breach in ActiveBreaches)
-            {
-                if(!IsFromSelected(breach))
-                    continue;
-
-                shown.Add(breach);
-
-                if(shown.Count == 3)
-                    break;
-            }
-
-            return shown;
-        }
-    }
-
-    public string MoreBreaches
-    {
-        get
-        {
-            var more = -3;
-
-            foreach(var breach in ActiveBreaches)
-            {
-                if(IsFromSelected(breach))
-                    more++;
-            }
-
-            return more > 0 ? $"and {more} more" : null;
-        }
-    }
-
-    public string BreachContext
-    {
-        get
-        {
-            var judgment = Report.LastJudgment;
-
-            if(judgment == null)
-                return string.Empty;
-
-            return $"Found by the {Report.JudgmentScope(_clock.Now)}. " +
-                (judgment.Folder == null ? "It blocks the push." : "It would block a push.");
-        }
     }
 
     private bool ListsAreAbsent
@@ -355,22 +252,6 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
     }
 
     [RelayCommand]
-    private void AllowBreach()
-    {
-        var breach = SelectedBreach;
-
-        if(breach != null)
-            SetDirection(breach.FromModule, breach.ToModule, true);
-    }
-
-    [RelayCommand]
-    private void OpenReview()
-    {
-        if(CanOpenReview && Report.LastJudgment != null)
-            _openReview(Report.LastJudgment);
-    }
-
-    [RelayCommand]
     private void OpenFile()
     {
         var requested = OpenFileRequested;
@@ -473,7 +354,6 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         {
             Report = _service.Show(Path.GetDirectoryName(_folder.SettingsPath));
             Layers = new ModuleLayers(Report with { AllowedDirections = Directions });
-            ActiveBreaches = Report.ActiveBreaches;
             if(EditingName && FindModule(current) == null)
             {
                 EditingName = false;
@@ -509,21 +389,9 @@ internal sealed partial class ArchitectureViewModel : ObservableObject, IScreenM
         return null;
     }
 
-    private bool IsFromSelected(StructureBreach breach)
-    {
-        return string.CompareOrdinal(breach.FromModule, SelectedName) == 0;
-    }
-
     private StructureModuleReport PickModule(string current)
     {
         var selected = FindModule(current);
-
-        if(selected != null)
-            return selected;
-
-        var breach = DrawnBreach;
-
-        selected = FindModule(breach == null ? null : breach.FromModule);
 
         if(selected != null)
             return selected;

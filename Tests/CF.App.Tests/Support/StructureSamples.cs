@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CF.Core.Ports;
 using CF.Core.Services;
 using CF.Core.Texts;
 
@@ -10,7 +9,7 @@ namespace CF.App.Tests.Support;
 /// <summary>Sample reports for the built-in graph and a larger graph with longer labels.</summary>
 internal static class StructureSamples
 {
-    public static StructureReport Own(StructureJudgment judgment = null)
+    public static StructureReport Own()
     {
         var modules = new List<StructureModuleReport>
         {
@@ -26,10 +25,10 @@ internal static class StructureSamples
             core-services>core core-services>core-rules core-services>core-review core-services>core-structure csharp>core adapters>core composition>core
             composition>core-review composition>core-rules composition>core-services composition>csharp composition>adapters cli>composition cli>core
             cli>core-review cli>core-rules cli>core-services app>composition app>core app>core-review app>core-rules app>core-services
-            """), judgment);
+            """));
     }
 
-    public static StructureReport Large(StructureJudgment judgment = null)
+    public static StructureReport Large()
     {
         var hosts = Names("billing-api admin-portal export-worker migrations");
         var apps = Names("billing-app invoicing-app payments-app customers-app reporting-app notify-app");
@@ -79,27 +78,7 @@ internal static class StructureSamples
             modules.Add(Module(name, "Invoicing." + name));
         }
 
-        return FakeStructureService.Build(modules, edges, judgment);
-    }
-
-    public static StructureJudgment Clean()
-    {
-        return new StructureJudgment(Samples.Now, null, Array.Empty<StructureBreach>());
-    }
-
-    public static StructureJudgment Broken()
-    {
-        var breach = new StructureBreach
-        {
-            FromModule = "core-rules",
-            ToModule = "core-review",
-            Member = "SettingsScanner.Scan",
-            UsedType = "ReadingRules",
-            File = "Dependencies/CF.Core/Rules/Settings/SettingsScanner.cs",
-            Line = 58
-        };
-
-        return new StructureJudgment(Samples.Now, null, new StructureBreach[] { breach });
+        return FakeStructureService.Build(modules, edges);
     }
 
     public static StructureModuleReport Module(string name, string @namespace, string project = null)

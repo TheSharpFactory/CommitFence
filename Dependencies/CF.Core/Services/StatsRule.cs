@@ -1,5 +1,4 @@
 using CF.Core.Findings;
-using CF.Core.Structure;
 
 namespace CF.Core.Services;
 
@@ -30,9 +29,6 @@ public sealed record StatsRule
 
     /// <summary>The rule's push effect, or null when off.</summary>
     public Severity? Effect { get; init; }
-
-    /// <summary>The finding for a use that breaks a module direction.</summary>
-    public static string LayerDirectionId { get; } = StructureRuleInfo.LayerDirectionId;
 
     /// <summary>The finding for an exemption without a reason.</summary>
     public static string MissingExemptionReasonId { get; } = "ALLOW001";

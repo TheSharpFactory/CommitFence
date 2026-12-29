@@ -216,8 +216,7 @@ public sealed class StructureEditingTests
             Assert.Equal(ExitCode.Passed, show.ExitCode);
             Assert.Equal("Added module 'web'." + Environment.NewLine, add.Output);
             Assert.Equal(confirmation + Environment.NewLine, allow.Output);
-            Assert.Equal(new List<string> { "Modules", "  core", "  web", "Allowed directions", "  web -> core", "2 modules, 1 allowed direction",
-            "Not judged by a review" }, TextLines.NonEmpty(show.Output));
+            Assert.Equal(new List<string> { "Modules", "  core", "  web", "Allowed directions", "  web -> core", "2 modules, 1 allowed direction" }, TextLines.NonEmpty(show.Output));
             Assert.Equal("web -> core", Assert.Single(fixture.Settings().Structure.Directions.Allow).ToString());
         }
     }
@@ -353,9 +352,7 @@ public sealed class StructureEditingTests
         {
             Files = files,
             SettingsLock = new FileSettingsLock(data),
-            Languages = new List<ILanguage> { new TestLanguage() },
-            Git = new FakeGit(fixture.Folder),
-            Judgments = new FileStructureJudgments(data, files)
+            Languages = new List<ILanguage> { new TestLanguage() }
         });
     }
 

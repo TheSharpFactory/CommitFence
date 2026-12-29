@@ -33,7 +33,6 @@ internal sealed class SideRouter
         if(routes.Count == 0)
             return routes;
 
-        SeparateTwinLines(routes);
         var active = new List<Route>();
 
         foreach(var row in RowsToWork(routes))
@@ -141,14 +140,13 @@ internal sealed class SideRouter
     }
 
     /// <summary>
-    /// The line as a path at right angles: straight down, sideways on its track, straight down again, row by row. A start
-    /// below the module's edge (headroom) leaves room for an arrow there.
+    /// The line as a path at right angles: straight down, sideways on its track, straight down again, row by row.
     /// </summary>
-    public static RouteWay Way(RowGrid grid, Route route, double headroom)
+    public static RouteWay Way(RowGrid grid, Route route)
     {
         var rows = new List<int>(route.At.Keys);
         var x = route.At[rows[0]];
-        var start = new DiagramPoint(x, grid.RowTop[rows[0]] + DiagramLayout.BoxHeight + headroom);
+        var start = new DiagramPoint(x, grid.RowTop[rows[0]] + DiagramLayout.BoxHeight);
         var points = new List<DiagramPoint> { start };
 
         for(var i = 1; i < rows.Count; i++)
@@ -173,20 +171,7 @@ internal sealed class SideRouter
         var simple = Straighten(points);
         var end = simple[simple.Count - 1];
 
-        return new RouteWay(simple, RunsOf(simple), new DiagramPoint(simple[0].X, grid.RowTop[rows[0]] + DiagramLayout.BoxHeight), end);
-    }
-
-    public static List<DiagramRun> RunsOf(IReadOnlyList<DiagramPoint> points)
-    {
-        var runs = new List<DiagramRun>();
-
-        for(var i = 0; i < points.Count - 1; i++)
-        {
-            if(Math.Abs(points[i].X - points[i + 1].X) > .01 || Math.Abs(points[i].Y - points[i + 1].Y) > .01)
-                runs.Add(new DiagramRun(points[i], points[i + 1]));
-        }
-
-        return runs;
+        return new RouteWay(simple, end);
     }
 
     private static List<DiagramPoint> Straighten(List<DiagramPoint> points)
@@ -249,27 +234,6 @@ internal sealed class SideRouter
         return span.To - span.From > .5 ? 1 : span.From - span.To > .5 ? -1 : 0;
     }
 
-    // Two lines that end at one module's edge (the red one and the line between the same two modules) stand 18 apart.
-    private static void SeparateTwinLines(List<Route> routes)
-    {
-        foreach(var route in routes)
-        {
-            if(HasTwin(route, routes))
-                route.FarX += route.Kind == RouteKind.Breach ? 9 : -9;
-        }
-    }
-
-    private static bool HasTwin(Route route, List<Route> routes)
-    {
-        foreach(var other in routes)
-        {
-            if(other != route && string.CompareOrdinal(other.Far, route.Far) == 0)
-                return true;
-        }
-
-        return false;
-    }
-
     private IEnumerable<int> RowsToWork(List<Route> routes)
     {
         var end = routes[0].FarRow;
@@ -313,7 +277,7 @@ internal sealed class SideRouter
     }
 
     // A step sideways of less than 12 reads as a slip: the line keeps its place from the row before when that place is
-    // clear of the row's modules, out of the red line's way and at least 16 from its neighbours.
+    // clear of the row's modules and at least 16 from its neighbours.
     private void KeepSmallSteps(List<Route> active, int row, double[] chosen)
     {
         for(var i = 0; i < chosen.Length; i++)
@@ -325,11 +289,10 @@ internal sealed class SideRouter
                 continue;
 
             var clear = ClearsModules(row, before);
-            var allowed = !_grid.Blocked.TryGetValue(row, out var limit) || before <= limit;
             var roomBefore = i == 0 || before - chosen[i - 1] >= 16;
             var roomAfter = i == chosen.Length - 1 || chosen[i + 1] - before >= 16;
 
-            if(clear && allowed && roomBefore && roomAfter)
+            if(clear && roomBefore && roomAfter)
                 chosen[i] = before;
         }
     }
@@ -379,26 +342,17 @@ internal sealed class SideRouter
             all.Add(right + 16 + (i * Step));
         }
 
-        var open = new List<double>(all.Count);
-        var blocked = _grid.Blocked.TryGetValue(row, out var limit);
-
-        foreach(var x in all)
-        {
-            if(!blocked || x <= limit)
-                open.Add(x);
-        }
-
-        StableSort.Sort(open, ComparePositions);
+        StableSort.Sort(all, ComparePositions);
 
         var inside = new List<double>();
 
-        foreach(var x in open)
+        foreach(var x in all)
         {
             if(x > -14)
                 inside.Add(x);
         }
 
-        return inside.Count >= lines ? inside : open;
+        return inside.Count >= lines ? inside : all;
     }
 
     private static int ComparePositions(double left, double right)
@@ -445,7 +399,7 @@ internal sealed class SideRouter
     }
 
     // The lines meet the chosen module in their order, each as near as it can be to the place it comes from, kept inside
-    // the limits (clear of the module's corners and of the red bracket's end).
+    // the limits (clear of the module's corners and of the lines over its row).
     private void MeetTheChosenModule(List<Route> active, double low, double high, double spacing)
     {
         var count = active.Count;

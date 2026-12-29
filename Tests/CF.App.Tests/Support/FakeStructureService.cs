@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CF.Core.Ports;
 using CF.Core.Rules;
 using CF.Core.Services;
 using CF.Core.Texts;
@@ -181,12 +180,12 @@ internal sealed class FakeStructureService : IStructureService
         var change = new StructureChange("commitfence.json", string.Empty, string.Empty, action);
 
         _before.Add(change, Report);
-        Report = Build(modules, directions, Report.LastJudgment);
+        Report = Build(modules, directions);
 
         return change;
     }
 
-    public static StructureReport Build(IEnumerable<StructureModuleReport> modules, IEnumerable<StructureDirection> directions, StructureJudgment judgment = null)
+    public static StructureReport Build(IEnumerable<StructureModuleReport> modules, IEnumerable<StructureDirection> directions)
     {
         var pairs = directions.Distinct().ToList();
         var outgoing = new Dictionary<string, List<string>>(StringComparer.Ordinal);
@@ -209,7 +208,7 @@ internal sealed class FakeStructureService : IStructureService
             });
         }
 
-        return new StructureReport(reports, new StructureDirectionLists(pairs, null), pairs, judgment);
+        return new StructureReport(reports, new StructureDirectionLists(pairs, null), pairs);
     }
 
     private static void Remember(Dictionary<string, List<string>> namesByModule, string module, string name)

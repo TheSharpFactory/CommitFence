@@ -68,9 +68,7 @@ internal sealed class CommandHarness
             {
                 Files = _fileSystem,
                 SettingsLock = _settingsLock,
-                Languages = languages,
-                Git = new FakeGit(_folder),
-                Judgments = new FileStructureJudgments(DataFolder, _fileSystem)
+                Languages = languages
             }),
             Clock = clock
         }, environment);

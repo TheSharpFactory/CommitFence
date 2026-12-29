@@ -178,7 +178,7 @@ public sealed class ScreenFrameTests
 
             var report = architecture.Report;
 
-            shell.Structure.Report = StructureSamples.Own(StructureSamples.Clean());
+            shell.Structure.Report = StructureSamples.Own();
             arrived = Signals.FileRulesArrived(rules);
             shell.FileChanges.Raise(".editorconfig");
             await arrived;

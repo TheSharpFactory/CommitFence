@@ -40,7 +40,6 @@ public sealed class StatsService : IStatsService
         // History matches rule IDs without case, including IDs from external tools.
         var findings = new Dictionary<string, StatsRule>(StringComparer.OrdinalIgnoreCase)
         {
-            [StatsRule.LayerDirectionId] = new StatsRule(StatsRule.LayerDirectionId, "A use breaks a direction", false, Severity.Block),
             [StatsRule.MissingExemptionReasonId] = new StatsRule(StatsRule.MissingExemptionReasonId, "An exemption needs a reason", false, Severity.Block)
         };
 

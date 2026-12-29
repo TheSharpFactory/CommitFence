@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CF.Core.Findings;
-using CF.Core.Ports;
-using CF.Core.Review;
 
 namespace CF.App.Review;
 
@@ -69,40 +66,6 @@ internal sealed class ReviewStates
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
         }
-    }
-
-    /// <summary>Whether one of the kept results contains this judgment.</summary>
-    public bool Holds(StructureJudgment judgment)
-    {
-        var inChanges = Matches(ResultOf(_push), judgment) || Matches(ResultOf(_staged), judgment);
-
-        return inChanges || Matches(ResultOf(_folder), judgment) || Matches(ResultOf(_unstaged), judgment);
-    }
-
-    /// <summary>
-    /// The kind of review whose kept result contains this judgment: the push first, then the staged changes, the folder and the
-    /// unstaged changes; the folder when none holds it.
-    /// </summary>
-    public ReviewKind KindHolding(StructureJudgment judgment)
-    {
-        if(Matches(ResultOf(_push), judgment))
-            return ReviewKind.Push;
-
-        if(Matches(ResultOf(_staged), judgment))
-            return ReviewKind.Staged;
-
-        if(Matches(ResultOf(_folder), judgment))
-            return ReviewKind.Folder;
-
-        return Matches(ResultOf(_unstaged), judgment) ? ReviewKind.Unstaged : ReviewKind.Folder;
-    }
-
-    public static bool Matches(ReviewResult result, StructureJudgment judgment)
-    {
-        var held = result == null ? null : result.StructureJudgment;
-
-        return held != null && held.EndedAt == judgment.EndedAt &&
-            held.Folder == judgment.Folder && held.Breaches.SequenceEqual(judgment.Breaches);
     }
 
     /// <summary>
@@ -194,13 +157,5 @@ internal sealed class ReviewStates
         {
             LeadCode = UnstagedBlankCode
         };
-    }
-
-    private static ReviewResult ResultOf(ReviewState state)
-    {
-        if(state == null)
-            return null;
-
-        return state.Result;
     }
 }

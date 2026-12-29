@@ -4,8 +4,8 @@ using CF.Core.Services;
 namespace CF.App.Architecture;
 
 /// <summary>
-/// One line of the diagram: its corners (the view rounds them by <see cref="Radius"/>), its arrow and, for the line of a use that
-/// breaks a direction, where its word stands. A record, because a line that moves is a copy of it with other corners.
+/// One line of the diagram: its corners (the view rounds them by <see cref="Radius"/>) and its arrow. A record, because a line
+/// that moves is a copy of it with other corners.
 /// </summary>
 internal sealed record DiagramLine
 {
@@ -19,7 +19,4 @@ internal sealed record DiagramLine
 
     /// <summary>How much the view rounds the corners.</summary>
     public double Radius { get; init; } = 8;
-
-    /// <summary>Where the word of a line that breaks a direction stands; nothing for the other lines.</summary>
-    public DiagramPoint? Word { get; init; }
 }

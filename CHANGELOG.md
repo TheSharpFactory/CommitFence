@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0.39 - 2026-12-29
+- Run the Git review checks with the .NET 11 SDK alone
+  Remove the .NET 9 SDK installation from the Windows, Linux and macOS
+  CI workflows and drop the targeting-pack check that skipped the Git
+  test on machines with only .NET 11.
+  Exercise a real rule violation in a renamed file. Verify the push hook
+  rejects it without moving the remote and the range review reports the
+  same finding at the same location. An empty report now fails the test.
+
 ## 1.0.0.38 - 2026-12-28
 - Remove the unused multi-file finding filter
   FileReviewer filters findings one changed file at a time. Delete the

@@ -241,6 +241,10 @@ public sealed class SarifReportTests
     [InlineData("see file:///privhome/privB.cs,/privhome/privme/privB.cs(12,5): boom", "see <path>,<path>(12,5): boom")]
     [InlineData("see file:///privhome/privB.cs;", "see <path>")]
     [InlineData("Rejected file:///build/refs.rsp;/mnt/build/CustomerExport;471308", "Rejected <path>")]
+    [InlineData("could not copy C:\\priv\\x.dll to '\\\\privsrv\\priv share\\y.dll': denied", "could not copy <path> to <path>: denied")]
+    [InlineData("could not find /privhome/runner/C:\\privUsers\\priv me\\x.cs", "could not find <path><path>")]
+    [InlineData("could not open \\\\.\\C:\\privUsers\\privme\\x.cs", "could not open <path><path>")]
+    [InlineData("source=/privhome/a/file:///privUsers/me/x.cs", "source=<path><path>")]
     public void TextFromTheBuildOrGitLosesEveryAbsolutePathWhateverItsForm(string text, string expected)
     {
         var paths = PathsOfRepository();

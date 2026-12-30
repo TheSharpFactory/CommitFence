@@ -44,15 +44,15 @@ internal static class SarifPathRedactor
         var characters = text.AsSpan();
         var builder = (StringBuilder)null;
         var copied = 0;
-        var position = 0;
+        var position = NextStart(characters, 0, kind);
 
-        while(position < characters.Length)
+        while(position >= 0)
         {
             var end = EndOf(characters, position, kind);
 
             if(end == position)
             {
-                position++;
+                position = NextStart(characters, position + 1, kind);
                 continue;
             }
 
@@ -60,7 +60,7 @@ internal static class SarifPathRedactor
                 builder = new StringBuilder(text.Length);
 
             builder.Append(characters.Slice(copied, position - copied)).Append(SarifPaths.OtherPlace);
-            position = end;
+            position = NextStart(characters, end, kind);
             copied = end;
         }
 
@@ -68,6 +68,32 @@ internal static class SarifPathRedactor
             return text;
 
         return builder.Append(characters.Slice(copied)).ToString();
+    }
+
+    // the next place where a path of this kind may start, or -1 when there is none
+    private static int NextStart(ReadOnlySpan<char> text, int from, SarifPathKind kind)
+    {
+        var offset = OffsetOfStart(text.Slice(from), kind);
+
+        return offset < 0 ? -1 : from + offset;
+    }
+
+    private static int OffsetOfStart(ReadOnlySpan<char> text, SarifPathKind kind)
+    {
+        switch(kind)
+        {
+            case SarifPathKind.Quoted:
+                return text.IndexOfAny('"', '\'');
+            case SarifPathKind.FileUri:
+                return text.IndexOf(FileScheme, StringComparison.Ordinal);
+            case SarifPathKind.Drive:
+                // the place before a colon, where the letter of the drive stands
+                return text.Length < 2 ? -1 : text.Slice(1).IndexOf(':');
+            case SarifPathKind.Unc:
+                return text.IndexOf(ServerStart, StringComparison.Ordinal);
+            default:
+                return text.IndexOf('/');
+        }
     }
 
     // each of these gives the end of the path that starts at the given place, or that place when none starts there

@@ -152,6 +152,9 @@ jobs:
           sarif_file: commitfence.sarif
 ```
 
+File locations in the SARIF log are URIs relative to the repository. Diagnostic text is kept as it was reported and may
+contain absolute paths of the machine that ran the review, so consider what you share when you upload the log.
+
 The job needs the history of the branch the pull request targets (`fetch-depth: 0` fetches it) and the permission to
 upload. A private repository also needs `actions: read`, and GitHub Code Security for code scanning. On a Windows
 runner the install step uses `scripts/install-commitfence.ps1`, which needs PowerShell 7.1 or later (`shell: pwsh`):

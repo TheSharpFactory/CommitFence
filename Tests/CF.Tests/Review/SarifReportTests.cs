@@ -220,6 +220,11 @@ public sealed class SarifReportTests
     [InlineData("failed in /work/repo/src/A.cs(3,1): boom", "failed in src/A.cs(3,1): boom")]
     [InlineData("failed in \"/work/repo/src/My Core.cs\": boom", "failed in \"src/My Core.cs\": boom")]
     [InlineData("see https://example.invalid/a/b and and/or the next one", "see https://example.invalid/a/b and and/or the next one")]
+    [InlineData("see file:///C:/Users/me/x.cs and https://example.invalid/a/b", "see <path> and https://example.invalid/a/b")]
+    [InlineData("copy \\\\build-server\\my share\\private\\Build.cs(3) to C:\\Build Cache\\x.cs(12,5): boom", "copy <path>(3) to <path>(12,5): boom")]
+    [InlineData("copy C:\\Build Cache\\x.cs(12,5) to \\\\build-server\\my share\\private\\Build.cs(3): boom", "copy <path>(12,5) to <path>(3): boom")]
+    [InlineData("copy \\\\build-server\\my share\\private\\Build.cs to /var/drop/Build.cs", "copy <path> to <path>")]
+    [InlineData("C:\\a\\x.dll;\\\\srv\\share\\y.dll", "<path>;<path>")]
     public void TextFromTheBuildOrGitLosesEveryAbsolutePathWhateverItsForm(string text, string expected)
     {
         var paths = PathsOfRepository();

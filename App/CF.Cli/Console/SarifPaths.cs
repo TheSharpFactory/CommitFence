@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Text.RegularExpressions;
 using CF.Cli.Commands;
 using CF.Core.Collections;
 using CF.Core.Review;
@@ -15,7 +14,7 @@ namespace CF.Cli.Console;
 /// of the build or of git loses every absolute path, so nothing of the machine is left in a report that a build server
 /// keeps or uploads.
 /// </summary>
-internal sealed partial class SarifPaths
+internal sealed class SarifPaths
 {
     public static string OtherPlace { get; } = "<path>";
 
@@ -121,13 +120,7 @@ internal sealed partial class SarifPaths
     /// </summary>
     public string Clean(string text)
     {
-        var cleaned = CleanAuthored(text);
-
-        cleaned = QuotedPath().Replace(cleaned, OtherPlace);
-        cleaned = FileUri().Replace(cleaned, OtherPlace);
-        cleaned = WindowsPath().Replace(cleaned, OtherPlace);
-        cleaned = UncPath().Replace(cleaned, OtherPlace);
-        return UnixPath().Replace(cleaned, OtherPlace);
+        return SarifPathRedactor.Redact(CleanAuthored(text));
     }
 
     /// <summary>
@@ -177,22 +170,4 @@ internal sealed partial class SarifPaths
 
         return builder.ToString();
     }
-
-    // a path in quotes ends at the closing quote, so a space inside it does not end it
-    [GeneratedRegex(@"(?<q>[""'])(?:[A-Za-z]:[\\/]|\\\\|/)[^\r\n]*?\k<q>")]
-    private static partial Regex QuotedPath();
-
-    [GeneratedRegex(@"file:///?[^\s""'<>]*")]
-    private static partial Regex FileUri();
-
-    // folders of a path may hold spaces when a separator follows them; the file name at its end does not
-    [GeneratedRegex(@"(?<![\w])[A-Za-z]:[\\/](?:[^\\/:*?""<>|\r\n]+[\\/])*[^\s\\/:*?""'<>|(),;\]]*")]
-    private static partial Regex WindowsPath();
-
-    [GeneratedRegex(@"\\\\[^\s\\/:*?""'<>|(),;\]]+(?:[\\/][^\\/:*?""<>|\r\n]+(?=[\\/]))*(?:[\\/][^\s\\/:*?""'<>|(),;\]]*)?")]
-    private static partial Regex UncPath();
-
-    // two folders deep at least, so that a word such as and/or or a lone /name is not taken for a place
-    [GeneratedRegex(@"(?<![\w.\-/:<>~$%@\\])/(?:[^\s""'<>|*?()\[\]:,;/\\]+/)+[^\s""'<>|*?()\[\]:,;/\\]*")]
-    private static partial Regex UnixPath();
 }

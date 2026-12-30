@@ -225,6 +225,22 @@ public sealed class SarifReportTests
     [InlineData("copy C:\\Build Cache\\x.cs(12,5) to \\\\build-server\\my share\\private\\Build.cs(3): boom", "copy <path>(12,5) to <path>(3): boom")]
     [InlineData("copy \\\\build-server\\my share\\private\\Build.cs to /var/drop/Build.cs", "copy <path> to <path>")]
     [InlineData("C:\\a\\x.dll;\\\\srv\\share\\y.dll", "<path>;<path>")]
+    [InlineData("file://privsrv/privshare/privB.cs;D:\\priv A\\priv B\\privC.dll: boom", "<path>;<path>: boom")]
+    [InlineData("it's file:///privhome/privme/privB.cs;\\\\privsrv\\priv share\\privB.cs(3): boom", "it's <path>;<path>(3): boom")]
+    [InlineData("see file:///privhome/privB.cs;/privhome/privrunner/C:\\priv Users\\privB.cs(12,5): boom", "see <path>;<path><path>(12,5): boom")]
+    [InlineData("C:\\privA\\privB.cs;/privhome/privrunner/C:\\privUsers\\privB.cs: boom", "<path>;<path><path>: boom")]
+    [InlineData("C:\\privA\\privB.cs;/C:/privUsers/privB.cs: boom", "<path>;/<path>: boom")]
+    [InlineData("see file:///privhome/privB.cs;'D:\\priv A\\privC.dll': boom", "see <path>;<path>: boom")]
+    [InlineData("see file:///work/private;a.cs and the next one", "see <path> and the next one")]
+    [InlineData("see file:///work/private;/a.cs and the next one", "see <path> and the next one")]
+    [InlineData("C:\\privA\\privB.cs;/privhome/priv me/privB.cs: boom", "<path>: boom")]
+    [InlineData("C:\\privA\\priv B.dll;/privhome/privme/privB.cs: boom", "<path>;<path>: boom")]
+    [InlineData("C:\\privA\\privB.cs;/privhome/priv me/privB.cs;/privhome/privrunner/C:\\priv Users\\privB.cs(3): boom", "<path>;<path><path>(3): boom")]
+    [InlineData("see file:///privhome/privB(1).cs;/privhome/priv(1)/privB.cs is denied", "see <path> is denied")]
+    [InlineData("see file:///privhome/privB.cs,/privhome/Report(old).cs is denied", "see <path> is denied")]
+    [InlineData("see file:///privhome/privB.cs,/privhome/privme/privB.cs(12,5): boom", "see <path>,<path>(12,5): boom")]
+    [InlineData("see file:///privhome/privB.cs;", "see <path>")]
+    [InlineData("Rejected file:///build/refs.rsp;/mnt/build/CustomerExport;471308", "Rejected <path>")]
     public void TextFromTheBuildOrGitLosesEveryAbsolutePathWhateverItsForm(string text, string expected)
     {
         var paths = PathsOfRepository();

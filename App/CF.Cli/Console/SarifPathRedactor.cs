@@ -22,6 +22,12 @@ internal static class SarifPathRedactor
     // a slash after one of these is part of an address, a relative path or a name
     private static string NoUnixStartAfter { get; } = ".-/:<>~$%@\\";
 
+    // what may stand before the drive of a path in a list, as in /C:/a.dll and \\?\C:\a.dll
+    private static string[] DrivePrefixes { get; } = new string[] { string.Empty, "/", @"\\?\", @"\\.\" };
+
+    // besides digits, the characters of a line and a column, as in (12,5):
+    private static string PositionCharacters { get; } = "(),:;";
+
     /// <summary>The text with every absolute path, quoted or not, with spaces in it or not, replaced by a word.</summary>
     public static string Redact(string text)
     {
@@ -72,11 +78,11 @@ internal static class SarifPathRedactor
             case SarifPathKind.Quoted:
                 return QuotedEnd(text, start);
             case SarifPathKind.FileUri:
-                return FileUriEnd(text, start);
+                return FirstOfListEnd(text, start, FileUriEnd(text, start));
             case SarifPathKind.Drive:
-                return DriveEnd(text, start);
+                return FirstOfListEnd(text, start, DriveEnd(text, start));
             case SarifPathKind.Unc:
-                return UncEnd(text, start);
+                return FirstOfListEnd(text, start, UncEnd(text, start));
             default:
                 return UnixEnd(text, start);
         }
@@ -193,12 +199,99 @@ internal static class SarifPathRedactor
         return end + 1;
     }
 
+    /// <summary>
+    /// A semicolon or a comma may be part of a path or may separate it from the next one. The path ends before the first of
+    /// them from which the rest is known to be a list. Otherwise it keeps its whole length, so that no part of it is shown.
+    /// </summary>
+    private static int FirstOfListEnd(ReadOnlySpan<char> text, int start, int end)
+    {
+        for(var i = start; i < end; i++)
+        {
+            if(IsListSeparator(text[i]) && IsList(text, i + 1, end))
+                return i;
+        }
+
+        return end;
+    }
+
+    // true when each path up to the end is recognized on its own, with nothing but a line and a column left after the last
+    private static bool IsList(ReadOnlySpan<char> text, int start, int end)
+    {
+        var position = ListedPathEnd(text, start);
+
+        if(position == start)
+            return false;
+
+        while(position < end && IsListSeparator(text[position]))
+        {
+            var next = position + 1;
+
+            position = ListedPathEnd(text, next);
+
+            if(position == next)
+                return false;
+        }
+
+        return position >= end || IsPosition(text.Slice(position, end - position));
+    }
+
+    // the end of a path of any kind that starts here, or this place when none does
+    private static int ListedPathEnd(ReadOnlySpan<char> text, int start)
+    {
+        var path = text.Slice(start);
+
+        if(path.IsEmpty)
+            return start;
+
+        // the path was in quotes and is already replaced
+        if(path.StartsWith(SarifPaths.OtherPlace, StringComparison.Ordinal))
+            return start + SarifPaths.OtherPlace.Length;
+
+        if(path.StartsWith(FileScheme, StringComparison.Ordinal))
+            return FileUriEnd(text, start);
+
+        foreach(var prefix in DrivePrefixes)
+        {
+            var drive = start + prefix.Length;
+
+            if(path.StartsWith(prefix, StringComparison.Ordinal) && StartsWithDrive(text.Slice(drive)))
+                return DriveEnd(text, drive);
+        }
+
+        if(path.StartsWith(ServerStart, StringComparison.Ordinal))
+            return UncEnd(text, start);
+
+        var end = UnixEnd(text, start);
+
+        if(end == start)
+            return start;
+
+        // the last letter may be the drive of a Windows path, as in /home/runner/C:\a.dll
+        return Math.Max(end, DriveEnd(text, end - 1));
+    }
+
+    private static bool IsPosition(ReadOnlySpan<char> text)
+    {
+        foreach(var character in text)
+        {
+            if(!char.IsAsciiDigit(character) && !PositionCharacters.Contains(character))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsListSeparator(char value)
+    {
+        return value == ';' || value == ',';
+    }
+
     // in a list such as C:\a.dll;\\server\b.dll the separator belongs to the next path
     private static bool StartsServerInList(ReadOnlySpan<char> text, int separator)
     {
         var before = text[separator - 1];
 
-        if(before != ';' && before != ',')
+        if(!IsListSeparator(before))
             return false;
 
         return text.Slice(separator).StartsWith(ServerStart, StringComparison.Ordinal);

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0.42 - 2026-12-29
+- Keep the active Review screen steady when another review finishes
+  Save a completed review directly to its own mode when the user has moved
+  away. This avoids briefly replacing the visible verdict, files and rule
+  counts. Restore folding and filtering when the user returns.
+  Move result construction into ReviewResultPresenter and hold copy and fix
+  actions for the previous unstaged result in UnstagedRerun. Keep a single
+  path for applying visible state, derive the fold label from its groups
+  and use the same unstaged ready state from the start.
+  Exercise late unstaged and folder completions through property changes,
+  then verify folding and filtering on the returned page.
+
 ## 1.0.0.41 - 2026-12-29
 - Show the configured architecture without obsolete saved judgments
   Remove the saved structure result store, serializer and review plumbing.

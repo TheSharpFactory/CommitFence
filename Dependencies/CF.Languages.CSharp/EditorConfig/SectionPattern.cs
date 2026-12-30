@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
-using System.Text.RegularExpressions;
 
 namespace CF.Languages.CSharp.EditorConfig;
 
@@ -11,26 +9,29 @@ namespace CF.Languages.CSharp.EditorConfig;
 /// </summary>
 internal sealed class SectionPattern
 {
-    private readonly IReadOnlyList<Regex> _alternatives;
+    private static string SpecialCharacters { get; } = "*?[\\";
+
+    private readonly bool _anchored;
+    private readonly IReadOnlyList<string> _branches;
 
     public SectionPattern(string glob)
     {
-        var expanded = ExpandBraces(glob);
-        var alternatives = new List<Regex>(expanded.Count);
+        // Read from the section as written, before its braces are expanded: a slash in one alternative anchors them all.
+        _anchored = glob.Contains('/');
 
-        foreach(var branch in expanded)
-        {
-            alternatives.Add(ToRegex(branch));
-        }
+        var relative = glob.StartsWith('/') ? glob.AsSpan(1).ToString() : glob;
 
-        _alternatives = alternatives;
+        _branches = ExpandBraces(relative);
     }
 
     public bool Matches(string relativePath)
     {
-        foreach(var alternative in _alternatives)
+        var path = relativePath.AsSpan();
+        var reachable = path.Length < 256 ? (Span<bool>)stackalloc bool[path.Length + 1] : new bool[path.Length + 1];
+
+        for(var i = 0; i < _branches.Count; i++)
         {
-            if(alternative.IsMatch(relativePath))
+            if(MatchesBranch(_branches[i], path, reachable, _anchored))
                 return true;
         }
 
@@ -75,6 +76,12 @@ internal sealed class SectionPattern
                 continue;
             }
 
+            if(glob[i] == '[')
+            {
+                i = FindClassEnd(glob, i);
+                continue;
+            }
+
             var group = glob[i] == '{' ? ReadGroup(glob, i) : null;
 
             if(group != null)
@@ -97,6 +104,10 @@ internal sealed class SectionPattern
             {
                 index++;
             }
+            else if(current == '[')
+            {
+                index = FindClassEnd(glob, index);
+            }
             else if(current == '{')
             {
                 depth++;
@@ -114,71 +125,221 @@ internal sealed class SectionPattern
         return null;
     }
 
-    private static Regex ToRegex(string glob)
+    /// <summary>
+    /// Returns the index of the bracket that closes the character class opened at the index, or the index itself when the
+    /// opening bracket is an ordinary character: nothing closes it, or there is nothing to match between the two.
+    /// </summary>
+    private static int FindClassEnd(ReadOnlySpan<char> text, int open)
     {
-        var text = glob.TrimStart('/');
-        var builder = new StringBuilder(glob.Contains('/') ? "^" : "^(?:.*/)?");
-        var index = 0;
+        var body = open + 1;
 
-        while(index < text.Length)
-            index = AppendToken(builder, text, index) + 1;
+        if(body < text.Length && text[body] == '!')
+            body++;
 
-        return new Regex(builder.Append('$').ToString(), RegexOptions.CultureInvariant);
+        for(var index = body; index < text.Length; index++)
+        {
+            if(text[index] == '\\')
+            {
+                index++;
+            }
+            else if(text[index] == ']')
+            {
+                return index > body ? index : open;
+            }
+        }
+
+        return open;
     }
 
     /// <summary>
-    /// Appends the regular expression of the token at the index and returns the index of the token's last character.
+    /// Whether one alternative matches the whole path. Each offset of the buffer records whether the part of the
+    /// alternative read so far can end there; what the buffer held before does not matter.
     /// </summary>
-    private static int AppendToken(StringBuilder builder, string text, int index)
+    private static bool MatchesBranch(ReadOnlySpan<char> branch, ReadOnlySpan<char> path, Span<bool> reachable, bool anchored)
     {
-        var current = text[index];
-        var next = index + 1 < text.Length ? text[index + 1] : '\0';
+        // An anchored alternative starts where the path does, so its first text rules out most paths by itself.
+        var start = anchored ? FindSpecial(branch, 0) : 0;
 
-        if(current == '\\' && next != '\0')
+        if(!path.StartsWith(branch.Slice(0, start)))
+            return false;
+
+        var rest = path.Slice(start);
+        var offsets = reachable.Slice(start);
+
+        MarkStarts(rest, offsets, anchored);
+
+        for(var i = start; i < branch.Length; i++)
         {
-            builder.Append(Regex.Escape(next.ToString()));
-        }
-        else if(current == '*' && next == '*')
-        {
-            builder.Append(".*");
-        }
-        else if(current == '*')
-        {
-            builder.Append("[^/]*");
-        }
-        else if(current == '?')
-        {
-            builder.Append("[^/]");
-        }
-        else if(current == '[' && FindClosingBracket(text, index + 1) > index + 1)
-        {
-            return AppendClass(builder, text, index);
-        }
-        else
-        {
-            builder.Append(Regex.Escape(current.ToString()));
+            var current = branch[i];
+            var hasNext = i + 1 < branch.Length;
+
+            if(current == '*')
+            {
+                var crossesFolders = hasNext && branch[i + 1] == '*';
+
+                AdvanceStar(rest, offsets, crossesFolders);
+
+                if(crossesFolders)
+                    i++;
+
+                continue;
+            }
+
+            if(current == '?')
+            {
+                AdvanceQuestionMark(rest, offsets);
+                continue;
+            }
+
+            var classEnd = current == '[' ? FindClassEnd(branch, i) : i;
+
+            if(classEnd > i)
+            {
+                AdvanceClass(rest, offsets, branch.Slice(i + 1, classEnd - i - 1));
+                i = classEnd;
+                continue;
+            }
+
+            // A backslash that ends the alternative escapes nothing and is an ordinary character.
+            if(current == '\\' && hasNext)
+                i++;
+
+            var end = FindSpecial(branch, i + 1);
+            var text = branch.Slice(i, end - i);
+
+            // Text that ends the alternative can only be the end of the path.
+            if(end == branch.Length)
+                return rest.EndsWith(text) && offsets[rest.Length - text.Length];
+
+            AdvanceText(rest, offsets, text);
+            i = end - 1;
         }
 
-        return (current == '\\' && next != '\0') || (current == '*' && next == '*') ? index + 1 : index;
+        return offsets[rest.Length];
     }
 
-    private static int FindClosingBracket(string text, int start)
+    /// <summary>
+    /// Returns the index of the first character from the start on that may not stand for itself, or the length of the
+    /// alternative when there is none.
+    /// </summary>
+    private static int FindSpecial(ReadOnlySpan<char> branch, int start)
     {
-        var offset = text.AsSpan(start).IndexOf(']');
+        var offset = branch.Slice(start).IndexOfAny(SpecialCharacters);
 
-        return offset < 0 ? -1 : start + offset;
+        return offset < 0 ? branch.Length : start + offset;
     }
 
-    private static int AppendClass(StringBuilder builder, string text, int index)
+    private static void MarkStarts(ReadOnlySpan<char> path, Span<bool> reachable, bool anchored)
     {
-        var close = FindClosingBracket(text, index + 1);
-        var content = text.AsSpan(index + 1, close - index - 1);
-        var negated = content.StartsWith('!');
-        var body = negated ? content.Slice(1) : content;
-        var members = body.ToString().Replace("\\", "\\\\", StringComparison.Ordinal);
+        reachable.Clear();
+        reachable[0] = true;
 
-        builder.Append(negated ? "[^" : "[").Append(members).Append(']');
+        if(anchored)
+            return;
 
-        return close;
+        for(var i = 0; i < path.Length; i++)
+        {
+            if(path[i] == '/')
+                reachable[i + 1] = true;
+        }
+    }
+
+    private static void AdvanceStar(ReadOnlySpan<char> path, Span<bool> reachable, bool crossesFolders)
+    {
+        var offset = reachable.IndexOf(true);
+
+        while(offset >= 0)
+        {
+            var slash = crossesFolders ? -1 : path.Slice(offset).IndexOf('/');
+            var end = slash < 0 ? path.Length : offset + slash;
+
+            reachable.Slice(offset, end - offset + 1).Fill(true);
+
+            var next = reachable.Slice(end + 1).IndexOf(true);
+
+            offset = next < 0 ? -1 : end + 1 + next;
+        }
+    }
+
+    private static void AdvanceQuestionMark(ReadOnlySpan<char> path, Span<bool> reachable)
+    {
+        // Backwards, so that each offset is read before it is replaced.
+        for(var offset = reachable.LastIndexOf(true); offset >= 0; offset = reachable.Slice(0, offset).LastIndexOf(true))
+        {
+            reachable[offset] = false;
+
+            if(offset < path.Length && path[offset] != '/')
+                reachable[offset + 1] = true;
+        }
+    }
+
+    private static void AdvanceClass(ReadOnlySpan<char> path, Span<bool> reachable, ReadOnlySpan<char> body)
+    {
+        // Backwards, so that each offset is read before it is replaced.
+        for(var offset = reachable.LastIndexOf(true); offset >= 0; offset = reachable.Slice(0, offset).LastIndexOf(true))
+        {
+            reachable[offset] = false;
+
+            if(offset < path.Length && MatchesClass(body, path[offset]))
+                reachable[offset + 1] = true;
+        }
+    }
+
+    private static void AdvanceText(ReadOnlySpan<char> path, Span<bool> reachable, ReadOnlySpan<char> text)
+    {
+        // Backwards, so that each offset is read before it is replaced.
+        for(var offset = reachable.LastIndexOf(true); offset >= 0; offset = reachable.Slice(0, offset).LastIndexOf(true))
+        {
+            reachable[offset] = false;
+
+            if(path.Slice(offset).StartsWith(text))
+                reachable[offset + text.Length] = true;
+        }
+    }
+
+    /// <summary>
+    /// Whether the text between two brackets accepts the character, a slash like any other. A range whose ends are in the
+    /// wrong order makes the whole class accept nothing, even when it is negated.
+    /// </summary>
+    private static bool MatchesClass(ReadOnlySpan<char> body, char value)
+    {
+        var isNegated = body[0] == '!';
+        var isMember = false;
+        var index = isNegated ? 1 : 0;
+
+        while(index < body.Length)
+        {
+            index = SkipEscape(body, index);
+
+            var first = body[index];
+            var last = first;
+
+            index++;
+
+            // A dash is a range only between two characters; the last one of the class is an ordinary character.
+            if(index + 1 < body.Length && body[index] == '-')
+            {
+                index = SkipEscape(body, index + 1);
+                last = body[index];
+                index++;
+            }
+
+            if(first > last)
+                return false;
+
+            if(value >= first && value <= last)
+                isMember = true;
+        }
+
+        return isMember != isNegated;
+    }
+
+    /// <summary>
+    /// Returns the index of the character a backslash at the index escapes, or the index itself. The body of a class never
+    /// ends with such a backslash, because it would have escaped the closing bracket.
+    /// </summary>
+    private static int SkipEscape(ReadOnlySpan<char> body, int index)
+    {
+        return body[index] == '\\' ? index + 1 : index;
     }
 }

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.0.47 - 2026-12-30
+- Remove unused SARIF path masking and explain uploaded diagnostics
+  Delete the five-pass scanner, its path types and the unused repository folder option. Keep structured artifact URIs relative and escaped. Document that diagnostic text retains local paths so users can check it before sharing reports.
+- Preserve diagnostic wording in SARIF reports
+  Write the original messages, rule titles, justifications and coverage
+  details so downstream readers can inspect exactly what the review said.
+  Keep repository-relative artifact URIs and Git remote handling separate.
+  Remove the report writer's dependency on local folder names.
+  Replace masking tests with a decoded SARIF round-trip check and explicit
+  location assertions. A real CLI run now preserves both paths in a compiler
+  diagnostic and still reports an incomplete review with exit code 2.
+- Verify the exact time shown when Check again finds nothing staged
+  Set the existing test clock to 09:05 and then 14:07 across two
+  successful checks in ReviewStagedTests. Compare the complete notes
+  so a stale time or a 12-hour clock fails the test. This removes both
+  regex assertions without changing the review screen.
+
 ## 1.0.0.46 - 2026-12-30
 - List EditorConfig rules for the correct files across folders
   Anchor each section before expanding its alternatives, so a pattern

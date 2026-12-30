@@ -182,11 +182,12 @@ public sealed class ReviewStagedTests
                 };
 
                 empty.Review.StagedNow = new FixedStagedAnswer(noCommitYet).Answer;
+                empty.Clock.Now = new DateTimeOffset(new DateTime(2026, 12, 10, 9, 5, 0, DateTimeKind.Local));
                 await model.Check.AgainCommand.ExecuteAsync(null);
                 Assert.Equal("No changes are staged for the first commit.", model.Verdict.ContentLine);
 
                 // "Check again" says what it found: still nothing staged (said once), or why the index could not be read, with "Try again"
-                Assert.Matches(@"^Still nothing staged, \d\d:\d\d\.$", model.Check.Note);
+                Assert.Equal("Still nothing staged, 09:05.", model.Check.Note);
 
                 // the note is only what its own lookup found: a lookup another one replaced says nothing, and any refresh or change of scope clears it
                 using(var gate = new ManualResetEventSlim())
@@ -198,8 +199,10 @@ public sealed class ReviewStagedTests
                     gate.Set();
                     await Task.WhenAll(superseded, newer);
                     Assert.False(model.Check.HasNote);
+
+                    empty.Clock.Now = new DateTimeOffset(new DateTime(2026, 12, 10, 14, 7, 0, DateTimeKind.Local));
                     await model.Check.AgainCommand.ExecuteAsync(null);
-                    Assert.Matches(@"^Still nothing staged, \d\d:\d\d\.$", model.Check.Note);
+                    Assert.Equal("Still nothing staged, 14:07.", model.Check.Note);
                     await model.RefreshAsync();
                     Assert.False(model.Check.HasNote);
                     await model.Check.AgainCommand.ExecuteAsync(null);

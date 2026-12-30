@@ -620,6 +620,83 @@ public sealed class ReviewScreenTests
     }
 
     /// <summary>
+    /// A folder reviewed again, where a rule is chosen or cleared while the run is under way and the run then fails: the banner says
+    /// why, and the verdict counts the findings of the files listed and names the rule chosen by then.
+    /// </summary>
+    /// <param name="clears">Whether the rule chosen before the run is cleared; otherwise one is chosen while none was.</param>
+    /// <param name="badSettings">Whether the settings cannot be read; otherwise the run ends in an error nobody expected.</param>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task AFailedFolderRerunKeepsTheVerdictOfTheRuleChosenMeanwhile(bool clears, bool badSettings)
+    {
+        using(var host = new ReviewHost())
+        {
+            using(var gate = new ManualResetEventSlim())
+            {
+                var model = host.Model;
+
+                host.Review.Result = new FixedReviewResult(WarnedResult("a.cs", "b.cs", "TEAM002")).Answer;
+                model.SelectedChoice = model.Choices[2];
+                await host.RunAsync();
+                if(clears)
+                    model.RuleCount.Rows[1].ChooseCommand.Execute(null);
+
+                host.Review.Failure = badSettings ? new SettingsException("The rules cannot be read.", 3, 7) : new InvalidOperationException("The disk went away.");
+                host.Review.Entered.Reset();
+                host.Review.Gate = gate;
+                var run = host.RunAsync();
+
+                try
+                {
+                    Assert.True(host.Review.Entered.Wait(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken));
+                    if(clears)
+                    {
+                        model.RuleCount.ClearCommand.Execute(null);
+                    }
+                    else
+                    {
+                        model.RuleCount.Rows[1].ChooseCommand.Execute(null);
+                    }
+
+                    Assert.True(model.IsBusy);
+                }
+                finally
+                {
+                    gate.Set();
+                    await run;
+                }
+
+                var expectedPaths = clears ? new string[] { "a.cs", "b.cs" } : new string[] { "b.cs" };
+                var expectedCounts = clears ? new string[] { "2 would only warn" } : new string[] { "1 would only warn", "TEAM002" };
+
+                Assert.False(model.IsBusy);
+                Assert.Contains(badSettings ? "cannot be read" : "failed unexpectedly", model.BannerText, StringComparison.Ordinal);
+                Assert.Equal(badSettings, model.BannerOffersSettingsFile);
+                Assert.Equal(clears ? null : "TEAM002", model.RuleCount.ChosenRule);
+                Assert.Equal(expectedPaths, ShownPaths.OfGroups(model.FileGroups));
+                Assert.Equal(VerdictKind.FolderFindings, model.Verdict.Kind);
+                Assert.Equal(clears ? "2 findings" : "1 finding", model.Verdict.Heading);
+                Assert.Equal(expectedCounts, CountTextsOf(model.Verdict));
+            }
+        }
+    }
+
+    private static List<string> CountTextsOf(VerdictViewModel verdict)
+    {
+        var texts = new List<string>();
+
+        foreach(var piece in verdict.Counts)
+        {
+            texts.Add(piece.Text);
+        }
+
+        return texts;
+    }
+
+    /// <summary>
     /// A result with one warning of TEAM001 in the first file and one of another rule in the second.
     /// </summary>
     private static ReviewResult WarnedResult(string first, string second, string secondRule)

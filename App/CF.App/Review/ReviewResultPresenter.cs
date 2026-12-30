@@ -78,14 +78,24 @@ internal sealed class ReviewResultPresenter
     }
 
     /// <summary>
-    /// The state of a run that could not review: what the page shows of its kind stays, with the verdict from before the run and the
-    /// banner that says why.
+    /// The state of a run that came back with no result: what the page shows of its kind stays, with the verdict from before the run.
+    /// A rule chosen or cleared during the run has already given the state the verdict of the files it lists, and that one stays.
     /// </summary>
-    public static ReviewState Refused(ReviewState current, VerdictViewModel before, string banner, bool offersSettingsFile)
+    public static ReviewState Restore(ReviewState current, ReviewState prior)
     {
-        return current with
+        if(string.CompareOrdinal(current.ChosenRule, prior.ChosenRule) != 0)
+            return current;
+
+        return current with { Verdict = prior.Verdict };
+    }
+
+    /// <summary>
+    /// The state of a run that could not review: the restored state of its kind, with the banner that says why.
+    /// </summary>
+    public static ReviewState Refused(ReviewState current, ReviewState prior, string banner, bool offersSettingsFile)
+    {
+        return Restore(current, prior) with
         {
-            Verdict = before,
             BannerText = banner,
             BannerOffersSettingsFile = offersSettingsFile
         };

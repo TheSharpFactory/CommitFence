@@ -485,14 +485,14 @@ internal sealed partial class ReviewViewModel : ObservableObject
             var ran = await _execution.ExecuteAsync(kind, target);
 
             ReleaseAfterRerun();
-            ShowOutcome(kind, ran, prior.Verdict, target);
+            ShowOutcome(kind, ran, prior, target);
         }
         catch(Exception exception)
         {
             ReleaseAfterRerun();
             var report = _errors.Record(exception, "The review failed unexpectedly.");
 
-            ShowOrKeep(kind, ReviewResultPresenter.Refused(StateOf(kind), prior.Verdict, report, false));
+            ShowOrKeep(kind, ReviewResultPresenter.Refused(StateOf(kind), prior, report, false));
         }
         finally
         {
@@ -688,13 +688,13 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     /// <summary>
     /// Shows what a run came back with, for the kind it was started for. A run that could not review, or came back with nothing,
-    /// leaves its kind with the verdict it had before the run.
+    /// leaves its kind with the verdict it had before the run, or with the one of the rule chosen or cleared meanwhile.
     /// </summary>
-    private void ShowOutcome(ReviewKind kind, ReviewRunOutcome ran, VerdictViewModel before, string target)
+    private void ShowOutcome(ReviewKind kind, ReviewRunOutcome ran, ReviewState prior, string target)
     {
         if(ran != null && ran.Problem != null)
         {
-            ShowOrKeep(kind, ReviewResultPresenter.Refused(StateOf(kind), before, ran.Problem, true));
+            ShowOrKeep(kind, ReviewResultPresenter.Refused(StateOf(kind), prior, ran.Problem, true));
             return;
         }
 
@@ -711,7 +711,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             return;
         }
 
-        ShowOrKeep(kind, StateOf(kind) with { Verdict = before });
+        ShowOrKeep(kind, ReviewResultPresenter.Restore(StateOf(kind), prior));
     }
 
     /// <summary>

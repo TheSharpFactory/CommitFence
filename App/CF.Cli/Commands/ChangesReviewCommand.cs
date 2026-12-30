@@ -59,7 +59,6 @@ internal sealed class ChangesReviewCommand
         var options = new ReviewReportOptions
         {
             Version = _arguments.AsSarif ? _productInfo.Version : string.Empty,
-            RepositoryFolder = _currentFolder,
             CountByRule = _arguments.Mode == ReviewMode.All
         };
 

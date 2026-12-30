@@ -30,14 +30,13 @@ internal sealed class ReviewCommand
         var options = new ReviewReportOptions
         {
             Version = version,
-            RepositoryFolder = RepositoryFolderOf(request.SettingsPath, environment.CurrentFolder),
             CountByRule = false
         };
 
         _reviewService = reviewService;
         _settingsPath = request.SettingsPath;
         _currentFolder = environment.CurrentFolder;
-        _repositoryFolder = options.RepositoryFolder;
+        _repositoryFolder = RepositoryFolderOf(request.SettingsPath, environment.CurrentFolder);
         _files = request.Arguments.Files;
         _reportWriter = new ReviewReportWriter(request.Arguments, environment, options);
         _quick = request.Arguments.Quick;

@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
-using CF.Cli.Commands;
 using CF.Cli.Console;
 using CF.Core.Findings;
 using CF.Core.Review;
+using CF.Core.Rules;
 using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using Xunit;
@@ -13,8 +13,8 @@ using Xunit;
 namespace CF.Tests.Review;
 
 /// <summary>
-/// The SARIF report of "commitfence review ... --format sarif": what a build server reads for each kind of ending, and that
-/// nothing of the machine is in it.
+/// The SARIF report of "commitfence review ... --format sarif": what a build server reads for each kind of ending, and
+/// that every free text in it is the review's own.
 /// </summary>
 public sealed class SarifReportTests
 {
@@ -23,7 +23,7 @@ public sealed class SarifReportTests
     private static readonly string[] _hookSarifArguments = new string[] { "review", "--hook", "pre-push", "origin", "https://example.invalid/origin", "--format", "sarif" };
 
     /// <summary>
-    /// A blocked review emits SARIF driver, rule, location, provenance, and invocation details matching the CLI outcome without machine paths.
+    /// A blocked review emits SARIF driver, rule, location, provenance, and invocation details matching the CLI outcome.
     /// </summary>
     [Fact]
     public void ABlockedReviewIsReportedWithItsRuleLocationAndVerdictAndTheConsoleKeepsTheText()
@@ -95,7 +95,6 @@ public sealed class SarifReportTests
 
             Assert.True(invocation.ExecutionSuccessful);
             Assert.Equal(1, invocation.ExitCode);
-            AssertNoPathOfThisMachine(harness, report.Output);
         }
     }
 
@@ -122,6 +121,7 @@ public sealed class SarifReportTests
             var warning = SingleResultBySuppression(results, false);
 
             Assert.Equal("warning", warning.Level);
+            Assert.Equal("src/My%20Core.cs", warning.Locations[0].PhysicalLocation.ArtifactLocation.Uri);
             Assert.NotNull(warning.Locations[0].PhysicalLocation.Region);
             Assert.Equal(ReviewSources.LineOf(after, "if(x < 0)"), warning.Locations[0].PhysicalLocation.Region.StartLine);
             var setAside = SingleResultBySuppression(results, true);
@@ -133,19 +133,19 @@ public sealed class SarifReportTests
             Assert.Equal("accepted", suppression.Status);
             Assert.Equal("generated code", suppression.Justification);
             Assert.NotNull(suppression.Location);
+            Assert.Equal("src/My%20Core.cs", suppression.Location.PhysicalLocation.ArtifactLocation.Uri);
             Assert.NotNull(suppression.Location.PhysicalLocation.Region);
             Assert.Equal(ReviewSources.LineOf(after, "commitfence:allow"), suppression.Location.PhysicalLocation.Region.StartLine);
             Assert.Equal("warned", run.Properties.Outcome);
             Assert.True(run.Invocations[0].ExecutionSuccessful);
-            AssertNoPathOfThisMachine(harness, report.Output);
         }
     }
 
     /// <summary>
-    /// An incomplete quick review sets <c>executionSuccessful</c> to false and records coverage gaps without leaking local paths.
+    /// An incomplete quick review sets <c>executionSuccessful</c> to false and records coverage gaps.
     /// </summary>
     [Fact]
-    public void AnIncompleteQuickReviewSaysSoInItsInvocationAndNamesNoPathOfTheMachine()
+    public void AnIncompleteQuickReviewSaysSoInItsInvocation()
     {
         using(var harness = new ReviewHarness())
         {
@@ -170,7 +170,6 @@ public sealed class SarifReportTests
             Assert.True(properties.Quick);
             Assert.Contains("src/Missing.cs", properties.Coverage.Entries[0].What, StringComparison.Ordinal);
             Assert.Empty(run.Results);
-            AssertNoPathOfThisMachine(harness, report.Output);
         }
     }
 
@@ -201,80 +200,8 @@ public sealed class SarifReportTests
 
             Assert.StartsWith("src/Missing.cs:", notification.Message.Text, StringComparison.Ordinal);
             Assert.Equal("error", notification.Level);
-            AssertNoPathOfThisMachine(harness, report.Output);
+            Assert.Equal("src/My%20Core.cs", Assert.Single(run.Results).Locations[0].PhysicalLocation.ArtifactLocation.Uri);
         }
-    }
-
-    /// <summary>
-    /// Path sanitization strips external absolute or UNC paths while rewriting repository paths to relative paths and leaving URLs intact.
-    /// </summary>
-    /// <param name="text">The diagnostic text to sanitize.</param>
-    /// <param name="expected">The expected sanitized diagnostic text.</param>
-    [Theory]
-    [InlineData("failed in /workspaces/runner/private/Build.cs(12,5): boom", "failed in <path>(12,5): boom")]
-    [InlineData("failed in \"C:\\Build Cache\\private\\Build.cs\": boom", "failed in <path>: boom")]
-    [InlineData("failed in C:\\Build Cache\\private\\Build.cs(12,5): boom", "failed in <path>(12,5): boom")]
-    [InlineData("failed in \\\\build-server\\share\\private\\Build.cs(3): boom", "failed in <path>(3): boom")]
-    [InlineData("failed in '\\\\build-server\\my share\\private\\Build.cs': boom", "failed in <path>: boom")]
-    [InlineData("failed in \"/Users/me/My Project/private/Build.cs\": boom", "failed in <path>: boom")]
-    [InlineData("failed in /work/repo/src/A.cs(3,1): boom", "failed in src/A.cs(3,1): boom")]
-    [InlineData("failed in \"/work/repo/src/My Core.cs\": boom", "failed in \"src/My Core.cs\": boom")]
-    [InlineData("see https://example.invalid/a/b and and/or the next one", "see https://example.invalid/a/b and and/or the next one")]
-    [InlineData("see file:///C:/Users/me/x.cs and https://example.invalid/a/b", "see <path> and https://example.invalid/a/b")]
-    [InlineData("copy \\\\build-server\\my share\\private\\Build.cs(3) to C:\\Build Cache\\x.cs(12,5): boom", "copy <path>(3) to <path>(12,5): boom")]
-    [InlineData("copy C:\\Build Cache\\x.cs(12,5) to \\\\build-server\\my share\\private\\Build.cs(3): boom", "copy <path>(12,5) to <path>(3): boom")]
-    [InlineData("copy \\\\build-server\\my share\\private\\Build.cs to /var/drop/Build.cs", "copy <path> to <path>")]
-    [InlineData("C:\\a\\x.dll;\\\\srv\\share\\y.dll", "<path>;<path>")]
-    [InlineData("file://privsrv/privshare/privB.cs;D:\\priv A\\priv B\\privC.dll: boom", "<path>;<path>: boom")]
-    [InlineData("it's file:///privhome/privme/privB.cs;\\\\privsrv\\priv share\\privB.cs(3): boom", "it's <path>;<path>(3): boom")]
-    [InlineData("see file:///privhome/privB.cs;/privhome/privrunner/C:\\priv Users\\privB.cs(12,5): boom", "see <path>;<path><path>(12,5): boom")]
-    [InlineData("C:\\privA\\privB.cs;/privhome/privrunner/C:\\privUsers\\privB.cs: boom", "<path>;<path><path>: boom")]
-    [InlineData("C:\\privA\\privB.cs;/C:/privUsers/privB.cs: boom", "<path>;/<path>: boom")]
-    [InlineData("see file:///privhome/privB.cs;'D:\\priv A\\privC.dll': boom", "see <path>;<path>: boom")]
-    [InlineData("see file:///work/private;a.cs and the next one", "see <path> and the next one")]
-    [InlineData("see file:///work/private;/a.cs and the next one", "see <path> and the next one")]
-    [InlineData("C:\\privA\\privB.cs;/privhome/priv me/privB.cs: boom", "<path>: boom")]
-    [InlineData("C:\\privA\\priv B.dll;/privhome/privme/privB.cs: boom", "<path>;<path>: boom")]
-    [InlineData("C:\\privA\\privB.cs;/privhome/priv me/privB.cs;/privhome/privrunner/C:\\priv Users\\privB.cs(3): boom", "<path>;<path><path>(3): boom")]
-    [InlineData("see file:///privhome/privB(1).cs;/privhome/priv(1)/privB.cs is denied", "see <path> is denied")]
-    [InlineData("see file:///privhome/privB.cs,/privhome/Report(old).cs is denied", "see <path> is denied")]
-    [InlineData("see file:///privhome/privB.cs,/privhome/privme/privB.cs(12,5): boom", "see <path>,<path>(12,5): boom")]
-    [InlineData("see file:///privhome/privB.cs;", "see <path>")]
-    [InlineData("Rejected file:///build/refs.rsp;/mnt/build/CustomerExport;471308", "Rejected <path>")]
-    [InlineData("could not copy C:\\priv\\x.dll to '\\\\privsrv\\priv share\\y.dll': denied", "could not copy <path> to <path>: denied")]
-    [InlineData("could not find /privhome/runner/C:\\privUsers\\priv me\\x.cs", "could not find <path><path>")]
-    [InlineData("could not open \\\\.\\C:\\privUsers\\privme\\x.cs", "could not open <path><path>")]
-    [InlineData("source=/privhome/a/file:///privUsers/me/x.cs", "source=<path><path>")]
-    public void TextFromTheBuildOrGitLosesEveryAbsolutePathWhateverItsForm(string text, string expected)
-    {
-        var paths = PathsOfRepository();
-
-        Assert.Equal(expected, paths.Clean(text));
-        Assert.Equal("Use /api/users here", paths.CleanAuthored("Use /api/users here"));
-        Assert.Equal("src/A.cs", paths.CleanAuthored("/work/repo/src/A.cs"));
-    }
-
-    /// <summary>
-    /// The folders of the machine leave the team's own words for every message alike: the repository first, then the longest
-    /// other folder, with either separator, inside a longer path or alone.
-    /// </summary>
-    /// <param name="text">The text the team wrote.</param>
-    /// <param name="expected">The text the report shows.</param>
-    [Theory]
-    [InlineData("see /work/repo/src/A.cs and /work/repo", "see src/A.cs and %SRCROOT%")]
-    [InlineData("see \\work\\repo\\src\\A.cs and \\work\\repo", "see src\\A.cs and %SRCROOT%")]
-    [InlineData("see /work/repo\\src/A.cs and \\work\\repo/src\\A.cs", "see src/A.cs and src\\A.cs")]
-    [InlineData("see /work/repo/tools/x.dll and \\work\\repo\\tools", "see tools/x.dll and tools")]
-    [InlineData("see /opt/fence/bin/x.dll and /opt/fence/bin", "see <path>/x.dll and <path>")]
-    [InlineData("see \\opt\\fence\\bin\\x.dll and \\opt\\fence\\bin/x.dll", "see <path>/x.dll and <path>/x.dll")]
-    [InlineData("see /opt/fence/lib/x.dll and \\opt\\fence", "see <path>/lib/x.dll and <path>")]
-    [InlineData("write braces, see docs/style.md", "write braces, see docs/style.md")]
-    public void EveryMessageLosesTheFoldersOfTheMachineTheRepositoryFirstAndThenTheLongest(string text, string expected)
-    {
-        var paths = PathsOf("/work/repo/tools", "/opt/fence/bin", "/opt/fence/commitfence");
-
-        Assert.Equal(expected, paths.CleanAuthored(text));
-        Assert.Equal(expected, paths.CleanAuthored(text));
     }
 
     /// <summary>
@@ -325,7 +252,7 @@ public sealed class SarifReportTests
         };
         var output = new StringWriter();
 
-        new SarifReporter(output, "1.0.0", PathsOfRepository()).Write(result);
+        new SarifReporter(output, "1.0.0").Write(result);
 
         var report = output.ToString();
 
@@ -338,6 +265,50 @@ public sealed class SarifReportTests
         Assert.Equal("generated code", suppression.Justification);
         Assert.DoesNotContain("\"location\"", report, StringComparison.Ordinal);
         Assert.DoesNotContain("elsewhere", report, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Every free text is read back from the log exactly as the review gave it, whoever wrote it and whatever paths and
+    /// punctuation it holds: titles, messages, reasons, notifications, coverage, what was not run and the summary.
+    /// </summary>
+    [Fact]
+    public void EveryFreeTextIsReadBackExactlyAsTheReviewGaveIt()
+    {
+        var rejected = "does not parse at line 1, column 8: #error: 'Rejected file:///build/refs.rsp;/mnt/build/CustomerExport(471308)'";
+        var title = "Follow /work/repo/docs/style.md, not \"C:\\Build Cache\\style.md\"";
+        var compiler = TextFinding(FindingSource.Compiler, "CS0006", "Metadata file 'C:\\Build Cache\\x.dll' could not be found; see /work/repo/src/A.cs(3,1)");
+        var team = TextFinding(FindingSource.CodeRule, "TEAM010", "Use <path> & \\\\build-server\\my share\\B.cs, as /work/repo does");
+        var editorConfig = TextFinding(FindingSource.EditorConfig, "IDE0011", "Add braces: \"/Users/me/My Project/A.cs\"(12,5)");
+        var reason = "made by /program/tools/gen.exe; it's in /work/repo/tools";
+        var skipped = new string[] { "TEAM011 was not run: /work/repo/team.json", "C:\\a\\x.dll;\\\\srv\\share\\y.dll" };
+        var result = new ReviewResult
+        {
+            Outcome = ReviewOutcome.Incomplete,
+            Findings = new Finding[] { compiler, team },
+            Coverage = new Coverage[] { new Coverage("/mnt/build/Message.cs", CoverageStatus.Failed, rejected, CoverageKind.File) },
+            Skipped = skipped,
+            Summary = "0 of 1 files reviewed; see file:///var/log/build.log(12,5).",
+            Duration = TimeSpan.Zero,
+            ExemptedFindings = new ExemptedFinding[] { new ExemptedFinding(editorConfig, 3, reason) },
+            ReviewedRules = new Dictionary<Finding, ReviewedRule> { [team] = new ReviewedRule(new RuleDefinition { Id = "TEAM010", Title = title }, null) }
+        };
+        var output = new StringWriter();
+
+        new SarifReporter(output, "1.0.0").Write(result);
+
+        var run = Assert.Single(ReadLog(output.ToString()).Runs);
+        var entry = Assert.Single(run.Properties.Coverage.Entries);
+
+        Assert.Equal("/mnt/build/Message.cs: " + rejected, Assert.Single(run.Invocations[0].ToolExecutionNotifications).Message.Text);
+        Assert.Equal("/mnt/build/Message.cs", entry.What);
+        Assert.Equal(rejected, entry.Reason);
+        Assert.Equal(title, run.Tool.Driver.Rules[1].ShortDescription.Text);
+        Assert.Equal(compiler.Message, run.Results[0].Message.Text);
+        Assert.Equal(team.Message, run.Results[1].Message.Text);
+        Assert.Equal(editorConfig.Message, run.Results[2].Message.Text);
+        Assert.Equal(reason, Assert.Single(run.Results[2].Suppressions).Justification);
+        Assert.Equal(result.Summary, run.Properties.Summary);
+        Assert.Equal(skipped, run.Properties.NotRun);
     }
 
     /// <summary>
@@ -403,54 +374,23 @@ public sealed class SarifReportTests
         return Assert.Single(matches);
     }
 
+    private static Finding TextFinding(FindingSource source, string ruleId, string message)
+    {
+        return new Finding
+        {
+            RuleId = ruleId,
+            Source = source,
+            Severity = Severity.Warn,
+            Language = "csharp",
+            File = CorePath,
+            Line = 4,
+            Message = message
+        };
+    }
+
     private static SarifLog ReadLog(string report)
     {
         return Assert.IsType<SarifLog>(JsonSerializer.Deserialize(report, SarifJsonContext.Default.SarifLog));
-    }
-
-    private static SarifPaths PathsOfRepository()
-    {
-        return PathsOf("/work/repo", "/program", "/program/commitfence");
-    }
-
-    private static SarifPaths PathsOf(string currentFolder, string programFolder, string programPath)
-    {
-        var environment = new CommandEnvironment
-        {
-            CurrentFolder = currentFolder,
-            ProgramFolder = programFolder,
-            ProgramPath = programPath,
-            Input = new StringReader(string.Empty),
-            Output = new StringWriter(),
-            Error = new StringWriter(),
-            ShowTrace = false
-        };
-        var empty = new ReviewResult
-        {
-            Outcome = ReviewOutcome.Clean,
-            Findings = Array.Empty<Finding>(),
-            Coverage = Array.Empty<Coverage>(),
-            Skipped = Array.Empty<string>(),
-            Summary = string.Empty,
-            Duration = TimeSpan.Zero
-        };
-
-        return SarifPaths.Of(empty, "/work/repo", environment);
-    }
-
-    private static void AssertNoPathOfThisMachine(ReviewHarness harness, string report)
-    {
-        var folders = new string[] { harness.RepositoryFolder, harness.Scratch };
-
-        foreach(var folder in folders)
-        {
-            // Windows file paths in serialized logs may differ in drive-letter or directory casing.
-            Assert.DoesNotContain(folder, report, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain(folder.Replace('\\', '/'), report, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain(folder.Replace("\\", "\\\\", StringComparison.Ordinal), report, StringComparison.OrdinalIgnoreCase);
-        }
-
-        Assert.DoesNotContain("/program", report, StringComparison.Ordinal);
     }
 
     private static void AddChanges(ReviewHarness harness, string settings, string after)

@@ -125,7 +125,6 @@ public sealed class UnstagedReportTests : IReviewService, IDisposable
         Assert.Equal(1, run.Properties.Coverage.Reviewed);
         Assert.True(run.Invocations[0].ExecutionSuccessful);
         AssertNamesNoRevision(run, sarif.Output);
-        AssertNoPathOfThisMachine(sarif.Output);
     }
 
     /// <summary>
@@ -265,7 +264,7 @@ public sealed class UnstagedReportTests : IReviewService, IDisposable
         Assert.Equal(sarif.Output, writtenLog);
         Assert.Equal(prompt.Output, writtenPrompt);
         Assert.Equal("unstaged", ReadLog(writtenLog).Runs[0].Properties.Scope);
-        AssertNoPathOfThisMachine(writtenLog);
+        Assert.Equal(CoreUri, ReadLog(writtenLog).Runs[0].Results[0].Locations[0].PhysicalLocation.ArtifactLocation.Uri);
     }
 
     /// <summary>
@@ -314,7 +313,7 @@ public sealed class UnstagedReportTests : IReviewService, IDisposable
         };
         var output = new StringWriter();
 
-        new SarifReporter(output, "1.0.0", SarifPaths.Of(result, _repositoryFolder, EnvironmentOf(new StringWriter(), new StringWriter())), true).Write(result);
+        new SarifReporter(output, "1.0.0", true).Write(result);
 
         var report = output.ToString();
 
@@ -474,17 +473,6 @@ public sealed class UnstagedReportTests : IReviewService, IDisposable
         Assert.DoesNotContain("treeReviewed", report, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("revisionId", report, StringComparison.Ordinal);
         Assert.DoesNotContain("push", report, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private void AssertNoPathOfThisMachine(string report)
-    {
-        foreach(var folder in new string[] { _repositoryFolder, _folder.Path })
-        {
-            // Windows file paths in serialized logs may differ in drive-letter or directory casing.
-            Assert.DoesNotContain(folder, report, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain(folder.Replace('\\', '/'), report, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain(folder.Replace("\\", "\\\\", StringComparison.Ordinal), report, StringComparison.OrdinalIgnoreCase);
-        }
     }
 
     private CommandEnvironment EnvironmentOf(StringWriter output, StringWriter error)

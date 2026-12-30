@@ -21,19 +21,16 @@ internal sealed class SarifReporter
 
     private readonly TextWriter _output;
     private readonly string _version;
-    private readonly SarifPaths _paths;
     private readonly bool _namesRevision;
 
     /// <param name="output">Where the log is written.</param>
     /// <param name="version">The version of the program that reviewed.</param>
-    /// <param name="paths">What the log may say about places.</param>
     /// <param name="namesRevision">Whether the review was of a push or a range, whose head commit is the revision a code host
     /// must associate the upload with.</param>
-    public SarifReporter(TextWriter output, string version, SarifPaths paths, bool namesRevision = false)
+    public SarifReporter(TextWriter output, string version, bool namesRevision = false)
     {
         _output = output;
         _version = version;
-        _paths = paths;
         _namesRevision = namesRevision;
     }
 
@@ -88,11 +85,11 @@ internal sealed class SarifReporter
         return rules;
     }
 
-    private SarifRule DescribeRule(ReviewResult result, Finding finding)
+    private static SarifRule DescribeRule(ReviewResult result, Finding finding)
     {
         var title = TitleOf(result.RuleOf(finding), finding);
 
-        return new SarifRule(finding.RuleId, new SarifText(_paths.CleanAuthored(title)), new SarifRuleProperties(SourceOf(finding.Source)));
+        return new SarifRule(finding.RuleId, new SarifText(title), new SarifRuleProperties(SourceOf(finding.Source)));
     }
 
     /// <summary>
@@ -126,7 +123,7 @@ internal sealed class SarifReporter
         }
     }
 
-    private SarifResult CreateResult(Finding finding, ExemptedFinding exempted, int ruleIndex)
+    private static SarifResult CreateResult(Finding finding, ExemptedFinding exempted, int ruleIndex)
     {
         var level = finding.Severity == Severity.Block ? "error" : "warning";
         var location = CreateLocation(finding.File, finding.Line, finding.Column);
@@ -137,27 +134,18 @@ internal sealed class SarifReporter
             RuleId = finding.RuleId,
             RuleIndex = ruleIndex,
             Level = level,
-            Message = new SarifText(CleanMessage(finding)),
+            Message = new SarifText(finding.Message),
             Locations = location == null ? null : new SarifLocation[] { location },
             Suppressions = suppressions
         };
     }
 
-    // the build's own words may carry a path of the machine it ran on; a rule's message is the team's
-    private string CleanMessage(Finding finding)
-    {
-        if(finding.Source == FindingSource.Compiler || finding.Source == FindingSource.EditorConfig)
-            return _paths.Clean(finding.Message);
-
-        return _paths.CleanAuthored(finding.Message);
-    }
-
     // the suppression is told even when the place of its comment cannot be given
-    private SarifSuppression[] CreateSuppressions(Finding finding, ExemptedFinding exempted)
+    private static SarifSuppression[] CreateSuppressions(Finding finding, ExemptedFinding exempted)
     {
         var comment = CreateLocation(finding.File, exempted.CommentLine, null);
 
-        return new SarifSuppression[] { new SarifSuppression("inSource", "accepted", _paths.CleanAuthored(exempted.Reason), comment) };
+        return new SarifSuppression[] { new SarifSuppression("inSource", "accepted", exempted.Reason, comment) };
     }
 
     private static SarifLocation CreateLocation(string file, int? line, int? column)
@@ -175,7 +163,7 @@ internal sealed class SarifReporter
         return new SarifLocation(new SarifPhysicalLocation(new SarifArtifactLocation(uri, SourceRoot), region));
     }
 
-    private SarifInvocation CreateInvocation(ReviewResult result)
+    private static SarifInvocation CreateInvocation(ReviewResult result)
     {
         // what could not be covered is told whatever the verdict: a blocked review can be incomplete as well
         var notifications = new List<SarifNotification>();
@@ -189,11 +177,11 @@ internal sealed class SarifReporter
         return new SarifInvocation(notifications.Count == 0, (int)result.ExitCode, notifications.Count == 0 ? null : notifications);
     }
 
-    private SarifNotification CreateNotification(Coverage entry)
+    private static SarifNotification CreateNotification(Coverage entry)
     {
         var level = entry.Status == CoverageStatus.Failed ? "error" : "warning";
 
-        return new SarifNotification(level, new SarifText(_paths.Clean($"{entry.What}: {entry.Reason}")));
+        return new SarifNotification(level, new SarifText($"{entry.What}: {entry.Reason}"));
     }
 
     // the working folder on disk is no revision of the repository, so an upload of it is placed on none
@@ -208,7 +196,7 @@ internal sealed class SarifReporter
         return new SarifVersionControl[] { new SarifVersionControl(result.RemoteAddress, result.CommitReviewed) };
     }
 
-    private SarifRunProperties CreateProperties(ReviewResult result)
+    private static SarifRunProperties CreateProperties(ReviewResult result)
     {
         var notReviewed = new List<SarifCoverageEntry>();
         var reviewed = 0;
@@ -233,15 +221,15 @@ internal sealed class SarifReporter
             Commit = RevisionOf(result, result.CommitReviewed),
             TreeReviewed = RevisionOf(result, result.TreeReviewed),
             BaseTreeReviewed = RevisionOf(result, result.BaseTreeReviewed),
-            Summary = _paths.Clean(result.Summary),
-            NotRun = CleanAll(result.Skipped),
+            Summary = result.Summary,
+            NotRun = result.Skipped,
             Coverage = coverage
         };
     }
 
-    private SarifCoverageEntry CreateEntry(Coverage entry)
+    private static SarifCoverageEntry CreateEntry(Coverage entry)
     {
-        return new SarifCoverageEntry(_paths.Clean(entry.What), entry.Kind.ToString().ToLowerInvariant(), entry.Status.ToString().ToLowerInvariant(), _paths.Clean(entry.Reason));
+        return new SarifCoverageEntry(entry.What, entry.Kind.ToString().ToLowerInvariant(), entry.Status.ToString().ToLowerInvariant(), entry.Reason);
     }
 
     // a commit or a tree is named only when git held what was reviewed: never for the working folder on disk
@@ -253,7 +241,7 @@ internal sealed class SarifReporter
         return value;
     }
 
-    private List<SarifRule> DescribeRules(ReviewResult result, List<SarifEntry> all, List<string> rules)
+    private static List<SarifRule> DescribeRules(ReviewResult result, List<SarifEntry> all, List<string> rules)
     {
         var described = new List<SarifRule>();
 
@@ -276,7 +264,7 @@ internal sealed class SarifReporter
         return null;
     }
 
-    private List<SarifResult> CreateResults(List<SarifEntry> all, List<string> rules)
+    private static List<SarifResult> CreateResults(List<SarifEntry> all, List<string> rules)
     {
         var results = new List<SarifResult>();
 
@@ -286,17 +274,5 @@ internal sealed class SarifReporter
         }
 
         return results;
-    }
-
-    private List<string> CleanAll(IReadOnlyList<string> texts)
-    {
-        var cleaned = new List<string>();
-
-        foreach(var text in texts)
-        {
-            cleaned.Add(_paths.Clean(text));
-        }
-
-        return cleaned;
     }
 }

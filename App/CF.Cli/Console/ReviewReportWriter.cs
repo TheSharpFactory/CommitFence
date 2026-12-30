@@ -15,7 +15,6 @@ internal sealed class ReviewReportWriter
     private readonly ReviewArguments _arguments;
     private readonly CommandEnvironment _environment;
     private readonly string _version;
-    private readonly string _repositoryFolder;
     private readonly bool _countByRule;
 
     public ReviewReportWriter(ReviewArguments arguments, CommandEnvironment environment, ReviewReportOptions options)
@@ -23,7 +22,6 @@ internal sealed class ReviewReportWriter
         _arguments = arguments;
         _environment = environment;
         _version = options.Version;
-        _repositoryFolder = options.RepositoryFolder;
         _countByRule = options.CountByRule;
     }
 
@@ -46,7 +44,7 @@ internal sealed class ReviewReportWriter
     {
         if(_arguments.AsSarif)
         {
-            new SarifReporter(writer, _version, SarifPaths.Of(result, _repositoryFolder, _environment), NamesRevision(result)).Write(result);
+            new SarifReporter(writer, _version, NamesRevision(result)).Write(result);
         }
         else if(_arguments.AsPrompt)
         {

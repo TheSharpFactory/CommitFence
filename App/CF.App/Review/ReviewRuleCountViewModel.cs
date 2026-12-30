@@ -57,10 +57,12 @@ internal sealed partial class ReviewRuleCountViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Makes a row for each rule with findings in the result, in the order the result counts them.
+    /// A folder's state with a row for each rule with findings in its result, in the order the result counts them, and no rule chosen.
+    /// The rows shown now stay as they are: the state may be of a review that is not on the page.
     /// </summary>
-    public void Build(ReviewResult result, Dictionary<Finding, RuleInfo> rules)
+    public ReviewState Build(ReviewState state)
     {
+        var result = state.Result;
         var counts = result.CountByRule();
         var most = LargestCount(counts);
         var hasBars = HasDifferentCounts(counts);
@@ -69,7 +71,7 @@ internal sealed partial class ReviewRuleCountViewModel : ObservableObject
         foreach(var count in counts)
         {
             var isBlock = HasBlockingFinding(result, count.RuleId);
-            var title = TitleOf(rules, count.RuleId);
+            var title = TitleOf(state.RuleInfos, count.RuleId);
 
             rows.Add(new RuleRowViewModel(new RuleRowParts
             {
@@ -83,22 +85,29 @@ internal sealed partial class ReviewRuleCountViewModel : ObservableObject
             }));
         }
 
-        Rows = rows;
+        return Mark(state with
+        {
+            RuleRows = rows,
+            ChosenRule = null
+        });
     }
 
     /// <summary>
-    /// Marks the rows for the rule chosen, or for all, and writes the line above them.
+    /// A folder's state with its rows marked for the rule chosen in it, or for all, and the line above them.
     /// </summary>
-    public void Mark(int total)
+    public static ReviewState Mark(ReviewState state)
     {
-        foreach(var row in Rows)
+        foreach(var row in state.RuleRows)
         {
-            row.IsChosen = string.Equals(row.RuleId, ChosenRule, StringComparison.Ordinal);
-            row.IsSteppedBack = ChosenRule != null && !row.IsChosen;
+            row.IsChosen = string.Equals(row.RuleId, state.ChosenRule, StringComparison.Ordinal);
+            row.IsSteppedBack = state.ChosenRule != null && !row.IsChosen;
         }
 
-        ShowAllText = $"Show all {total}";
-        Head = HeadText();
+        return state with
+        {
+            RulesHead = HeadText(state),
+            ShowAllText = $"Show all {state.Result.Findings.Count}"
+        };
     }
 
     /// <summary>
@@ -143,15 +152,17 @@ internal sealed partial class ReviewRuleCountViewModel : ObservableObject
         _model.ShowRuleChosen();
     }
 
-    private string HeadText()
+    private static string HeadText(ReviewState state)
     {
-        if(ChosenRule != null)
-            return $"1 of {Rows.Count} rules shown";
+        var count = state.RuleRows.Count;
 
-        if(Rows.Count == 1)
+        if(state.ChosenRule != null)
+            return $"1 of {count} rules shown";
+
+        if(count == 1)
             return "1 rule has findings";
 
-        return $"{Rows.Count} rules have findings";
+        return $"{count} rules have findings";
     }
 
     private static int LargestCount(IReadOnlyList<RuleCount> counts)

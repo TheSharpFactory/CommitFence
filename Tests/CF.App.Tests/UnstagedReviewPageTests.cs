@@ -249,7 +249,8 @@ public sealed class UnstagedReviewPageTests
 
     /// <summary>
     /// A run belongs to the kind chosen when it started: when the choice moves away while it runs, its result goes to the unstaged
-    /// state and the page shown stays the push's. Moving back shows the result.
+    /// state and the page shown stays the push's, without showing the unstaged one for a moment. Moving back shows the result, whose
+    /// files fold as usual.
     /// </summary>
     [AvaloniaFact]
     public async Task ARunBelongsToTheKindItStartedFor()
@@ -265,13 +266,23 @@ public sealed class UnstagedReviewPageTests
                 host.Review.Result = new FixedReviewResult(UnstagedResult(ReviewOutcome.Blocked, Blocking("src/Invoice.cs", 8), coverage)).Answer;
                 model.SelectedChoice = model.Choices[3];
 
+                var changes = new ChangedPropertyNames();
                 var run = model.RunCommand.ExecuteAsync(null);
 
-                host.Review.Entered.Wait(TimeSpan.FromSeconds(60));
-                model.SelectedChoice = model.Choices[0];
-                gate.Set();
-                await run;
+                try
+                {
+                    Assert.True(host.Review.Entered.Wait(TimeSpan.FromSeconds(60)));
+                    model.SelectedChoice = model.Choices[0];
+                    model.PropertyChanged += changes.OnChanged;
+                }
+                finally
+                {
+                    gate.Set();
+                    await run;
+                }
 
+                Assert.DoesNotContain(nameof(model.Verdict), changes.Names);
+                Assert.DoesNotContain(nameof(model.FileGroups), changes.Names);
                 Assert.Equal(ReviewKind.Push, model.ChosenKind);
                 Assert.False(model.Verdict.IsUnstaged);
                 Assert.NotEqual(VerdictKind.Running, model.Verdict.Kind);
@@ -283,8 +294,19 @@ public sealed class UnstagedReviewPageTests
 
                 Assert.Equal(VerdictKind.UnstagedFindings, model.Verdict.Kind);
                 Assert.True(model.HasResult);
-                Assert.Equal("src/Invoice.cs", Assert.Single(model.FileGroups).Path);
                 Assert.Single(host.Review.Scopes);
+
+                var group = Assert.Single(model.FileGroups);
+                var finding = Assert.Single(group.Findings);
+
+                Assert.Equal("src/Invoice.cs", group.Path);
+                Assert.Equal("Fold all", model.OpenAllText);
+                Assert.Contains(finding, model.Items);
+
+                group.IsOpen = false;
+
+                Assert.Equal("Open all", model.OpenAllText);
+                Assert.DoesNotContain(finding, model.Items);
             }
         }
     }

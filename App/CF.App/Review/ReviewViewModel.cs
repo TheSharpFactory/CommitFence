@@ -4,7 +4,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Threading.Tasks;
 using CF.App.Shell;
-using CF.Core.Changes;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Services;
@@ -22,11 +21,8 @@ namespace CF.App.Review;
 /// </summary>
 internal sealed partial class ReviewViewModel : ObservableObject
 {
-    private static string CleanLine { get; } = "No findings in the reviewed changes. Every file is in the Files panel.";
-    private static string HeldResultRest { get; } = " until this one finishes. Copying and fixes are paused.";
-
     private readonly ReviewItemList _items;
-    private readonly ReviewVerdicts _verdicts;
+    private readonly ReviewResultPresenter _presenter;
     private readonly ReviewExecution _execution;
     private bool _itemsPaused;
 
@@ -35,12 +31,11 @@ internal sealed partial class ReviewViewModel : ObservableObject
     private readonly ReviewLookup _lookup;
     private readonly ReviewFindingRows _rows;
     private readonly ReviewStates _states = new ReviewStates();
+    private readonly UnstagedRerun _rerun = new UnstagedRerun();
     private ReviewResult _result;
     private Dictionary<Finding, RuleInfo> _ruleInfos = new Dictionary<Finding, RuleInfo>();
     private string _resultTarget = string.Empty;
     private string _resultLabel = string.Empty;
-    private ReviewResult _heldResult;
-    private IReadOnlyList<FileGroupViewModel> _heldGroups = new List<FileGroupViewModel>();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCopyAll))]
@@ -156,7 +151,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
             Clipboard = CurrentClipboard
         });
         _items = new ReviewItemList(new ReviewHeadViewModel(this), new ReviewTailViewModel(this));
-        _verdicts = new ReviewVerdicts(parts.Clock);
+        _presenter = new ReviewResultPresenter(_rows, new ReviewVerdicts(parts.Clock), OpenDoctorFromReview, ShowFile);
         _execution = new ReviewExecution(parts.Review, folder);
         Choices = new List<ReviewChoiceViewModel>
         {
@@ -379,17 +374,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
     public bool IsRunning { get; private set; }
 
     /// <summary>
-    /// The rule chosen in the count by rule; null when all findings are shown.
-    /// </summary>
-    private string ChosenRule
-    {
-        get
-        {
-            return RuleCount.ChosenRule;
-        }
-    }
-
-    /// <summary>
     /// Takes the keyboard's Escape: it closes the picker, or else ends a rule chosen. Returns whether it did anything.
     /// </summary>
     public bool EscapePressed()
@@ -446,9 +430,7 @@ internal sealed partial class ReviewViewModel : ObservableObject
         Check.Note = string.Empty;
         var kind = KindOf(newValue);
 
-        Restore(_states.Of(kind), kind);
-        NotifyRunButton();
-        RuleCount.RefreshShown();
+        ShowState(KeptOrBlank(kind));
         Pane.RefreshName();
         if(LooksUpWhenChosen(kind))
             _ = RefreshAsync();
@@ -473,11 +455,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
             SelectedChoice = Choices[1];
     }
 
-    partial void OnHasResultChanged(bool value)
-    {
-        NotifyRunButton();
-    }
-
     private void NotifyRunButton()
     {
         OnPropertyChanged(nameof(ResultMatches));
@@ -495,25 +472,27 @@ internal sealed partial class ReviewViewModel : ObservableObject
         _lookup.Supersede();
         IsBusy = true;
         RunCommand.NotifyCanExecuteChanged();
-        var before = Verdict;
-        var kind = KindOf(SelectedChoice);
+        var prior = Capture();
+        var kind = ChosenKind;
         var target = FolderPath;
 
         BannerText = null;
         Picker.IsOpen = false;
-        HoldUnstagedResult(kind);
+        HoldForRerun(kind, prior);
         Verdict = kind == ReviewKind.Unstaged ? ReviewVerdicts.UnstagedRunning() : VerdictViewModel.Running();
         try
         {
             var ran = await _execution.ExecuteAsync(kind, target);
 
-            ReleaseUnstagedResult();
-            ShowOutcome(kind, ran, before, target);
+            ReleaseAfterRerun();
+            ShowOutcome(kind, ran, prior.Verdict, target);
         }
         catch(Exception exception)
         {
-            ReleaseUnstagedResult();
-            ShowFailure(kind, before, _errors.Record(exception, "The review failed unexpectedly."));
+            ReleaseAfterRerun();
+            var report = _errors.Record(exception, "The review failed unexpectedly.");
+
+            ShowOrKeep(kind, ReviewResultPresenter.Refused(StateOf(kind), prior.Verdict, report, false));
         }
         finally
         {
@@ -552,9 +531,8 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// </summary>
     public void ShowRuleChosen()
     {
-        ApplyRule();
-        RefreshPanelFiles();
-        OnPropertyChanged(nameof(CanCopyAll));
+        if(_result != null)
+            ShowState(_presenter.Filter(Capture(), RuleCount));
     }
 
     /// <summary>
@@ -592,7 +570,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
             FileGroups = FileGroups,
             Panel = Panel,
             FilesLine = FilesLine,
-            OpenAllText = OpenAllText,
             RuleRows = RuleCount.Rows,
             RulesHead = RuleCount.Head,
             ChosenRule = RuleCount.ChosenRule,
@@ -608,83 +585,74 @@ internal sealed partial class ReviewViewModel : ObservableObject
         };
     }
 
-    private void Restore(ReviewState state, ReviewKind kind)
+    /// <summary>
+    /// What was kept for a kind of review that is not on the page, or the page before its first review.
+    /// </summary>
+    private ReviewState KeptOrBlank(ReviewKind kind)
     {
-        if(state == null)
-        {
-            Blank(kind);
-            return;
-        }
+        var kept = _states.Of(kind);
 
-        ShowState(state);
+        return kept == null ? ReviewStates.Blank(kind) : kept;
     }
 
-    private void Blank(ReviewKind kind)
+    /// <summary>
+    /// What a kind of review shows now, on the page or kept, with what was folded and filtered while a run was under way.
+    /// </summary>
+    private ReviewState StateOf(ReviewKind kind)
     {
-        ShowState(ReviewStates.Blank(kind));
-        if(kind == ReviewKind.Unstaged)
-            Verdict = ReviewVerdicts.UnstagedBefore();
+        return kind == ChosenKind ? Capture() : KeptOrBlank(kind);
     }
 
+    /// <summary>
+    /// Puts a state on the page. What the buttons and the prompt read is set before the values that announce themselves, so that
+    /// each announcement finds all of it in place.
+    /// </summary>
     private void ShowState(ReviewState state)
     {
-        Verdict = state.Verdict;
-        HasResult = state.HasResult;
-        FileGroups = state.FileGroups;
-        Panel = state.Panel;
-        FilesLine = state.FilesLine;
-        OpenAllText = state.OpenAllText;
-        RuleCount.Rows = state.RuleRows;
-        RuleCount.Head = state.RulesHead;
-        RuleCount.ChosenRule = state.ChosenRule;
-        RuleCount.ShowAllText = state.ShowAllText;
         _result = state.Result;
         _ruleInfos = state.RuleInfos;
         _resultTarget = state.ResultTarget;
         _resultLabel = state.ResultLabel;
+        RuleCount.ChosenRule = state.ChosenRule;
+        RuleCount.Rows = state.RuleRows;
+        RuleCount.Head = state.RulesHead;
+        RuleCount.ShowAllText = state.ShowAllText;
+        FileGroups = state.FileGroups;
+        Panel = state.Panel;
+        FilesLine = state.FilesLine;
         Reasons = state.Reasons;
         CleanPushLine = state.CleanPushLine;
+        Verdict = state.Verdict;
+        HasResult = state.HasResult;
         BannerOffersSettingsFile = state.BannerOffersSettingsFile;
         BannerText = state.BannerText;
         OnPropertyChanged(nameof(CanCopyAll));
+        RuleCount.RefreshShown();
         RefreshRerunPause();
+        NotifyRunButton();
     }
 
     /// <summary>
     /// A rerun of the unstaged changes while their result is on the page keeps that result in view, but pauses what would hand it over
-    /// or change the files it read: Copy all, each finding's copy button and each fix. The time of the strip is the time that result
-    /// was reviewed. A first run, or a run of another kind, holds nothing.
+    /// or change the files it read: Copy all, each finding's copy button and each fix.
     /// </summary>
-    private void HoldUnstagedResult(ReviewKind kind)
+    private void HoldForRerun(ReviewKind kind, ReviewState prior)
     {
-        if(kind != ReviewKind.Unstaged || !HasResult || _result == null)
-            return;
-
-        _heldResult = _result;
-        _heldGroups = FileGroups;
-        var cue = HeldResultCue(_rows.ReviewTimeOf(ReviewKind.Unstaged));
-
-        PreviousUnstagedResultCue = cue;
-        PreviousUnstagedResultText = cue + HeldResultRest;
-        PauseFindings(_heldGroups, true);
+        _rerun.Hold(kind, prior, _rows.ReviewTimeOf(kind));
+        PreviousUnstagedResultCue = _rerun.Cue;
+        PreviousUnstagedResultText = _rerun.Text;
         RefreshRerunPause();
     }
 
     /// <summary>
-    /// Ends the hold when the rerun comes back, before its outcome is shown: the held findings and Copy all answer by their usual rules
-    /// again, whether the outcome replaces them or the run failed and they stay. Nothing happens when nothing is held.
+    /// Ends the hold when the run comes back, before its outcome is shown; the strip goes before its words do.
     /// </summary>
-    private void ReleaseUnstagedResult()
+    private void ReleaseAfterRerun()
     {
-        if(_heldResult == null)
-            return;
-
-        PauseFindings(_heldGroups, false);
-        _heldResult = null;
-        _heldGroups = new List<FileGroupViewModel>();
+        _rerun.Release();
         RefreshRerunPause();
-        PreviousUnstagedResultText = string.Empty;
-        PreviousUnstagedResultCue = string.Empty;
+        PreviousUnstagedResultText = _rerun.Text;
+        PreviousUnstagedResultCue = _rerun.Cue;
     }
 
     /// <summary>
@@ -693,33 +661,10 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// </summary>
     private void RefreshRerunPause()
     {
-        var paused = _heldResult != null && ReferenceEquals(_result, _heldResult);
+        var paused = _rerun.IsHeld(_result);
 
         CopyAll.IsAvailable = !paused;
         ShowsPreviousUnstagedResult = paused;
-    }
-
-    private static void PauseFindings(IReadOnlyList<FileGroupViewModel> groups, bool paused)
-    {
-        foreach(var group in groups)
-        {
-            foreach(var finding in group.Findings)
-            {
-                finding.IsPausedForRerun = paused;
-            }
-        }
-    }
-
-    /// <summary>
-    /// The start of the strip's words, which is also the cue in the bar. Without a known time they name no time rather than make one
-    /// up.
-    /// </summary>
-    private static string HeldResultCue(string reviewedAt)
-    {
-        if(string.IsNullOrEmpty(reviewedAt))
-            return "Showing the earlier review";
-
-        return $"Showing the review from {reviewedAt}";
     }
 
     /// <summary>
@@ -742,221 +687,70 @@ internal sealed partial class ReviewViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Shows what a run came back with, for the kind it was started for. When that kind is still chosen the page shows it; when
-    /// another kind is chosen by now, the outcome, its banner included, goes to the kept state of its own kind and the page stays as it
-    /// is. A run that failed (no outcome) leaves its kind as it was before the run.
+    /// Shows what a run came back with, for the kind it was started for. A run that could not review, or came back with nothing,
+    /// leaves its kind with the verdict it had before the run.
     /// </summary>
     private void ShowOutcome(ReviewKind kind, ReviewRunOutcome ran, VerdictViewModel before, string target)
     {
-        var shown = EnterPageOf(kind);
+        if(ran != null && ran.Problem != null)
+        {
+            ShowOrKeep(kind, ReviewResultPresenter.Refused(StateOf(kind), before, ran.Problem, true));
+            return;
+        }
 
-        ShowOnPage(ran, before, target);
-        LeavePageOf(kind, shown);
+        if(ran != null && ran.Result != null)
+        {
+            ShowResult(ran, target);
+            return;
+        }
+
+        if(ran != null && ran.Scope != null)
+        {
+            BlockingCount = 0;
+            ShowOrKeep(kind, ReviewResultPresenter.NoPush(ran.Scope));
+            return;
+        }
+
+        ShowOrKeep(kind, StateOf(kind) with { Verdict = before });
     }
 
     /// <summary>
-    /// A run that failed in a way nobody expected: its kind keeps the state it had before the run, with the banner that says so. The
-    /// banner shows now only when that kind is still chosen; otherwise it waits in that kind's kept state.
+    /// Shows the result of a run, with what the screen keeps of it whichever kind is chosen by now: the count on the rail, of the push
+    /// and the staged changes alone, the index the staged changes were read from, and the folder among the last ones reviewed.
     /// </summary>
-    private void ShowFailure(ReviewKind kind, VerdictViewModel before, string report)
+    private void ShowResult(ReviewRunOutcome ran, string target)
     {
-        var shown = EnterPageOf(kind);
+        var state = _presenter.Present(ran, target, Picker.LabelOf(target), RuleCount);
 
-        Verdict = before;
-        BannerText = report;
-        BannerOffersSettingsFile = false;
-        LeavePageOf(kind, shown);
+        if(ran.Kind == ReviewKind.Staged)
+        {
+            _lookup.RememberStaged(ran.Result);
+            StagedChanged = false;
+        }
+
+        if(ran.Kind == ReviewKind.Push || ran.Kind == ReviewKind.Staged)
+            BlockingCount = ReviewFindings.BlockingCount(ran.Result.Findings);
+
+        if(ran.Kind == ReviewKind.Folder && target.Length > 0)
+            Picker.Remember(target);
+
+        ShowOrKeep(ran.Kind, state);
     }
 
     /// <summary>
-    /// Puts the kept state of a kind on the page, so that a run's outcome can be shown on it, when that kind is not the one chosen.
-    /// Returns what the page showed, to put back; null when the kind is the one chosen and nothing was moved.
+    /// The page shows the state of a run when its kind is still chosen. When another kind is chosen by now, the state, its banner
+    /// included, is kept for its own kind and the page stays as it is.
     /// </summary>
-    private ReviewState EnterPageOf(ReviewKind kind)
+    private void ShowOrKeep(ReviewKind kind, ReviewState state)
     {
         if(kind == ChosenKind)
-            return null;
-
-        var shown = Capture();
-        var kept = _states.Of(kind);
-
-        if(kept == null)
         {
-            Blank(kind);
+            ShowState(state);
         }
         else
         {
-            ShowState(kept);
+            _states.Save(kind, state);
         }
-
-        return shown;
-    }
-
-    /// <summary>
-    /// Keeps the page as the state of a kind that is not chosen, and puts back what the page showed before.
-    /// </summary>
-    private void LeavePageOf(ReviewKind kind, ReviewState shown)
-    {
-        if(shown == null)
-            return;
-
-        _states.Save(kind, Capture());
-        ShowState(shown);
-    }
-
-    private void ShowOnPage(ReviewRunOutcome ran, VerdictViewModel before, string target)
-    {
-        if(ran == null)
-        {
-            Verdict = before;
-            return;
-        }
-
-        Show(ran, before, target);
-    }
-
-    private void Show(ReviewRunOutcome ran, VerdictViewModel before, string target)
-    {
-        if(ran.Problem != null)
-        {
-            BannerText = ran.Problem;
-            BannerOffersSettingsFile = true;
-            Verdict = before;
-            return;
-        }
-
-        if(ran.Result == null)
-        {
-            if(ran.Scope == null)
-            {
-                Verdict = before;
-                return;
-            }
-
-            // no push this time: the result of an earlier run is gone, as on a first run
-            Blank(ReviewKind.Push);
-            BlockingCount = 0;
-            Verdict = ReviewVerdicts.NoPush(ran.Scope);
-            return;
-        }
-
-        switch(ran.Kind)
-        {
-            case ReviewKind.Staged:
-                ShowStagedResult(ran.Result, ran.Rules, ran.Staged);
-                break;
-            case ReviewKind.Folder:
-                ShowFolderResult(ran.Result, ran.Rules, target);
-                break;
-            case ReviewKind.Unstaged:
-                ShowUnstagedResult(ran.Result, ran.Rules);
-                break;
-            default:
-                ShowResult(ran.Result, ran.Rules, ran.Scope);
-                break;
-        }
-    }
-
-    private void ShowResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules, PushScopeAnswer scope)
-    {
-        _result = result;
-        _ruleInfos = rules;
-        var refs = scope.Scope == null ? null : scope.Scope.PushedRefs.Refs;
-        var commit = refs != null && refs.Count > 0 ? refs[0].LocalObject : string.Empty;
-
-        _rows.RememberCommit(ReviewKind.Push, commit);
-        var groups = _rows.BuildGroups(new FileGroupsRequest { Result = result, Rules = rules, Kind = ReviewKind.Push });
-
-        SetFiles(groups);
-        BuildFileLists(result, groups, ReviewKind.Push);
-        Reasons = ReviewReasonsViewModel.Of(result, OpenDoctorFromReview);
-        FilesLine = ReviewFileRows.FilesWithFindingsLine(groups);
-        Verdict = _verdicts.Describe(result, ReviewFileRows.FilesOf(groups));
-        BlockingCount = ReviewFindings.BlockingCount(result.Findings);
-        HasResult = true;
-        UpdateOpenAllText();
-    }
-
-    private void ShowStagedResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules, StagedAnswer staged)
-    {
-        _result = result;
-        _ruleInfos = rules;
-        _lookup.RememberStaged(result);
-        _rows.RememberCommit(ReviewKind.Staged, result.CommitReviewed);
-        StagedChanged = false;
-        var groups = _rows.BuildGroups(new FileGroupsRequest { Result = result, Rules = rules, Kind = ReviewKind.Staged });
-
-        SetFiles(groups);
-        BuildFileLists(result, groups, ReviewKind.Staged);
-        Reasons = ReviewReasonsViewModel.Of(result, OpenDoctorFromReview);
-        FilesLine = ReviewFileRows.FilesWithFindingsLine(groups);
-        Verdict = _verdicts.DescribeStaged(result, ReviewFileRows.FilesOf(groups), staged, _rows.CommitOf(ReviewKind.Staged));
-        BlockingCount = ReviewFindings.BlockingCount(result.Findings);
-        HasResult = true;
-        UpdateOpenAllText();
-        NotifyRunButton();
-    }
-
-    /// <summary>
-    /// The result of a review of the unstaged changes. The time it is shown is taken once: the code of its findings and its time fact
-    /// name the same minute. The rail's count stays the push's.
-    /// </summary>
-    private void ShowUnstagedResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules)
-    {
-        _result = result;
-        _ruleInfos = rules;
-        var reviewedAt = _verdicts.ReviewedNow();
-
-        _rows.RememberReviewTime(ReviewKind.Unstaged, reviewedAt);
-        var groups = _rows.BuildGroups(new FileGroupsRequest { Result = result, Rules = rules, Kind = ReviewKind.Unstaged });
-
-        SetFiles(groups);
-        BuildFileLists(result, groups, ReviewKind.Unstaged);
-        Reasons = UnstagedReasons(result);
-        FilesLine = ReviewFileRows.FilesWithFindingsLine(groups);
-        Verdict = ReviewVerdicts.DescribeUnstaged(result, reviewedAt);
-        HasResult = true;
-        UpdateOpenAllText();
-        NotifyRunButton();
-    }
-
-    /// <summary>
-    /// What the unstaged review could not check, in every outcome. A blocking finding keeps the blocking verdict even when files
-    /// could not be checked, and the list still names those files.
-    /// </summary>
-    private ReviewReasonsViewModel UnstagedReasons(ReviewResult result)
-    {
-        return ReviewReasonsViewModel.OfUnstaged(result, OpenDoctorFromReview);
-    }
-
-    private void ShowFolderResult(ReviewResult result, Dictionary<Finding, RuleInfo> rules, string target)
-    {
-        _result = result;
-        _ruleInfos = rules;
-        _rows.RememberCommit(ReviewKind.Folder, result.CommitReviewed);
-        _resultTarget = target;
-        _resultLabel = Picker.LabelOf(target);
-        if(target.Length > 0)
-            Picker.Remember(target);
-
-        RuleCount.ChosenRule = null;
-        RuleCount.Build(result, rules);
-        Reasons = ReviewReasonsViewModel.Of(result, OpenDoctorFromReview);
-        ApplyRule();
-        BuildFileLists(result, FileGroups, ReviewKind.Folder);
-        HasResult = true;
-        NotifyRunButton();
-    }
-
-    private void SetFiles(List<FileGroupViewModel> groups)
-    {
-        foreach(var group in groups)
-        {
-            group.PropertyChanged += OnGroupOpenChanged;
-        }
-
-        FileGroups = groups;
-        UpdateOpenAllText();
     }
 
     private void OnGroupOpenChanged(object sender, PropertyChangedEventArgs args)
@@ -979,64 +773,12 @@ internal sealed partial class ReviewViewModel : ObservableObject
     /// </summary>
     private ReviewPrompt PromptOfShown()
     {
-        return new ReviewPrompt(_result, _ruleInfos, ChosenRule);
+        return new ReviewPrompt(_result, _ruleInfos, RuleCount.ChosenRule);
     }
 
     private string BuildAllPrompt()
     {
         return PromptOfShown().Build();
-    }
-
-    private void BuildFileLists(ReviewResult result, IReadOnlyList<FileGroupViewModel> groups, ReviewKind kind)
-    {
-        var rows = new ReviewPanelRows(result, groups, ShowFile);
-
-        CleanPushLine = rows.AllClean ? CleanLine : string.Empty;
-        Panel = rows.Build(kind, ChosenRule);
-    }
-
-    /// <summary>
-    /// Puts the panel of a folder review in step with the rule chosen: every file stays listed, here or in the main list.
-    /// </summary>
-    private void RefreshPanelFiles()
-    {
-        if(_result == null)
-            return;
-
-        Panel = new ReviewPanelRows(_result, FileGroups, ShowFile).Refresh(Panel.Clean, ChosenRule);
-    }
-
-    /// <summary>
-    /// Shows the folder result again for the rule chosen, or for all: the files and their tallies, the line above them, the
-    /// heading and its counts, the head of the count by rule and the rows that step back.
-    /// </summary>
-    private void ApplyRule()
-    {
-        if(_result == null)
-            return;
-
-        RuleCount.Mark(_result.Findings.Count);
-
-        var groups = _rows.BuildGroups(new FileGroupsRequest { Result = _result, Rules = _ruleInfos, OnlyRule = ChosenRule, Kind = ReviewKind.Folder });
-
-        SetFiles(groups);
-        if(ChosenRule == null)
-        {
-            FilesLine = ReviewFileRows.FilesWithFindingsLine(groups);
-        }
-        else
-        {
-            FilesLine = $"{ReviewFileRows.FilesOf(groups)} {(ReviewFileRows.FilesOf(groups) == 1 ? "file" : "files")} with findings of {ChosenRule}, most findings first";
-        }
-
-        Verdict = _verdicts.DescribeFolder(new FolderVerdictRequest
-        {
-            Result = _result,
-            FilesShown = ReviewFileRows.FilesOf(groups),
-            ChosenRule = ChosenRule,
-            Label = _resultLabel,
-            ClearRule = RuleCount.ClearCommand
-        });
     }
 
     private void ShowFile(FileGroupViewModel group)
@@ -1048,9 +790,24 @@ internal sealed partial class ReviewViewModel : ObservableObject
             requested(group);
     }
 
-    partial void OnFileGroupsChanged(IReadOnlyList<FileGroupViewModel> value)
+    /// <summary>
+    /// The screen follows the folding of the files on the page and of no others, whichever way they came there: from a run that just
+    /// ended or from the kept state of their kind.
+    /// </summary>
+    partial void OnFileGroupsChanged(IReadOnlyList<FileGroupViewModel> oldValue, IReadOnlyList<FileGroupViewModel> newValue)
     {
-        _items.Sync(FileGroups);
+        foreach(var group in oldValue)
+        {
+            group.PropertyChanged -= OnGroupOpenChanged;
+        }
+
+        foreach(var group in newValue)
+        {
+            group.PropertyChanged += OnGroupOpenChanged;
+        }
+
+        UpdateOpenAllText();
+        _items.Sync(newValue);
     }
 
     /// <summary>
@@ -1063,6 +820,6 @@ internal sealed partial class ReviewViewModel : ObservableObject
 
     private void UpdateOpenAllText()
     {
-        OpenAllText = ReviewFindingRows.HasOpenGroup(FileGroups) ? "Fold all" : "Open all";
+        OpenAllText = ReviewResultPresenter.OpenAllTextOf(FileGroups);
     }
 }

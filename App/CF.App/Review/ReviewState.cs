@@ -5,9 +5,10 @@ using CF.Core.Review;
 namespace CF.App.Review;
 
 /// <summary>
-/// What the page showed for one kind of review, kept while the program runs so that moving the choice back shows it again.
+/// What the page showed for one kind of review, kept while the program runs so that moving the choice back shows it again. It holds
+/// the page's live objects, not copies: a state made from another one shares them, and states are never compared by value.
 /// </summary>
-internal sealed class ReviewState
+internal sealed record ReviewState
 {
     public required VerdictViewModel Verdict { get; init; }
 
@@ -18,8 +19,6 @@ internal sealed class ReviewState
     public required ReviewPanelViewModel Panel { get; init; }
 
     public required string FilesLine { get; init; }
-
-    public required string OpenAllText { get; init; }
 
     public required IReadOnlyList<RuleRowViewModel> RuleRows { get; init; }
 

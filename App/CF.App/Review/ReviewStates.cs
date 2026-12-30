@@ -80,7 +80,6 @@ internal sealed class ReviewStates
             FileGroups = new List<FileGroupViewModel>(),
             Panel = ReviewPanelViewModel.None(),
             FilesLine = string.Empty,
-            OpenAllText = "Open all",
             RuleRows = new List<RuleRowViewModel>(),
             RulesHead = string.Empty,
             ChosenRule = null,
@@ -104,24 +103,8 @@ internal sealed class ReviewStates
         if(state.BannerText == null)
             return state;
 
-        return new ReviewState
+        return state with
         {
-            Verdict = state.Verdict,
-            HasResult = state.HasResult,
-            FileGroups = state.FileGroups,
-            Panel = state.Panel,
-            FilesLine = state.FilesLine,
-            OpenAllText = state.OpenAllText,
-            RuleRows = state.RuleRows,
-            RulesHead = state.RulesHead,
-            ChosenRule = state.ChosenRule,
-            ShowAllText = state.ShowAllText,
-            Result = state.Result,
-            RuleInfos = state.RuleInfos,
-            ResultTarget = state.ResultTarget,
-            ResultLabel = state.ResultLabel,
-            Reasons = state.Reasons,
-            CleanPushLine = state.CleanPushLine,
             BannerText = null,
             BannerOffersSettingsFile = false
         };
@@ -136,26 +119,11 @@ internal sealed class ReviewStates
             case ReviewKind.Staged:
                 return VerdictViewModel.Blank(VerdictKind.NoReview, "No review yet", "Review the staged changes to see what the next commit would meet.");
             case ReviewKind.Unstaged:
-                return UnstagedBlankVerdict();
+                return ReviewVerdicts.UnstagedBefore();
             case ReviewKind.Push:
                 return ReviewVerdicts.Starting();
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
         }
-    }
-
-    private static VerdictViewModel UnstagedBlankVerdict()
-    {
-        return new VerdictViewModel(new VerdictParts
-        {
-            Kind = VerdictKind.NoReview,
-            Heading = UnstagedBlankHeading,
-            Lead = UnstagedBlankLead,
-            Counts = new List<CountPieceViewModel>(),
-            Facts = new List<FactViewModel>()
-        })
-        {
-            LeadCode = UnstagedBlankCode
-        };
     }
 }

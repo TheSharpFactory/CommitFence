@@ -559,6 +559,95 @@ public sealed class ReviewScreenTests
         }
     }
 
+    /// <summary>
+    /// A folder reviewed again while a rule is chosen, whose run ends after the choice moved to the push: the count by rule on the
+    /// page does not change meanwhile. Coming back shows the rules of the new result with none chosen, and choosing one filters the
+    /// new files.
+    /// </summary>
+    [Fact]
+    public async Task AFolderRerunThatEndsOnAnotherPageLeavesTheShownRulesAlone()
+    {
+        using(var host = new ReviewHost())
+        {
+            using(var gate = new ManualResetEventSlim())
+            {
+                var model = host.Model;
+                var changes = new ChangedPropertyNames();
+
+                host.Review.Result = new FixedReviewResult(WarnedResult("a.cs", "b.cs", "TEAM002")).Answer;
+                model.SelectedChoice = model.Choices[2];
+                await host.RunAsync();
+                model.RuleCount.Rows[1].ChooseCommand.Execute(null);
+                Assert.Equal("TEAM002", model.RuleCount.ChosenRule);
+
+                host.Review.Result = new FixedReviewResult(WarnedResult("c.cs", "d.cs", "TEAM003")).Answer;
+                host.Review.Entered.Reset();
+                host.Review.Gate = gate;
+                var run = host.RunAsync();
+
+                try
+                {
+                    Assert.True(host.Review.Entered.Wait(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken));
+                    model.SelectedChoice = model.Choices[0];
+                    model.RuleCount.PropertyChanged += changes.OnChanged;
+                }
+                finally
+                {
+                    gate.Set();
+                    await run;
+                }
+
+                Assert.DoesNotContain(nameof(model.RuleCount.Rows), changes.Names);
+                Assert.DoesNotContain(nameof(model.RuleCount.Head), changes.Names);
+                Assert.DoesNotContain(nameof(model.RuleCount.ChosenRule), changes.Names);
+                Assert.False(model.HasResult);
+
+                model.SelectedChoice = model.Choices[2];
+
+                Assert.Equal(2, model.RuleCount.Rows.Count);
+                Assert.Equal("TEAM001", model.RuleCount.Rows[0].RuleId);
+                Assert.Equal("TEAM003", model.RuleCount.Rows[1].RuleId);
+                Assert.Null(model.RuleCount.ChosenRule);
+                Assert.False(model.RuleCount.Rows[1].IsSteppedBack);
+                Assert.Equal(2, model.FileGroups.Count);
+
+                model.RuleCount.Rows[1].ChooseCommand.Execute(null);
+
+                Assert.True(model.RuleCount.Rows[1].IsChosen);
+                Assert.Equal("d.cs", Assert.Single(model.FileGroups).Path);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A result with one warning of TEAM001 in the first file and one of another rule in the second.
+    /// </summary>
+    private static ReviewResult WarnedResult(string first, string second, string secondRule)
+    {
+        return Samples.Result(new ResultSample
+        {
+            Outcome = ReviewOutcome.Warned,
+            Findings = new Finding[]
+            {
+                Samples.Finding(new FindingSample
+                {
+                    File = first,
+                    Line = 3,
+                    RuleId = "TEAM001",
+                    Severity = Severity.Warn
+                }),
+                Samples.Finding(new FindingSample
+                {
+                    File = second,
+                    Line = 4,
+                    RuleId = secondRule,
+                    Severity = Severity.Warn
+                })
+            },
+            Coverage = new Coverage[] { Samples.Reviewed(first), Samples.Reviewed(second) }
+        });
+    }
+
     private static List<string> EffectWordsOf(IReadOnlyList<FindingViewModel> findings)
     {
         var words = new List<string>();

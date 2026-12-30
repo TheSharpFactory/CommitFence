@@ -1,6 +1,4 @@
-using System.Collections.Generic;
 using CF.App.Review;
-using CF.Core.Findings;
 using Xunit;
 
 namespace CF.App.Tests;
@@ -12,7 +10,8 @@ namespace CF.App.Tests;
 public sealed class UnstagedReviewStateTests
 {
     /// <summary>
-    /// Before a first run the unstaged review says it was not reviewed yet and what it looks at, with git add in the code face.
+    /// Before a first run the unstaged review is ready to run: it says it was not reviewed yet and what it looks at, with git add in
+    /// the code face, and its one fact says it reads the files on disk against the staged copy.
     /// </summary>
     [Fact]
     public void BeforeAFirstRunTheUnstagedReviewHasItsOwnBlankState()
@@ -22,14 +21,19 @@ public sealed class UnstagedReviewStateTests
         Assert.False(unstaged.HasResult);
         Assert.Null(unstaged.Result);
         Assert.Empty(unstaged.FileGroups);
-        Assert.Equal(VerdictKind.NoReview, unstaged.Verdict.Kind);
+        Assert.False(unstaged.Panel.HasAny);
+        Assert.Equal(VerdictKind.UnstagedReady, unstaged.Verdict.Kind);
         Assert.Equal("Unstaged changes", unstaged.Verdict.Heading);
         Assert.Equal("Not reviewed yet. CommitFence checks unstaged edits and reviews new files in full before you git add.", unstaged.Verdict.Lead);
         Assert.Equal("git add", unstaged.Verdict.LeadCode);
         Assert.Equal("Not reviewed yet. CommitFence checks unstaged edits and reviews new files in full before you ", unstaged.Verdict.LeadBefore);
         Assert.Equal(".", unstaged.Verdict.LeadAfter);
         Assert.Empty(unstaged.Verdict.Counts);
-        Assert.Empty(unstaged.Verdict.Facts);
+
+        var fact = Assert.Single(unstaged.Verdict.Facts);
+
+        Assert.True(fact.IsUnstaged);
+        Assert.Equal("On disk, against the staged copy", fact.Spoken);
     }
 
     /// <summary>
@@ -107,26 +111,11 @@ public sealed class UnstagedReviewStateTests
 
     private static ReviewState State(string label)
     {
-        var blank = ReviewStates.Blank(ReviewKind.Push);
-
-        return new ReviewState
+        return ReviewStates.Blank(ReviewKind.Push) with
         {
             Verdict = VerdictViewModel.Blank(VerdictKind.NoReview, label, label),
-            HasResult = false,
-            FileGroups = new List<FileGroupViewModel>(),
-            Panel = blank.Panel,
             FilesLine = label,
-            OpenAllText = blank.OpenAllText,
-            RuleRows = new List<RuleRowViewModel>(),
-            RulesHead = string.Empty,
-            ChosenRule = null,
-            ShowAllText = string.Empty,
-            Result = null,
-            RuleInfos = new Dictionary<Finding, RuleInfo>(),
-            ResultTarget = string.Empty,
-            ResultLabel = label,
-            Reasons = blank.Reasons,
-            CleanPushLine = string.Empty
+            ResultLabel = label
         };
     }
 }

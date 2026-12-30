@@ -24,13 +24,25 @@ internal sealed class SarifPaths
     // case counts as it does on the system: only a path of this machine's own folders is compared here, never a file of the review
     private static readonly StringComparison _comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-    private readonly string _repositoryRoot;
-    private readonly IReadOnlyList<string> _otherRoots;
+    // in the order in which they are applied: the repository, then every other root, each with '/' and then with backslashes
+    private readonly SarifRootReplacement[] _replacements;
 
     private SarifPaths(string repositoryRoot, IReadOnlyList<string> otherRoots)
     {
-        _repositoryRoot = repositoryRoot;
-        _otherRoots = otherRoots;
+        var insideOther = OtherPlace + "/";
+
+        _replacements = new SarifRootReplacement[2 * (otherRoots.Count + 1)];
+        _replacements[0] = new SarifRootReplacement(repositoryRoot, string.Empty, SourceRoot);
+        _replacements[1] = new SarifRootReplacement(repositoryRoot.Replace('/', Backslash), string.Empty, SourceRoot);
+
+        for(var i = 0; i < otherRoots.Count; i++)
+        {
+            var folder = otherRoots[i];
+            var place = 2 * (i + 1);
+
+            _replacements[place] = new SarifRootReplacement(folder, insideOther, OtherPlace);
+            _replacements[place + 1] = new SarifRootReplacement(folder.Replace('/', Backslash), insideOther, OtherPlace);
+        }
     }
 
     /// <summary>The paths of this review: the repository's work folder when git was used, otherwise the given folder.</summary>
@@ -129,11 +141,11 @@ internal sealed class SarifPaths
     /// </summary>
     public string CleanAuthored(string text)
     {
-        var cleaned = Replace(text, _repositoryRoot, string.Empty, SourceRoot);
+        var cleaned = text;
 
-        foreach(var folder in _otherRoots)
+        for(var i = 0; i < _replacements.Length; i++)
         {
-            cleaned = Replace(cleaned, folder, OtherPlace + "/", OtherPlace);
+            cleaned = _replacements[i].ApplyTo(cleaned, _comparison);
         }
 
         return cleaned;
@@ -145,20 +157,6 @@ internal sealed class SarifPaths
             return true;
 
         return file.Length > 1 && char.IsAsciiLetter(file[0]) && file[1] == ':';
-    }
-
-    private static string Replace(string text, string folder, string whenFollowed, string whenAlone)
-    {
-        var result = text;
-
-        foreach(var form in new string[] { folder, folder.Replace('/', Backslash) })
-        {
-            result = result.Replace(form + "/", whenFollowed, _comparison)
-                .Replace(form + Backslash, whenFollowed, _comparison)
-                .Replace(form, whenAlone, _comparison);
-        }
-
-        return result;
     }
 
     private static string Normalize(string folder)

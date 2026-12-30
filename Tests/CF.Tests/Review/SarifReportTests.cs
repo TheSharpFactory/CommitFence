@@ -251,6 +251,29 @@ public sealed class SarifReportTests
     }
 
     /// <summary>
+    /// The folders of the machine leave the team's own words for every message alike: the repository first, then the longest
+    /// other folder, with either separator, inside a longer path or alone.
+    /// </summary>
+    /// <param name="text">The text the team wrote.</param>
+    /// <param name="expected">The text the report shows.</param>
+    [Theory]
+    [InlineData("see /work/repo/src/A.cs and /work/repo", "see src/A.cs and %SRCROOT%")]
+    [InlineData("see \\work\\repo\\src\\A.cs and \\work\\repo", "see src\\A.cs and %SRCROOT%")]
+    [InlineData("see /work/repo\\src/A.cs and \\work\\repo/src\\A.cs", "see src/A.cs and src\\A.cs")]
+    [InlineData("see /work/repo/tools/x.dll and \\work\\repo\\tools", "see tools/x.dll and tools")]
+    [InlineData("see /opt/fence/bin/x.dll and /opt/fence/bin", "see <path>/x.dll and <path>")]
+    [InlineData("see \\opt\\fence\\bin\\x.dll and \\opt\\fence\\bin/x.dll", "see <path>/x.dll and <path>/x.dll")]
+    [InlineData("see /opt/fence/lib/x.dll and \\opt\\fence", "see <path>/lib/x.dll and <path>")]
+    [InlineData("write braces, see docs/style.md", "write braces, see docs/style.md")]
+    public void EveryMessageLosesTheFoldersOfTheMachineTheRepositoryFirstAndThenTheLongest(string text, string expected)
+    {
+        var paths = PathsOf("/work/repo/tools", "/opt/fence/bin", "/opt/fence/commitfence");
+
+        Assert.Equal(expected, paths.CleanAuthored(text));
+        Assert.Equal(expected, paths.CleanAuthored(text));
+    }
+
+    /// <summary>
     /// SARIF artifact URIs normalize relative paths and reject rooted, UNC, or parent-escaping paths.
     /// </summary>
     /// <param name="file">The input file path.</param>
@@ -383,11 +406,16 @@ public sealed class SarifReportTests
 
     private static SarifPaths PathsOfRepository()
     {
+        return PathsOf("/work/repo", "/program", "/program/commitfence");
+    }
+
+    private static SarifPaths PathsOf(string currentFolder, string programFolder, string programPath)
+    {
         var environment = new CommandEnvironment
         {
-            CurrentFolder = "/work/repo",
-            ProgramFolder = "/program",
-            ProgramPath = "/program/commitfence",
+            CurrentFolder = currentFolder,
+            ProgramFolder = programFolder,
+            ProgramPath = programPath,
             Input = new StringReader(string.Empty),
             Output = new StringWriter(),
             Error = new StringWriter(),

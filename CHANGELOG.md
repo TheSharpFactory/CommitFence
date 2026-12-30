@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0.46 - 2026-12-30
+- List EditorConfig rules for the correct files across folders
+  Anchor each section before expanding its alternatives, so a pattern
+  such as {src/a.cs,b.cs} no longer includes dir/b.cs. Respect escapes
+  and character classes when reading commas, braces and ranges.
+  Replace regular expressions in SectionPattern with span-based matching.
+  Check literal prefixes and suffixes directly and reuse a single buffer
+  for all alternatives to avoid unnecessary work on large file lists.
+  Cover root and nested paths, wildcard boundaries, character classes,
+  literal brackets and independent alternatives in SectionPatternTests.
+
 ## 1.0.0.45 - 2026-12-30
 - Spend less time finding private paths in SARIF diagnostics
   Use span searches in SarifPathRedactor to jump to possible path starts

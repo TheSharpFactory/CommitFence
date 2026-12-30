@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.0.0.45 - 2026-12-30
+- Spend less time finding private paths in SARIF diagnostics
+  Use span searches in SarifPathRedactor to jump to possible path starts
+  instead of running a matcher at every character. Keep the five passes
+  in their existing order so overlapping paths are still masked.
+  Pin the output for four overlapping combinations of quotes, network
+  shares, drive names, Unix paths and file URIs. Windows and Linux
+  returned identical results to the previous scanner on each platform.
+- Reduce temporary string allocations when writing large SARIF reports
+  Prepare both separator forms of each local folder once in SarifPaths.
+  Reuse the immutable replacement entries for each message, applying the
+  repository before other folders and each longer folder before its parent.
+  Cover overlapping roots, mixed separators, bare folders and repeated
+  calls with the same report. The two CLI workloads produced identical
+  SARIF before and after on Windows and Linux.
+- Hide private paths in SARIF diagnostics that list multiple files
+  Check whether a semicolon or comma inside a file URI, drive path or
+  network path introduces a recognizable list. Let the ordered redaction
+  passes handle the following items without consuming their path prefixes.
+  Keep ambiguous groups masked together when splitting could disclose a
+  filename fragment, including a numeric suffix after a literal separator.
+  Exercise mixed Windows and Unix paths, file URIs, embedded spaces, literal
+  separators and diagnostic positions with exact SARIF message assertions.
+
 ## 1.0.0.44 - 2026-12-30
 - Hide network paths in SARIF messages that contain multiple paths
   Replace five regular expressions with ordered span scans for quoted paths,

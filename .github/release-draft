@@ -1,0 +1,1 @@
+This file makes the version command create each GitHub release as a draft; release.yml publishes it once all its files are uploaded.

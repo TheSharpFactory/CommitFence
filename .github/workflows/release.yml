@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag like v1.2.0.0 (it must match VERSION) to build the app and the command line for every OS and publish a
-# GitHub release. The release text is that version's section of CHANGELOG.md; the downloads are attached under it.
+# Push a tag like v1.2.0.0 (it must match VERSION) and create its draft release to build the app and the command line for
+# every OS and publish that release with all its downloads. The release text is that version's section of CHANGELOG.md.
 on:
   push:
     tags:
@@ -9,6 +9,12 @@ on:
 
 permissions:
   contents: write
+
+# one release at a time, whatever its tag: the others wait their turn and none is cancelled
+concurrency:
+  group: release
+  queue: max
+  cancel-in-progress: false
 
 jobs:
   publish:
@@ -167,8 +173,11 @@ jobs:
       - name: Install the Linux command line from this release
         run: sh scripts/install-commitfence.sh --source-dir dist --dir "$RUNNER_TEMP/install-commitfence"
 
-      - uses: softprops/action-gh-release@v3
-        with:
-          name: CommitFence ${{ steps.notes.outputs.version }}
-          body_path: ${{ runner.temp }}/release-notes.md
-          files: dist/*
+      # the release stays a draft until its twelve files are on GitHub and match dist, so the latest release always has its
+      # downloads. A run that stops here leaves the draft for the next run
+      - name: Upload the downloads and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B .github/scripts/publish_release.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" \
+            "$RUNNER_TEMP/release-notes.md" dist

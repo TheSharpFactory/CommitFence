@@ -549,10 +549,10 @@ time, and macOS blocks the app the first time:
 open it once, then go to System Settings > Privacy & Security and choose **Open Anyway**. On macOS 14 or earlier,
 right-click the app and choose **Open** instead.
 
-To publish one: add the version's section to `CHANGELOG.md` (the heading `## <VERSION> — <date>`), commit, and push
-the tag `v<VERSION>`. `.github/workflows/release.yml` checks that the tag matches `VERSION`, builds and checks
-everything, signs the checksums, installs the Linux command line from the signed files with
-`scripts/install-commitfence.sh`, and publishes the release with that section as its text.
+To publish a release, commit the version's notes in `CHANGELOG.md` under `## <VERSION> — <date>`, push the tag
+`v<VERSION>` and create a draft release for that tag. The release workflow checks the tag against `VERSION`, builds
+the downloads, signs the checksums and tests the Linux installer. It publishes the draft with the changelog notes
+only after all 12 uploaded files match the local build. An older release finishing late leaves Latest unchanged.
 
 ## License
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0.43 - 2026-12-29
+- Keep the folder review heading in sync with its filter after a failed rerun
+  Choosing or clearing a rule while a folder review runs updates the files
+  and counts together. A failure used to put back the original heading even
+  when the files had changed. Restore the previous verdict only when the
+  selection still matches, and show the error on the resulting page.
+  Exercise both filter actions during settings failures and unexpected
+  errors. Check the listed paths, heading, counts and recovery banner.
+
 ## 1.0.0.42 - 2026-12-29
 - Keep the active Review screen steady when another review finishes
   Save a completed review directly to its own mode when the user has moved

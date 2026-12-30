@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0.44 - 2026-12-30
+- Hide network paths in SARIF messages that contain multiple paths
+  Replace five regular expressions with ordered span scans for quoted paths,
+  file URIs, Windows drives, network shares and Unix paths. Keep project
+  root rewriting and authored message handling separate.
+  Stop Windows folder matching at prose boundaries and leave both slashes
+  of a following network path available to the next scan. This preserves
+  diagnostic locations and words between paths while hiding the server.
+  Cover mixed paths in both orders, a semicolon-separated list and a file
+  URI beside an HTTPS link with exact SARIF message assertions.
+
 ## 1.0.0.43 - 2026-12-29
 - Keep the folder review heading in sync with its filter after a failed rerun
   Choosing or clearing a rule while a folder review runs updates the files

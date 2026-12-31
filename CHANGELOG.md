@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0.51 - 2026-12-31
+- Catch unnecessary private constants when reviewing C# changes
+  Evaluate neededAsConstant for private fields whose uses can be resolved
+  within the selected file. Reuse the file's semantic model so CR19-1 can
+  report ordinary constants without loading the solution. Leave uncertain
+  cases unjudged when the selected files lack the necessary context.
+  Follow constant dependencies and preserve uses that require a constant,
+  including enum conversions in lambdas and conditionals, narrow numeric
+  conversions and interpolated string alignment. Keep the rule catalog and
+  schema consistent with the analysis.
+  Exercise the rule through named files, Git reviews and full-folder
+  reviews, including a second source file that changes what can be proved.
+
 ## 1.0.0.50 - 2026-12-31
 - Use a static property for the all_lower naming mode
   Keep compile-time constants for the four capitalization modes used as

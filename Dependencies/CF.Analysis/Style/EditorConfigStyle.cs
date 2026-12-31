@@ -21,7 +21,6 @@ namespace CF.Analysis.Style;
 /// </remarks>
 internal sealed class EditorConfigStyle
 {
-    private static string Marker { get; } = "cf.";
     private static string BlankLinesKey { get; } = "dotnet_style_allow_multiple_blank_lines_experimental";
     private static string NamespaceKey { get; } = "csharp_style_namespace_declarations";
     private static string UsingKey { get; } = "csharp_using_directive_placement";
@@ -116,7 +115,7 @@ internal sealed class EditorConfigStyle
             var lines = SourceText.From(configs[i].Text).Lines;
 
             _lines.Add(lines);
-            marked.Add(AnalyzerConfig.Parse(Mark(lines, i), configs[i].Path));
+            marked.Add(AnalyzerConfig.Parse(EditorConfigLines.Mark(lines, i, Keys), configs[i].Path));
         }
 
         _set = AnalyzerConfigSet.Create(marked);
@@ -133,7 +132,7 @@ internal sealed class EditorConfigStyle
         {
             var content = line.ToString();
 
-            if(TryReadSection(content, out _))
+            if(EditorConfigLines.TryReadSection(content, out _))
                 break;
 
             preamble.Append(content).Append('\n');
@@ -154,7 +153,7 @@ internal sealed class EditorConfigStyle
     /// <exception cref="AnalysisNotReadyException">A line that decides a check has a value that cannot be read.</exception>
     public StyleOptions ForFile(string absoluteSourcePath)
     {
-        var lines = LinesFor(absoluteSourcePath);
+        var lines = EditorConfigLines.LinesFor(_set, absoluteSourcePath);
 
         // ahead of the preferences: nothing of a generated file is checked, so a misspelled value does not matter there
         if(IsMarkedGenerated(lines))
@@ -671,133 +670,6 @@ internal sealed class EditorConfigStyle
         return linesByKey.TryGetValue(key, out var lines) ? lines[lines.Count - 1] : null;
     }
 
-    /// <summary>
-    /// The marked lines that apply to a source file, by their key, each list in the order the lines apply.
-    /// </summary>
-    private Dictionary<string, List<MarkedSetting>> LinesFor(string absoluteSourcePath)
-    {
-        var linesByKey = new Dictionary<string, List<MarkedSetting>>(StringComparer.OrdinalIgnoreCase);
-
-        // a marked key reads cf.<file>.<header line>.<line>.<key>
-        foreach(var pair in _set.GetOptionsForSourcePath(absoluteSourcePath).AnalyzerOptions)
-        {
-            var rest = pair.Key.AsSpan();
-
-            if(!rest.StartsWith(Marker, StringComparison.Ordinal))
-                continue;
-
-            rest = rest.Slice(Marker.Length);
-
-            if(!TryTakeNumber(ref rest, out var config) || !TryTakeNumber(ref rest, out var header) || !TryTakeNumber(ref rest, out var line))
-                continue;
-
-            var key = rest.ToString();
-
-            if(!linesByKey.TryGetValue(key, out var lines))
-            {
-                lines = new List<MarkedSetting>();
-                linesByKey.Add(key, lines);
-            }
-
-            lines.Add(new MarkedSetting(config, header, line, pair.Value));
-        }
-
-        foreach(var lines in linesByKey.Values)
-        {
-            lines.Sort(MarkedSetting.Order);
-        }
-
-        return linesByKey;
-    }
-
-    private static bool TryTakeNumber(ref ReadOnlySpan<char> rest, out int number)
-    {
-        number = 0;
-        var dot = rest.IndexOf('.');
-
-        if(dot < 0 || !int.TryParse(rest.Slice(0, dot), NumberStyles.None, CultureInfo.InvariantCulture, out number))
-            return false;
-
-        rest = rest.Slice(dot + 1);
-
-        return true;
-    }
-
-    private static string Mark(TextLineCollection lines, int config)
-    {
-        var marked = new StringBuilder();
-        var header = -1;
-
-        for(var i = 0; i < lines.Count; i++)
-        {
-            var content = lines[i].ToString();
-            var start = content.Length - content.AsSpan().TrimStart().Length;
-
-            if(TryReadSection(content, out _))
-            {
-                header = i;
-            }
-            else if(header >= 0 && MayDecide(content.AsSpan(start)))
-            {
-                var mark = string.Create(CultureInfo.InvariantCulture, $"{Marker}{config}.{header}.{i}.");
-
-                content = content.Insert(start, mark);
-            }
-            else if(header >= 0)
-            {
-                content = string.Empty;
-            }
-
-            marked.Append(content).Append('\n');
-        }
-
-        return marked.ToString();
-    }
-
-    /// <summary>
-    /// Whether a line begins like one of the keys the checks read. The compiler's parser still reads its key and value.
-    /// </summary>
-    private static bool MayDecide(ReadOnlySpan<char> line)
-    {
-        foreach(var key in Keys)
-        {
-            if(line.StartsWith(key, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// A section header as the compiler's parser takes one: nothing but a comment may follow its closing bracket.
-    /// </summary>
-    private static bool TryReadSection(string content, out string name)
-    {
-        var line = content.AsSpan().Trim();
-        var closing = -1;
-        var end = 1;
-
-        name = null;
-
-        if(line.IsEmpty || line[0] != '[')
-            return false;
-
-        while(end < line.Length && ((line[end] != '#' && line[end] != ';') || line[end - 1] == '\\'))
-        {
-            if(line[end] == ']')
-                closing = end;
-
-            end++;
-        }
-
-        if(closing <= 1 || !line.Slice(closing + 1, end - closing - 1).IsWhiteSpace())
-            return false;
-
-        name = line.Slice(1, closing - 1).ToString();
-
-        return true;
-    }
-
     private static bool Is(string value, string word)
     {
         return string.Equals(value, word, StringComparison.OrdinalIgnoreCase);
@@ -815,7 +687,7 @@ internal sealed class EditorConfigStyle
 
     private StyleSetting Setting(MarkedSetting line, string key)
     {
-        TryReadSection(_lines[line.Config][line.HeaderLine].ToString(), out var section);
+        EditorConfigLines.TryReadSection(_lines[line.Config][line.HeaderLine].ToString(), out var section);
 
         return new StyleSetting { File = _configs[line.Config].Path, Section = section, Key = key, Value = line.Value, Line = line.Line + 1 };
     }

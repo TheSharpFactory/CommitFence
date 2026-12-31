@@ -11,7 +11,8 @@ internal sealed class NamingConvention
     private const int _camelCase = 2;
     private const int _firstWordUpper = 3;
     private const int _allUpper = 4;
-    private const int _allLower = 5;
+
+    private static int AllLower { get; } = 5;
 
     private readonly string _prefix;
     private readonly string _suffix;
@@ -93,7 +94,7 @@ internal sealed class NamingConvention
             return _allUpper;
 
         if(string.CompareOrdinal(text, "all_lower") == 0)
-            return _allLower;
+            return AllLower;
 
         return 0;
     }

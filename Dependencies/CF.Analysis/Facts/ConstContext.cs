@@ -136,7 +136,7 @@ internal static class ConstContext
 
         foreach(var node in part.DescendantNodesAndSelf())
         {
-            if(node is InvocationExpressionSyntax)
+            if(node is InvocationExpressionSyntax || node is ElementAccessExpressionSyntax)
                 return false;
 
             if(node is SimpleNameSyntax name && IsVariable(model.GetSymbolInfo(name, cancellation).Symbol))

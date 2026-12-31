@@ -313,6 +313,7 @@ public sealed class QuickMeaningReviewTests
             private const int FreeValueChosen = OtherFile.Prefix + 4;
             private const int FreeValueCalled = OtherFile.Prefix + 4;
             private const int FreeCondition = 19;
+            private const int FreeBesideElement = 20;
 
             public Caller() : base(UnseenBase)
             {
@@ -363,6 +364,7 @@ public sealed class QuickMeaningReviewTests
                 other.Write(value + FreeValueInside);
                 other.Write(value > 0 ? FreeValueChosen : 0);
                 other.Write(OtherFile.IsOn() ? FreeValueCalled : 0);
+                other.Write(FreeBesideElement + (new int[1])[0]);
 
                 System.Func<OtherLevel> level = () => UnseenLambda;
                 System.Func<int> number = () => FreeLambda;

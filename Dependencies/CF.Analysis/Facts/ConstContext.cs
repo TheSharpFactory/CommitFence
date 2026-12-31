@@ -79,6 +79,10 @@ internal static class ConstContext
         {
             var constant = model.GetConstantValue(expression, cancellation);
 
+            // together with a constant of another file, a constant that is seen makes one of unseen value
+            if(!constant.HasValue && (expression is BinaryExpressionSyntax || expression is ConditionalExpressionSyntax))
+                isValueSeen = false;
+
             if(!constant.HasValue && (isValueSeen || !CanStayConstant(expression, child, model, cancellation)))
                 return false;
 
@@ -112,13 +116,29 @@ internal static class ConstContext
         if(expression is MemberAccessExpressionSyntax access)
             return access.Name == child;
 
-        if(!(expression is BinaryExpressionSyntax binary))
+        if(!(expression is BinaryExpressionSyntax) && !(expression is ConditionalExpressionSyntax))
             return false;
 
-        var other = binary.Left == child ? binary.Right : binary.Left;
-
-        foreach(var node in other.DescendantNodesAndSelf())
+        // a sum is a constant only when both sides are, and a conditional only when its condition and both branches are
+        foreach(var part in expression.ChildNodes())
         {
+            if(part != child && !CanBeConstant(part, model, cancellation))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool CanBeConstant(SyntaxNode part, SemanticModel model, CancellationToken cancellation)
+    {
+        if(model.GetConstantValue(part, cancellation).HasValue)
+            return true;
+
+        foreach(var node in part.DescendantNodesAndSelf())
+        {
+            if(node is InvocationExpressionSyntax)
+                return false;
+
             if(node is SimpleNameSyntax name && IsVariable(model.GetSymbolInfo(name, cancellation).Symbol))
                 return false;
         }

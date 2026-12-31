@@ -288,6 +288,11 @@ public sealed class QuickMeaningReviewTests
             private const int UnseenValueSum = OtherFile.Prefix + 4;
             private const int UnseenValueArgument = OtherFile.Prefix + 4;
             private const int UnseenValueOperand = OtherFile.Prefix + 4;
+            private const int UnseenValueBranch = OtherFile.Prefix + 4;
+            private const int UnseenValueBesideByte = OtherFile.Prefix + 4;
+            private const int UnseenValueTested = OtherFile.Prefix + 4;
+            private const int UnseenCondition = 9;
+            private const int UnseenGuard = 9;
             private const int NeededLabel = 10;
             private const int NeededAlignment = 10;
 
@@ -304,6 +309,10 @@ public sealed class QuickMeaningReviewTests
             private const int FreeValueWidened = OtherFile.Prefix + 4;
             private const int FreeValueCast = OtherFile.Prefix + 4;
             private const int FreeValueInside = OtherFile.Prefix + 4;
+            private const int FreeValueBranch = OtherFile.Prefix + 4;
+            private const int FreeValueChosen = OtherFile.Prefix + 4;
+            private const int FreeValueCalled = OtherFile.Prefix + 4;
+            private const int FreeCondition = 19;
 
             public Caller() : base(UnseenBase)
             {
@@ -315,9 +324,16 @@ public sealed class QuickMeaningReviewTests
             public byte Value() => UnseenValue;
             public byte ValueSum() => (UnseenValueSum + 1);
             public ulong ValueOperand(ulong value) => value + UnseenValueOperand;
+            public byte ValueBranch() => true ? UnseenValueBranch : 0;
+            public byte ValueBesideByte() => (false ? (byte)0 : UnseenValueBesideByte);
+            public byte ValueTested() => UnseenValueTested > 0 ? 1 : 2;
+            public byte Condition() => OtherFile.IsWide ? UnseenCondition : 0;
+            public byte Guard() => (UnseenGuard > 0 && OtherFile.IsWide) ? 1 : 2;
             public int ValueReturned() => FreeValue;
             public long ValueWidened() => FreeValueWidened;
             public byte ValueCast() => (byte)FreeValueCast;
+            public int ValuePlain() => true ? FreeValueBranch : 0;
+            public int ConditionPlain() => OtherFile.IsWide ? FreeCondition : 0;
             public string Aligned(string name) => $"{name,NeededAlignment}{FreeInterpolated}";
 
             public OtherLevel? Nullable()
@@ -345,6 +361,8 @@ public sealed class QuickMeaningReviewTests
                 other.Write(FreeText);
                 other.Take(UnseenValueArgument);
                 other.Write(value + FreeValueInside);
+                other.Write(value > 0 ? FreeValueChosen : 0);
+                other.Write(OtherFile.IsOn() ? FreeValueCalled : 0);
 
                 System.Func<OtherLevel> level = () => UnseenLambda;
                 System.Func<int> number = () => FreeLambda;
@@ -381,10 +399,13 @@ public sealed class QuickMeaningReviewTests
         public class OtherFile
         {
             public const int Prefix = 4;
+            public const bool IsWide = true;
 
             public byte Size { get; set; }
             public ulong Total { get; set; }
             public OtherLevel Level { get; set; }
+
+            public static bool IsOn() => true;
 
             public void Take(byte value)
             {
@@ -403,6 +424,90 @@ public sealed class QuickMeaningReviewTests
             }
         }
         """;
+
+    // a type with the file modifier is reached from this file alone, in every part of it; any other internal type is not
+    private static string ConstsOfFileLocalTypes { get; } = """
+        namespace Demo;
+
+        public class Reader
+        {
+            public int Read() => Local.FreeInternal + Local.Inner.FreeNested + Parts.FreePartial + Shared.UnknownShared;
+            public int Labelled(int value)
+            {
+                switch(value)
+                {
+                    case Local.NeededLabel:
+                        return 1;
+                }
+
+                return 0;
+            }
+        }
+
+        file static class Local
+        {
+            internal const int FreeInternal = 1;
+            internal const int NeededLabel = 2;
+
+            internal static partial class Inner
+            {
+                public const int FreeNested = 3;
+            }
+        }
+
+        file static partial class Parts
+        {
+            internal const int FreePartial = 4;
+        }
+
+        internal static class Shared
+        {
+            internal const int UnknownShared = 5;
+        }
+
+        internal static partial class Split
+        {
+            private const int UnknownPartial = 6;
+        }
+        """;
+
+    // code that is switched off protects only the const fields it names, and names in a comment or a text are not names
+    private static string ConstsBesideSwitchedOffCode { get; } = """"
+        namespace Demo;
+
+        public class Buffers
+        {
+            private const int FreeSize = 1;
+            private const int FreeInComment = 2;
+            private const int FreeInDocumentation = 3;
+            private const int FreeInText = 4;
+            private const int FreeInInterpolatedText = 5;
+
+            private const int UnknownSize = 11;
+            private const int UnknownEscaped = 12;
+            private const int UnknownInterpolated = 13;
+            private const int UnknownNested = 14;
+            private const int UnknownRaw = 15;
+            private const int UnknownElsewhere = 16;
+
+            public int Read() => FreeSize + FreeInComment + FreeInDocumentation + FreeInText + FreeInInterpolatedText;
+
+        #if OTHER_PLATFORM
+            private const int BufferFreeSize = 21; // FreeInComment
+            /* FreeInComment */
+            /// <see cref="FreeInDocumentation"/>
+            private const string Text = "FreeInText" + @"FreeInText";
+
+            [System.ComponentModel.DefaultValue(UnknownSize)]
+            public string Describe(int value = @UnknownEscaped)
+            {
+                return $"FreeInInterpolatedText {UnknownInterpolated:X2} {$"{UnknownNested}"}" + $$"""{{UnknownRaw}}""";
+            }
+        #elif THIRD_PLATFORM
+            public byte Other() => UnknownElsewhere;
+        #endif
+        }
+        """";
 
     private static string ConstNeededByTheLanguage { get; } = /*lang=json,strict*/ """
         {
@@ -559,19 +664,7 @@ public sealed class QuickMeaningReviewTests
     [Fact]
     public void OneFileAnswersOnlyForTheConstFieldsItCanProve()
     {
-        using(var sandbox = new GitSandbox())
-        {
-            var repository = sandbox.CreateRepository("const");
-
-            repository.Write("commitfence.json", ReviewSources.Settings(ReviewSources.FieldNeededAsConstant, ConstNeededByTheLanguage));
-            repository.Write(ExamplePath, EveryKindOfConst + "\n");
-            repository.Commit("base");
-
-            var review = sandbox.RunProgram(repository.Folder, "review", "--files", ExamplePath);
-
-            Assert.Equal(ConstLines(EveryKindOfConst, "Free"), FoundLines(review.Output, "CR19-1"));
-            Assert.Equal(ConstLines(EveryKindOfConst, "Needed"), FoundLines(review.Output, "CONST2"));
-        }
+        AssertFreeAndNeeded(EveryKindOfConst);
     }
 
     /// <summary>
@@ -635,6 +728,28 @@ public sealed class QuickMeaningReviewTests
             Assert.Equal(ConstLines(ConstsGivenToAnotherFile, "Free"), FoundLines(review.Output, "CR19-1"));
             Assert.Equal(needed, FoundLines(review.Output, "CONST2"));
         }
+    }
+
+    /// <summary>
+    /// A const field of a file-local type is judged by its own file, whatever its access and the parts of the type. One of an
+    /// internal type another file reaches, or of a type with parts in other files, is not.
+    /// </summary>
+    [Fact]
+    public void AConstOfAFileLocalTypeIsJudgedByItsFile()
+    {
+        AssertFreeAndNeeded(ConstsOfFileLocalTypes);
+    }
+
+    /// <summary>
+    /// Code that is switched off keeps a const field from being judged only where it names that field, also with an escape or
+    /// inside an interpolated string. A longer name, a comment and a text do not.
+    /// </summary>
+    [Fact]
+    public void OnlyANameInSwitchedOffCodeKeepsAConstFromBeingJudged()
+    {
+        var review = AssertFreeAndNeeded(ConstsBesideSwitchedOffCode);
+
+        Assert.Contains("code switched by a symbol may not have been judged", review.Output, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -729,6 +844,26 @@ public sealed class QuickMeaningReviewTests
         repository.Git("add", ExamplePath);
 
         return repository;
+    }
+
+    // reviews the one file by its name: each const field is found by the rule its name tells, and an Unknown one by neither
+    private static ProcessResult AssertFreeAndNeeded(string source)
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("const");
+
+            repository.Write("commitfence.json", ReviewSources.Settings(ReviewSources.FieldNeededAsConstant, ConstNeededByTheLanguage));
+            repository.Write(ExamplePath, source + "\n");
+            repository.Commit("base");
+
+            var review = sandbox.RunProgram(repository.Folder, "review", "--files", ExamplePath);
+
+            Assert.Equal(ConstLines(source, "Free"), FoundLines(review.Output, "CR19-1"));
+            Assert.Equal(ConstLines(source, "Needed"), FoundLines(review.Output, "CONST2"));
+
+            return review;
+        }
     }
 
     private static ProcessResult RunScope(GitSandbox sandbox, SandboxRepository repository, string form)

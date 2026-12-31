@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using System.Threading;
 using CF.Analysis.Catalog;
 using CF.Analysis.Catalog.Types;
@@ -25,8 +24,8 @@ internal sealed partial class ArtifactWalker
     private readonly bool _joinsConstFields;
     private readonly List<PendingConstField> _constFields = new List<PendingConstField>();
 
-    // the code of the file that a symbol switches off, once it was asked for
-    private string _switchedOffCode;
+    // the names in the code of the file that a symbol switches off, once they were asked for
+    private HashSet<string> _switchedOffNames;
 
     /// <summary>The const fields whose answer waits until the whole file, or every file of the folder, is read.</summary>
     public IReadOnlyList<PendingConstField> ConstFields
@@ -153,19 +152,23 @@ internal sealed partial class ArtifactWalker
             if(!IsReachedOnlyInThisFile(_model.GetDeclaredSymbol(variable, CancellationToken.None)))
                 return true;
 
-            if(SwitchedOffCode().Contains(variable.Identifier.ValueText, StringComparison.Ordinal))
+            if(SwitchedOffNames().Contains(variable.Identifier.ValueText))
                 return true;
         }
 
         return false;
     }
 
-    // a private member is reached only inside the type that holds it: that is this file, unless the type has other parts
+    // a private member is reached only inside the type that holds it: that is this file, unless the type has other parts. A
+    // type with the file modifier, and all it holds, is reached only in this file, where every part of it is
     private static bool IsReachedOnlyInThisFile(ISymbol field)
     {
         // a type outside every other one has nothing that holds it, even when the code wrongly says private
         for(var member = field; member != null && member.ContainingType != null; member = member.ContainingType)
         {
+            if(member.ContainingType.IsFileLocal)
+                return true;
+
             if(member.DeclaredAccessibility == Accessibility.Private && IsWholeInThisFile(member.ContainingType))
                 return true;
         }
@@ -185,28 +188,42 @@ internal sealed partial class ArtifactWalker
         return true;
     }
 
-    private string SwitchedOffCode()
+    private HashSet<string> SwitchedOffNames()
     {
-        if(_switchedOffCode == null)
-            _switchedOffCode = ReadSwitchedOffCode(_model.SyntaxTree.GetRoot());
+        if(_switchedOffNames == null)
+            _switchedOffNames = ReadSwitchedOffNames(_model.SyntaxTree.GetRoot());
 
-        return _switchedOffCode;
+        return _switchedOffNames;
     }
 
-    private static string ReadSwitchedOffCode(SyntaxNode root)
+    private static HashSet<string> ReadSwitchedOffNames(SyntaxNode root)
     {
-        if(!root.ContainsDirectives)
-            return string.Empty;
+        var names = new HashSet<string>(StringComparer.Ordinal);
 
-        var code = new StringBuilder();
+        if(!root.ContainsDirectives)
+            return names;
 
         foreach(var trivia in root.DescendantTrivia())
         {
             if(trivia.IsKind(SyntaxKind.DisabledTextTrivia))
-                code.Append(trivia.ToString());
+                AddNames(SyntaxFactory.ParseTokens(trivia.ToString()), names);
         }
 
-        return code.ToString();
+        return names;
+    }
+
+    // the value of a name is without its escapes, and comments and texts are no names
+    private static void AddNames(IEnumerable<SyntaxToken> tokens, HashSet<string> names)
+    {
+        foreach(var token in tokens)
+        {
+            if(token.IsKind(SyntaxKind.IdentifierToken))
+                names.Add(token.ValueText);
+
+            // an interpolated string is one token until it is parsed, and then its holes have tokens of their own
+            if(token.IsKind(SyntaxKind.InterpolatedStringToken))
+                AddNames(SyntaxFactory.ParseExpression(token.Text).DescendantTokens(), names);
+        }
     }
 
     /// <summary>

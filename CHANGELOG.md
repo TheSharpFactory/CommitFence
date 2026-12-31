@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0.52 - 2026-12-31
+- Fix three CR19-1 errors in selected C# file reviews
+  Preserve a possible constant conversion through conditional and binary
+  expressions when another file supplies a value. This avoids recommending
+  a property that would break a byte return. Keep ordinary numeric returns
+  reportable without reading other source files.
+  Recognize file-local containing types when deciding whether a constant
+  can be used outside the file. Match whole identifiers in inactive code,
+  including escaped names and interpolations, so longer names, comments
+  and string text no longer hide unrelated fields.
+  Cover the conversion in named, staged and whole reviews and exercise
+  file-local visibility and inactive references through the CLI.
+
 ## 1.0.0.51 - 2026-12-31
 - Catch unnecessary private constants when reviewing C# changes
   Evaluate neededAsConstant for private fields whose uses can be resolved

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0.49 - 2026-12-30
+- Run platform checks once when a release is pushed
+  Keep Windows, Linux and macOS CI on every branch push and pull request.
+  Exclude the same v* tags that start release packaging so pushing main and
+  its version tag no longer builds and tests the same commit twice.
+  Other tag pushes still run CI. Packaging and publication are unchanged.
+
 ## 1.0.0.48 - 2026-12-30
 - Keep the last complete download available while a new release builds
   Opt in to draft creation for CommitFence tags. Serialize release runs and

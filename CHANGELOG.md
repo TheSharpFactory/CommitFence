@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.0.50 - 2026-12-31
+- Use a static property for the all_lower naming mode
+  Keep compile-time constants for the four capitalization modes used as
+  switch labels. Return the same value for all_lower from a get-only
+  property because it reaches the default branches and needs no constant
+  expression. This clears CR19-1 in full repository reviews.
+- Check C# naming conventions from .editorconfig in CLI and desktop reviews
+  Read explicit naming rules, symbol groups and styles from the settings
+  that apply to each selected file. Choose one rule per name and report
+  IDE1006 at its identifier with the winning rule, severity and source.
+  Use the existing syntax trees and semantic models. Skip names required
+  by an interface or override. Explain in the CLI summary when incomplete
+  type information prevents a decision. Limit change reviews to identifiers
+  on changed lines so a body edit does not surface unrelated names.
+  Cover rule precedence, spelling, contracts and real Git review scopes in
+  tests. Verify desktop settings navigation and SARIF locations. Document
+  configuration, suppression and the limits of checking selected files.
+
 ## 1.0.0.49 - 2026-12-30
 - Run platform checks once when a release is pushed
   Keep Windows, Linux and macOS CI on every branch push and pull request.

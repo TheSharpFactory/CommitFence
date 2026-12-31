@@ -33,7 +33,12 @@ internal static class FileWalking
         walker.Visit(model.SyntaxTree.GetRoot());
         walker.AddUsages();
 
-        return new WalkedFile(request.Path, walker);
+        var walked = new WalkedFile(request.Path, walker);
+
+        if(!request.JoinsConstFields)
+            ConstNeeds.AnswerAlone(walked);
+
+        return walked;
     }
 
     /// <summary>Whether the tree has a syntax error.</summary>

@@ -81,9 +81,9 @@ public sealed class NamedFilesUnrunRulesTests
         }
     }
     /// <summary>
-    /// A clean named file passes under settings that hold a rule on compiler warnings, a rule on a project file and a rule that
-    /// asks whether a const field is needed as a constant: the review does not judge them from one file, and says nothing
-    /// about them or about a build.
+    /// A clean named file passes under settings that hold a rule on compiler warnings and a rule on a project file, which the
+    /// review does not judge from one file, and a rule that asks whether a const field is needed as a constant, which it
+    /// judges as far as the file tells: the review says nothing about any of them or about a build.
     /// </summary>
     [Fact]
     public void CleanFilePassesAndSaysNothingOfTheRulesItCannotJudge()

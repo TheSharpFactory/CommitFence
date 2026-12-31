@@ -16,8 +16,9 @@ namespace CF.Analysis.Facts;
 /// A const field is needed where the language needs a constant, or where the initializer of another const field names it;
 /// a chain records each such naming from a holder. A key is the field written as Type.Member with full names. One syntax
 /// tree is seen at a time, so the chains of every file are joined afterwards: a field is needed as a constant when it is
-/// needed directly, or a chain names it from a field that is needed itself. A name inside nameof or typeof is not a use of
-/// the value and is left out. Only const fields declared in the source of the compilation are followed: a use from
+/// needed directly, or a chain names it from a field that is needed itself. A field whose need turns on something the code
+/// that is read does not declare is chained to UnseenTarget, whose need nobody knows. A name inside nameof or typeof is not
+/// a use of the value and is left out. Only const fields declared in the source of the compilation are followed: a use from
 /// another project is not seen.
 /// </remarks>
 internal sealed class ConstFactWriter
@@ -32,6 +33,9 @@ internal sealed class ConstFactWriter
         _model = model;
         _cancellation = cancellation;
     }
+
+    /// <summary>The holder of each chain whose field has a need that the code that is read does not tell; no field has this key.</summary>
+    public static string UnseenTarget { get; } = "?";
 
     /// <summary>The keys of the fields a const field declaration declares, or nothing for any other field.</summary>
     public IReadOnlyList<string> KeysOf(FieldDeclarationSyntax node)
@@ -56,7 +60,7 @@ internal sealed class ConstFactWriter
         get { return _needed; }
     }
 
-    /// <summary>Each const field named in the initializer of another const field.</summary>
+    /// <summary>Each const field named in the initializer of another const field, or of a need that is not seen.</summary>
     public IReadOnlyList<ConstChain> Chains
     {
         get { return _chains; }
@@ -78,7 +82,14 @@ internal sealed class ConstFactWriter
         var context = ConstContext.Find(name, _model, _cancellation, out var variable);
 
         if(context == ConstContextKind.Needed)
+        {
             _needed.Add(KeyOf(field));
+
+            return;
+        }
+
+        if(ConstContext.IsNeedUnseen(name, _model, _cancellation))
+            _chains.Add(new ConstChain(UnseenTarget, KeyOf(field)));
 
         if(context == ConstContextKind.Initializer && _model.GetDeclaredSymbol(variable, _cancellation) is IFieldSymbol holder)
             _chains.Add(new ConstChain(KeyOf(holder), KeyOf(field)));

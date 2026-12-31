@@ -362,8 +362,8 @@ public static class CodeAnalyzer
     /// <remarks>
     /// The code is read as a file, or, when it is not one, as statements or one member on their own. It has no file, so the
     /// four properties that read a file's name or folder are not written, and a rule that asks about one is not judged; and
-    /// whether a const field is needed as a constant, which one file cannot tell, is not written either. The paths of the
-    /// rules are not applied.
+    /// whether a const field is needed as a constant is written only where this code alone proves it. The paths of the rules
+    /// are not applied.
     /// </remarks>
     /// <param name="code">The code.</param>
     /// <param name="rules">The rules to judge, all of them, whatever their enabled flag.</param>
@@ -408,8 +408,8 @@ public static class CodeAnalyzer
     /// The file is read as a file, never as statements or one member on their own. Its name is known, so the four properties
     /// that read a file's name or folder are written: a class's folder is the file's own directory, in full, written with
     /// forward slashes and starting with a slash (the library does not know the root of a repository). Whether a const field
-    /// is needed as a constant, which one file cannot tell, is not written, and a rule that asks about it is not judged. The
-    /// paths of the rules are not applied.
+    /// is needed as a constant is written only where this file alone proves it: a rule that asks about it is not judged on a
+    /// field that another file may need. The paths of the rules are not applied.
     /// </remarks>
     /// <param name="file">The path of the file.</param>
     /// <param name="rules">The rules to judge, all of them, whatever their enabled flag.</param>
@@ -537,8 +537,8 @@ public static class CodeAnalyzer
     /// <remarks>
     /// The file is read exactly as <see cref="AnalyzeFile(string, IReadOnlyList{RuleDefinition})" /> reads it, whatever its
     /// ending, and its name is known. The paths of the rule are not applied. A rule of another language gives no verdict. An
-    /// artifact lacking a property a condition names (the compiler had no answer, or whether a const field is needed as a
-    /// constant) is not covered, and says so.
+    /// artifact lacking a property a condition names (the compiler had no answer, or another file may need a const field
+    /// as a constant) is not covered, and says so.
     /// </remarks>
     /// <param name="file">The path of the file.</param>
     /// <param name="rule">The rule to try, whatever its enabled flag.</param>

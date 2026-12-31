@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using CF.Core.Ports;
+using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using Xunit;
 
@@ -117,6 +119,303 @@ public sealed class QuickMeaningReviewTests
         }
         """;
 
+    private static string ModeWithoutConst { get; } = """
+        namespace Demo;
+
+        public sealed class Mode
+        {
+            public string Read()
+            {
+                return "all_lower";
+            }
+        }
+        """;
+
+    private static string ModeReturnsPrivateConst { get; } = """
+        namespace Demo;
+
+        public sealed class Mode
+        {
+            private const string AllLower = "all_lower";
+
+            public string Read()
+            {
+                return AllLower;
+            }
+        }
+        """;
+
+    // each const field says in its name what one file tells of it: not needed, needed, or not known
+    private static string EveryKindOfConst { get; } = """
+        using System.ComponentModel;
+
+        namespace Demo;
+
+        public class Limits
+        {
+            private const int FreeReturned = 1;
+            const int FreeImplicit = 2;
+            private const int FreeFeed = 3;
+            private const int FreeHolder = FreeFeed + 1;
+
+            private const int NeededLabel = 11;
+            private const int NeededAttribute = 12;
+            private const int NeededPattern = 13;
+            private const int NeededDefault = 14;
+            private const int NeededLocal = 15;
+            private const int NeededFeed = 16;
+            private const int NeededHolder = NeededFeed + 1;
+            public const int NeededPublic = 18;
+
+            private const int UnknownFeed = 21;
+            public const int UnknownPublic = UnknownFeed + 1;
+            internal const int UnknownInternal = 23;
+            private const int UnknownSwitchedOff = 24;
+
+            [DefaultValue(NeededAttribute)]
+            public int Read(int value, int other = NeededDefault)
+            {
+                const int Doubled = NeededLocal * 2;
+
+                switch(value)
+                {
+                    case NeededLabel:
+                    case NeededHolder:
+                    case NeededPublic:
+                        return FreeReturned;
+        #if OTHER_PLATFORM
+                    case UnknownSwitchedOff:
+                        return 0;
+        #endif
+                }
+
+                if(value is NeededPattern)
+                    return FreeImplicit;
+
+                return other + Doubled + FreeHolder + UnknownSwitchedOff + Inner.FreeInner;
+            }
+
+            private static class Inner
+            {
+                public const int FreeInner = 31;
+            }
+        }
+
+        public partial class Split
+        {
+            private const int UnknownPartial = 41;
+        }
+        """;
+
+    // a constant of type int goes where a value of type int does not: each Needed one would not compile as a property
+    private static string ConstsThatAreConverted { get; } = """
+        namespace Demo;
+
+        public enum Level
+        {
+            Low
+        }
+
+        public class Converted
+        {
+            private const int NeededReturned = 1;
+            private const int NeededInSum = 2;
+            private const int NeededQualified = 3;
+            private const int NeededNullable = 4;
+            private const int NeededZero = 0;
+            private const int NeededArgument = 6;
+            private const int NeededOperand = 7;
+            private const int NeededAdded = 8;
+            private const int NeededNarrowed = 9;
+            private const byte FreeNarrow = NeededNarrowed;
+
+            private const int FreeWidened = 11;
+            private const int FreeWidenedSum = 12;
+            private const int FreeCast = 13;
+            private const int FreeCompared = 14;
+            private const int FreeShift = 15;
+            private const int FreeNamed = 16;
+            private const int FreeText = 17;
+
+            public byte Returned() => NeededReturned;
+            public byte InSum() => (NeededInSum + 1);
+            public byte Qualified() => Converted.NeededQualified;
+            public byte? Nullable() => NeededNullable;
+            public Level Zero() => NeededZero;
+            public byte Argument() => Same(NeededArgument);
+            public uint Operand(uint value) => value + NeededOperand;
+            public byte Narrow() => FreeNarrow;
+
+            public long Widened() => FreeWidened;
+            public long WidenedSum() => FreeWidenedSum + 1;
+            public byte Cast() => (byte)FreeCast;
+            public byte Compared(int value) => value == FreeCompared ? (byte)1 : (byte)2;
+            public string Named() => nameof(FreeNamed);
+
+            public byte Changed(byte value, string text)
+            {
+                value += NeededAdded;
+                value <<= FreeShift;
+                text += FreeText;
+
+                return text.Length > 0 ? value : (byte)0;
+            }
+
+            private static byte Same(byte value) => value;
+        }
+        """;
+
+    // what each Unseen one converts to is written in the other file, and there each would not compile as a property
+    private static string ConstsGivenToAnotherFile { get; } = """
+        namespace Demo;
+
+        public class Caller : OtherBase
+        {
+            private const int UnseenArgument = 1;
+            private const int UnseenSum = 2;
+            private const int UnseenFeed = 3;
+            private const int UnseenHolder = UnseenFeed + 1;
+            private const int UnseenBase = 5;
+            private const int UnseenAssigned = 6;
+            private const int UnseenInitialized = 6;
+            private const int UnseenOperand = 7;
+            private const int UnseenZero = 0;
+            private const int UnseenNullable = 0;
+            private const int UnseenLambda = 0;
+            private const int UnseenLambdaArgument = 8;
+            private const int UnseenBranch = 0;
+            private const int UnseenValue = OtherFile.Prefix + 4;
+            private const int UnseenValueSum = OtherFile.Prefix + 4;
+            private const int UnseenValueArgument = OtherFile.Prefix + 4;
+            private const int UnseenValueOperand = OtherFile.Prefix + 4;
+            private const int NeededLabel = 10;
+            private const int NeededAlignment = 10;
+
+            private const int FreeReturned = 11;
+            private const int FreeWidened = 12;
+            private const int FreeCast = 13;
+            private const int FreeInside = 14;
+            private const int FreeNamed = 15;
+            private const string FreeText = "text";
+            private const int FreeLambda = 16;
+            private const int FreeBranch = 17;
+            private const int FreeInterpolated = 18;
+            private const int FreeValue = OtherFile.Prefix + 4;
+            private const int FreeValueWidened = OtherFile.Prefix + 4;
+            private const int FreeValueCast = OtherFile.Prefix + 4;
+            private const int FreeValueInside = OtherFile.Prefix + 4;
+
+            public Caller() : base(UnseenBase)
+            {
+            }
+
+            public int Returned() => FreeReturned;
+            public long Widened() => FreeWidened;
+            public OtherLevel Zero() => UnseenZero;
+            public byte Value() => UnseenValue;
+            public byte ValueSum() => (UnseenValueSum + 1);
+            public ulong ValueOperand(ulong value) => value + UnseenValueOperand;
+            public int ValueReturned() => FreeValue;
+            public long ValueWidened() => FreeValueWidened;
+            public byte ValueCast() => (byte)FreeValueCast;
+            public string Aligned(string name) => $"{name,NeededAlignment}{FreeInterpolated}";
+
+            public OtherLevel? Nullable()
+            {
+                return UnseenNullable;
+            }
+
+            public OtherFile Make()
+            {
+                return new OtherFile { Size = UnseenInitialized };
+            }
+
+            public void Go(OtherFile other, int value)
+            {
+                other.Take(UnseenArgument);
+                other.Take((UnseenSum + 1));
+                other.Take(UnseenHolder);
+                other.Take(NeededLabel);
+                other.Size = UnseenAssigned;
+                other.Add(other.Total + UnseenOperand);
+
+                other.Take((byte)FreeCast);
+                other.Write(value + FreeInside);
+                other.Write(nameof(FreeNamed));
+                other.Write(FreeText);
+                other.Take(UnseenValueArgument);
+                other.Write(value + FreeValueInside);
+
+                System.Func<OtherLevel> level = () => UnseenLambda;
+                System.Func<int> number = () => FreeLambda;
+                var chosen = value > 0 ? UnseenBranch : other.Level;
+                var plain = value > 0 ? FreeBranch : value;
+
+                other.Use(() => UnseenLambdaArgument);
+                other.Write(new object[] { level, number, chosen, plain });
+
+                switch(value)
+                {
+                    case NeededLabel:
+                        break;
+                }
+            }
+        }
+        """;
+
+    private static string OtherFile { get; } = """
+        namespace Demo;
+
+        public enum OtherLevel
+        {
+            Low
+        }
+
+        public class OtherBase
+        {
+            public OtherBase(byte value)
+            {
+            }
+        }
+
+        public class OtherFile
+        {
+            public const int Prefix = 4;
+
+            public byte Size { get; set; }
+            public ulong Total { get; set; }
+            public OtherLevel Level { get; set; }
+
+            public void Take(byte value)
+            {
+            }
+
+            public void Add(ulong value)
+            {
+            }
+
+            public void Use(System.Func<byte> make)
+            {
+            }
+
+            public void Write(object value)
+            {
+            }
+        }
+        """;
+
+    private static string ConstNeededByTheLanguage { get; } = /*lang=json,strict*/ """
+        {
+            "id": "CONST2",
+            "language": "csharp",
+            "for": "field",
+            "severity": "block",
+            "title": "No const field the language needs",
+            "where": { "isConst": true, "neededAsConstant": true },
+            "forbid": true
+        }
+        """;
+
     /// <summary>
     /// A staged line that uses System.Tuple is found at that line by the review without a build, with the hook form and
     /// with the staged form.
@@ -226,11 +525,124 @@ public sealed class QuickMeaningReviewTests
     }
 
     /// <summary>
-    /// A rule that needs the whole project, whether a const is needed as a constant by another file, is never judged from one
-    /// file: the const of the file is not reported.
+    /// A private const field that is only returned is reported at its line by every review of selected source: nothing outside
+    /// the file can need it as a constant. The pushed file is read as git holds it, the others from the working folder.
+    /// </summary>
+    /// <param name="form">The scope of the review.</param>
+    [Theory]
+    [InlineData("--files")]
+    [InlineData("--unstaged")]
+    [InlineData("--staged")]
+    [InlineData("pre-commit")]
+    [InlineData("pre-push")]
+    [InlineData("--base")]
+    public void APrivateConstThatIsOnlyReturnedIsFoundInEveryScope(string form)
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = Prepare(sandbox, ReviewSources.FieldNeededAsConstant, ModeWithoutConst, ModeReturnsPrivateConst);
+
+            var review = RunScope(sandbox, repository, form);
+            var location = $"{ExamplePath}({ReviewSources.LineOf(ModeReturnsPrivateConst, "private const")},";
+
+            Assert.True(review.ExitCode == 1, $"Expected the review to block, but it exited with {review.ExitCode}:{Environment.NewLine}{review.Output}{review.Error}");
+            Assert.True(review.Output.Contains(location, StringComparison.Ordinal), $"Expected a finding at {location}:{Environment.NewLine}{review.Output}");
+            Assert.Equal(1, RuleHits.Count(review.Output, "CR19-1"));
+        }
+    }
+
+    /// <summary>
+    /// One file answers for each const field what it can prove: a field is needed where the file shows the need, not needed
+    /// where no other file can reach it, and not judged by either rule where another file, or code that is switched off, may
+    /// need it.
     /// </summary>
     [Fact]
-    public void ARuleThatNeedsTheWholeProjectIsNotJudgedFromOneFile()
+    public void OneFileAnswersOnlyForTheConstFieldsItCanProve()
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("const");
+
+            repository.Write("commitfence.json", ReviewSources.Settings(ReviewSources.FieldNeededAsConstant, ConstNeededByTheLanguage));
+            repository.Write(ExamplePath, EveryKindOfConst + "\n");
+            repository.Commit("base");
+
+            var review = sandbox.RunProgram(repository.Folder, "review", "--files", ExamplePath);
+
+            Assert.Equal(ConstLines(EveryKindOfConst, "Free"), FoundLines(review.Output, "CR19-1"));
+            Assert.Equal(ConstLines(EveryKindOfConst, "Needed"), FoundLines(review.Output, "CONST2"));
+        }
+    }
+
+    /// <summary>
+    /// A const field is needed where only a constant converts to the type the code asks for, also as a part of a larger
+    /// constant, and not where any value of its type converts, is cast or is only named. One file and the whole folder
+    /// answer the same.
+    /// </summary>
+    /// <param name="form">The scope of the review.</param>
+    [Theory]
+    [InlineData("--files")]
+    [InlineData("--staged")]
+    [InlineData("--all")]
+    public void AConstThatOnlyConvertsAsAConstantIsNeeded(string form)
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("converted");
+
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.FieldNeededAsConstant, ConstNeededByTheLanguage));
+            repository.Commit("base");
+            repository.Write(ExamplePath, ConstsThatAreConverted + "\n");
+            repository.Git("add", ExamplePath);
+
+            var review = RunScope(sandbox, repository, form);
+
+            Assert.Equal(ConstLines(ConstsThatAreConverted, "Free"), FoundLines(review.Output, "CR19-1"));
+            Assert.Equal(ConstLines(ConstsThatAreConverted, "Needed"), FoundLines(review.Output, "CONST2"));
+        }
+    }
+
+    /// <summary>
+    /// A const field given to a method, a constructor, a property or a type of another file is judged by neither rule when
+    /// that file is not read, for only a constant may convert to what it asks for. Neither is one whose own value is made in
+    /// that file, where its type alone does not convert. The whole folder reads the other file and finds the field needed. A
+    /// field whose use the file shows whole is reported either way.
+    /// </summary>
+    /// <param name="form">The scope of the review.</param>
+    /// <param name="unseen">Whether the rule for needed fields finds the ones another file decides.</param>
+    [Theory]
+    [InlineData("--files", false)]
+    [InlineData("--staged", false)]
+    [InlineData("--all", true)]
+    public void AConstGivenToAnotherFileIsNotJudgedWithoutThatFile(string form, bool unseen)
+    {
+        using(var sandbox = new GitSandbox())
+        {
+            var repository = sandbox.CreateRepository("unseen");
+
+            repository.WriteProject(ReviewSources.Settings(ReviewSources.FieldNeededAsConstant, ConstNeededByTheLanguage));
+            repository.Write("src/OtherFile.cs", OtherFile + "\n");
+            repository.Commit("base");
+            repository.Write(ExamplePath, ConstsGivenToAnotherFile + "\n");
+            repository.Git("add", ExamplePath);
+
+            var review = RunScope(sandbox, repository, form);
+            var needed = ConstLines(ConstsGivenToAnotherFile, "Needed");
+
+            if(unseen)
+                needed.InsertRange(0, ConstLines(ConstsGivenToAnotherFile, "Unseen"));
+
+            Assert.Equal(ConstLines(ConstsGivenToAnotherFile, "Free"), FoundLines(review.Output, "CR19-1"));
+            Assert.Equal(needed, FoundLines(review.Output, "CONST2"));
+        }
+    }
+
+    /// <summary>
+    /// A public const that nothing in its own file needs may be needed as a constant by another file, so one file does not
+    /// tell and the const is not reported.
+    /// </summary>
+    [Fact]
+    public void APublicConstThatAnotherFileMayNeedIsNotReported()
     {
         using(var sandbox = new GitSandbox())
         {
@@ -317,6 +729,84 @@ public sealed class QuickMeaningReviewTests
         repository.Git("add", ExamplePath);
 
         return repository;
+    }
+
+    private static ProcessResult RunScope(GitSandbox sandbox, SandboxRepository repository, string form)
+    {
+        if(string.CompareOrdinal(form, "--files") == 0)
+            return sandbox.RunProgram(repository.Folder, "review", form, ExamplePath);
+
+        if(string.CompareOrdinal(form, "--staged") == 0)
+            return sandbox.RunProgram(repository.Folder, "review", form);
+
+        if(string.CompareOrdinal(form, "pre-commit") == 0)
+            return sandbox.RunProgram(repository.Folder, "review", "--hook", form);
+
+        if(string.CompareOrdinal(form, "--unstaged") == 0)
+        {
+            repository.Git("reset", "-q");
+
+            return sandbox.RunProgram(repository.Folder, "review", form);
+        }
+
+        var before = repository.Git("rev-parse", "HEAD");
+        var after = repository.Commit("a const field");
+
+        if(string.CompareOrdinal(form, "--all") == 0)
+            return sandbox.RunProgram(repository.Folder, "review", form);
+
+        if(string.CompareOrdinal(form, "--base") == 0)
+            return sandbox.RunProgram(repository.Folder, "review", form, before, "--head", after);
+
+        repository.Write(ExamplePath, ModeWithoutConst + "\n");
+
+        return sandbox.Execute(new ProcessRequest
+        {
+            FileName = GitSandbox.ProgramPath,
+            Arguments = new string[] { "review", "--hook", form, "origin", repository.Remote },
+            WorkingFolder = repository.Folder,
+            Environment = new Dictionary<string, string>(StringComparer.Ordinal),
+            StandardInput = $"refs/heads/main {after} refs/heads/main {before}\n",
+            TimeLimit = TimeSpan.FromMinutes(10)
+        });
+    }
+
+    // the line of each const field whose name starts with the word, in the order of the source
+    private static List<int> ConstLines(string source, string word)
+    {
+        var lines = TextPieces.LinesOf(source);
+        var found = new List<int>();
+
+        for(var i = 0; i < lines.Count; i++)
+        {
+            if(lines[i].Contains("const int " + word, StringComparison.Ordinal) || lines[i].Contains("const byte " + word, StringComparison.Ordinal) || lines[i].Contains("const string " + word, StringComparison.Ordinal))
+                found.Add(i + 1);
+        }
+
+        return found;
+    }
+
+    // the line of each finding of the rule, in the order of the source
+    private static List<int> FoundLines(string output, string ruleId)
+    {
+        var opening = ExamplePath + "(";
+        var found = new List<int>();
+
+        foreach(var line in TextPieces.LinesOf(output))
+        {
+            var start = line.AsSpan().IndexOf(opening, StringComparison.Ordinal);
+
+            if(start < 0 || !line.Contains("error " + ruleId + ":", StringComparison.Ordinal))
+                continue;
+
+            var place = line.AsSpan().Slice(start + opening.Length);
+
+            found.Add(int.Parse(place.Slice(0, place.IndexOf(',')), CultureInfo.InvariantCulture));
+        }
+
+        found.Sort();
+
+        return found;
     }
 
     private static ProcessResult RunForm(GitSandbox sandbox, SandboxRepository repository, string form)

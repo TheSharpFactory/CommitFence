@@ -8,10 +8,11 @@ namespace CF.Analysis.Reader;
 /// </summary>
 internal sealed class PendingConstField
 {
-    public PendingConstField(List<Property> properties, IReadOnlyList<string> keys)
+    public PendingConstField(List<Property> properties, IReadOnlyList<string> keys, bool mayBeNeededUnseen)
     {
         Properties = properties;
         Keys = keys;
+        MayBeNeededUnseen = mayBeNeededUnseen;
     }
 
     /// <summary>The properties of the field's artifact; the answer is added to this list once it is known.</summary>
@@ -19,4 +20,10 @@ internal sealed class PendingConstField
 
     /// <summary>The key of each field the declaration declares.</summary>
     public IReadOnlyList<string> Keys { get; }
+
+    /// <summary>
+    /// Whether code that is not read may need the field: finding no need for it is then no answer. Always false when every
+    /// file of the folder is read.
+    /// </summary>
+    public bool MayBeNeededUnseen { get; }
 }

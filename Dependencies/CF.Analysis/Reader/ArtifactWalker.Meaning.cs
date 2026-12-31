@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Threading;
 using CF.Analysis.Catalog;
 using CF.Analysis.Catalog.Types;
 using CF.Analysis.Facts;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CF.Analysis.Reader;
@@ -23,7 +25,10 @@ internal sealed partial class ArtifactWalker
     private readonly bool _joinsConstFields;
     private readonly List<PendingConstField> _constFields = new List<PendingConstField>();
 
-    /// <summary>The const fields whose answer waits for the other files; empty unless the walker was asked to join them.</summary>
+    // the code of the file that a symbol switches off, once it was asked for
+    private string _switchedOffCode;
+
+    /// <summary>The const fields whose answer waits until the whole file, or every file of the folder, is read.</summary>
     public IReadOnlyList<PendingConstField> ConstFields
     {
         get { return _constFields; }
@@ -114,7 +119,7 @@ internal sealed partial class ArtifactWalker
 
     /// <summary>
     /// The syntax properties with whether a field is needed as a constant: false at once for a field that is not const; for
-    /// a const field, the answer is added when the other files are read, or not at all when they are not joined.
+    /// a const field, the answer is added once the walk is over, and only where the files that are read prove it.
     /// </summary>
     private IReadOnlyList<Property> WithNeededAsConstant(IReadOnlyList<Property> syntax, FieldDeclarationSyntax node)
     {
@@ -128,12 +133,80 @@ internal sealed partial class ArtifactWalker
         {
             properties.Add(new Property(FieldType.NeededAsConstant, PropertyKind.Meaning, PropertyValue.FromBoolean(false)));
         }
-        else if(_joinsConstFields)
+        else
         {
-            _constFields.Add(new PendingConstField(properties, keys));
+            // with the other files joined, their needs are read and not guessed at
+            _constFields.Add(new PendingConstField(properties, keys, !_joinsConstFields && MayBeNeededUnseen(node)));
         }
 
         return properties;
+    }
+
+    /// <summary>
+    /// Whether code this walk does not read may need a const field as a constant: another file that can reach the field, or
+    /// code of this file that a symbol switches off and that names it.
+    /// </summary>
+    private bool MayBeNeededUnseen(FieldDeclarationSyntax node)
+    {
+        foreach(var variable in node.Declaration.Variables)
+        {
+            if(!IsReachedOnlyInThisFile(_model.GetDeclaredSymbol(variable, CancellationToken.None)))
+                return true;
+
+            if(SwitchedOffCode().Contains(variable.Identifier.ValueText, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+
+    // a private member is reached only inside the type that holds it: that is this file, unless the type has other parts
+    private static bool IsReachedOnlyInThisFile(ISymbol field)
+    {
+        // a type outside every other one has nothing that holds it, even when the code wrongly says private
+        for(var member = field; member != null && member.ContainingType != null; member = member.ContainingType)
+        {
+            if(member.DeclaredAccessibility == Accessibility.Private && IsWholeInThisFile(member.ContainingType))
+                return true;
+        }
+
+        return false;
+    }
+
+    // code read as a script has no type written around its fields, so what surrounds it is not known
+    private static bool IsWholeInThisFile(INamedTypeSymbol type)
+    {
+        foreach(var part in type.DeclaringSyntaxReferences)
+        {
+            if(!(part.GetSyntax() is TypeDeclarationSyntax written) || written.Modifiers.Any(SyntaxKind.PartialKeyword))
+                return false;
+        }
+
+        return true;
+    }
+
+    private string SwitchedOffCode()
+    {
+        if(_switchedOffCode == null)
+            _switchedOffCode = ReadSwitchedOffCode(_model.SyntaxTree.GetRoot());
+
+        return _switchedOffCode;
+    }
+
+    private static string ReadSwitchedOffCode(SyntaxNode root)
+    {
+        if(!root.ContainsDirectives)
+            return string.Empty;
+
+        var code = new StringBuilder();
+
+        foreach(var trivia in root.DescendantTrivia())
+        {
+            if(trivia.IsKind(SyntaxKind.DisabledTextTrivia))
+                code.Append(trivia.ToString());
+        }
+
+        return code.ToString();
     }
 
     /// <summary>

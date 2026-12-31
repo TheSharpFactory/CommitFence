@@ -32,7 +32,7 @@ internal sealed class FolderReviewer
 
     private static string SymbolsNote { get; } = "Code switched by a symbol was read with TRACE and DEBUG defined.";
 
-    private static string ConstantLeftOut { get; } = "whether a const field is needed as a constant was left out";
+    private static string ConstantLeftOut { get; } = "whether another file needs a const field as a constant was left out";
 
     private static string TakenInByTheWhole { get; } = "the reading of the whole folder takes in";
 

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace CF.Analysis.Style;
 
 /// <summary>
@@ -22,12 +25,15 @@ internal sealed class StyleOptions
     /// <summary>IDE0021 to IDE0027, IDE0053 and IDE0061. Never null.</summary>
     public BodyOptions Bodies { get; init; } = BodyOptions.AllOff;
 
+    /// <summary>IDE1006: the rules for names, the ones that are turned off included. Empty when none reports. Never null.</summary>
+    public IReadOnlyList<NamingRule> Naming { get; init; } = Array.Empty<NamingRule>();
+
     public bool AreAllOff
     {
         get
         {
             return MultipleBlankLines == null && NamespaceDeclaration == null && UsingPlacement == null && ModifierOrder == null
-                && Bodies.AreAllOff;
+                && Bodies.AreAllOff && Naming.Count == 0;
         }
     }
 }

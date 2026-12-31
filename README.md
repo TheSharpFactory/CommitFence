@@ -404,7 +404,7 @@ applies the highest one. A program older than that says the review is incomplete
 
 ## C# style from .editorconfig
 
-A review checks five kinds of C# style itself, from settings `.editorconfig` may already hold:
+A review checks six kinds of C# style itself, from settings `.editorconfig` may already hold:
 
 | Finding | Preference | What it reports |
 |---|---|---|
@@ -413,6 +413,7 @@ A review checks five kinds of C# style itself, from settings `.editorconfig` may
 | `IDE0065` | `csharp_using_directive_placement` | A `using` directive on the wrong side of the namespace |
 | `IDE0036` | `csharp_preferred_modifier_order` | Modifiers out of the order listed |
 | Nine IDs | Eight `csharp_style_expression_bodied_*` settings | A body in braces or behind an arrow, when you ask for the other ([bodies](#bodies-braces-or-an-arrow)) |
+| `IDE1006` | `dotnet_naming_rule.*`, with its `dotnet_naming_symbols.*` and `dotnet_naming_style.*` | A name that breaks the naming rule for it ([names](#names-your-naming-rules)) |
 
 ```ini
 [*.cs]
@@ -478,6 +479,79 @@ dotnet_diagnostic.IDE0023.severity = none
   some lambdas, the review says so once in a note, and still passes or fails on the rest.
 - **Changed lines.** A review of a change reports a body when a changed line touches it, from its brace or arrow to its
   end. The members next to it are not reported.
+
+### Names: your naming rules
+
+A naming rule in `.editorconfig` ties a group of declarations to a style. Each of the three has a name of your choice:
+
+```ini
+[*.cs]
+dotnet_naming_rule.private_fields.severity = error
+dotnet_naming_rule.private_fields.symbols = private_fields
+dotnet_naming_rule.private_fields.style = underscore_camel
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_style.underscore_camel.required_prefix = _
+dotnet_naming_style.underscore_camel.capitalization = camel_case
+
+dotnet_naming_rule.members.severity = warning
+dotnet_naming_rule.members.symbols = members
+dotnet_naming_rule.members.style = pascal
+dotnet_naming_symbols.members.applicable_kinds = method, property, event, field
+dotnet_naming_style.pascal.capitalization = pascal_case
+```
+
+Both rules cover a private field, and only `private_fields` is used for it: `private int Total;` blocks and
+`private int _rest;` is fine. `public int count;` warns under `members`. Every finding is an `IDE1006`, and its message
+names the rule:
+
+```text
+Order.cs(3,17): error IDE1006: The name 'Total' does not follow the naming rule 'private_fields': camel case, prefix '_'.
+```
+
+- **One rule for each name.** The order of the lines does not matter. The lower `priority` is used first, and a rule
+  without one has 0. At equal priority, a rule wins if it requires all the modifiers of the other rule and more. For
+  this comparison, `const` includes `static`. Next, prefer a strict subset of accessibilities, then a strict subset of kinds.
+  If the sets are equal or neither contains the other, move on. Rule names in alphabetical order break the final tie.
+- **Turned off.** `none` as a rule's own severity turns it off, whatever else is set. It is still the rule used for its
+  names, so they are not checked at all: a wider rule does not take over.
+- **Severity.** The order above applies, with the rule's `severity` line last. A rule at `silent` reports nothing until
+  one of the other lines gives it a severity. Strictness goes by the severity of each rule. A review needs no more than
+  the rule's own severity, while `dotnet build` reports a name only when one of the other lines sets one.
+- **Nested files.** The files merge line by line, so a folder can change only the severity or the prefix of a rule from
+  above. In the app, a finding from the working folder opens the line that gave its severity, in the file that holds it.
+- **Only complete rules.** A rule needs its `severity`, `symbols` and `style`, a group with at least one line of its
+  own, and a style with a known `capitalization`. A rule that lacks one is not used, and nothing says so. In a group, no
+  line for kinds or for accessibilities means all of them, and an empty or unknown value means none. The SDK differs
+  twice: it has naming rules of its own for a project without any, and it lets a rule whose group is never described
+  cover everything. A review does neither.
+- **Names decided elsewhere.** Overrides, `extern` methods and members that implement an interface are not reported, but
+  their parameters are. This exemption includes static and partial implementations of interface members, even when the
+  SDK reports them. Enum members and constructors are never checked.
+- **Interfaces the review did not find.** A review of a change or of `--files` reads each file alone, so it does not
+  know an interface or a base class declared in another file. A public method, property or event that breaks its rule
+  and might be there for an interface is then left out. `--all` reads the files of a project together and leaves a name
+  out only when it cannot find the type, as with one from a package, since packages are not read. Both also leave it out
+  when a known interface asks for a member of the same name and shape, but a type in one of the two is not found. So a
+  review can miss a bad name. The command line says once, in its summary, that names were left out. The app does not
+  show it.
+- **Partial types.** The name of a type with parts in several files is reported once in each file. If another file holds
+  the part that lists an interface, a review that reads one file alone does not know of it, and can report a member that
+  the interface names. `--all` needs both the interface definition and the part that lists it. If that part is in an
+  excluded folder, `--all` can flag the member too. A missing part can also change which rule applies if it supplies
+  the type's accessibility or a modifier such as `static`.
+- **Generated code.** Only `generated_code = true` in `.editorconfig` leaves a file out, for every check of this
+  section. A name such as `Order.g.cs`, an `<auto-generated>` comment and `[GeneratedCode]` are not looked at, so such a
+  file is checked like any other.
+- **Changed lines.** A review of a change reports a name when a changed line holds it. An edit further down in the body
+  does not bring up a name that was there before.
+- **Namespaces.** If several files declare the same namespace with a name that breaks a rule, CommitFence reports
+  it in each file. The .NET SDK reports it once.
+- **Suppressions.** CommitFence still checks names under `#pragma warning disable IDE1006` or `[SuppressMessage]`.
+  Put `// commitfence:allow IDE1006: the reason` on the line with the name or alone on the line immediately above.
+- **Nothing is renamed.** A finding offers no fix, and the rules stay in `.editorconfig`: they do not become team rules.
+- **How far it was compared.** The choice between two rules that cover the same name was compared with the .NET 11 SDK,
+  in either order. Three or more rules for one name were not.
 
 ## Excluded folders
 

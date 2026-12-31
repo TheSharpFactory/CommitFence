@@ -53,6 +53,12 @@ internal sealed class FolderChecks
     public bool MissingBinding { get; private set; }
 
     /// <summary>
+    /// Whether a name in one of the files taken was left alone only because the file's model could not tell if an interface
+    /// or a base class decides it.
+    /// </summary>
+    public bool MissingNamingBinding { get; private set; }
+
+    /// <summary>
     /// Takes the project of a file before the file is walked. Files of several projects can share a compilation, so each
     /// keeps its own; it is kept only for a file with a check that depends on the project's C# version.
     /// </summary>
@@ -99,6 +105,9 @@ internal sealed class FolderChecks
 
         if(review.MissingBinding)
             MissingBinding = true;
+
+        if(review.MissingNamingBinding)
+            MissingNamingBinding = true;
     }
 
     /// <summary>What the walk made of a file that was taken.</summary>

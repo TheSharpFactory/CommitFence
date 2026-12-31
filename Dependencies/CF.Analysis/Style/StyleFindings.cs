@@ -32,7 +32,7 @@ internal sealed class StyleFindings
     /// The style findings of a file, under the path given.
     /// </summary>
     /// <param name="model">The model the file's analysis already has.</param>
-    /// <param name="review">What is asked of the file; it is told whether evidence was missing for a body.</param>
+    /// <param name="review">What is asked of the file; it is told whether evidence was missing for a body or for a name.</param>
     /// <returns>The findings of all the checks, in the order of the file.</returns>
     public IReadOnlyList<Finding> ForFile(SemanticModel model, StyleFileReview review)
     {
@@ -41,6 +41,7 @@ internal sealed class StyleFindings
         var findings = new List<Finding>();
 
         review.MissingBinding = false;
+        review.MissingNamingBinding = false;
 
         if(options.MultipleBlankLines != null)
             Report(options.MultipleBlankLines, BlankLineMatches(tree), review.Path, findings);
@@ -64,6 +65,15 @@ internal sealed class StyleFindings
             }
 
             review.MissingBinding = bodies.MissingBinding;
+        }
+
+        if(options.Naming.Count > 0)
+        {
+            var naming = NamingChecks.Find(model, options.Naming);
+
+            ReportNames(naming.Matches, review.Path, findings);
+
+            review.MissingNamingBinding = naming.MissingBinding;
         }
 
         findings.Sort(InFileOrder);
@@ -102,26 +112,50 @@ internal sealed class StyleFindings
             return;
 
         var rule = RuleOf(option, RelativePath(absoluteSourcePath));
-        var severity = Strictness.Standard.EffectOf(option.Severity);
         var message = MessageOf(option);
 
         foreach(var match in matches)
         {
-            findings.Add(new Finding
-            {
-                RuleId = option.Id,
-                Source = FindingSource.EditorConfig,
-                Severity = severity.Value,
-                FileSeverity = option.Severity,
-                Language = "csharp",
-                File = absoluteSourcePath,
-                Line = match.Location.StartLine,
-                Column = match.Location.StartColumn,
-                Message = message,
-                Reach = ArtifactReach.OfSpan(match.Reach),
-                ResolvedFileRule = rule
-            });
+            findings.Add(FindingOf(rule, match, message, absoluteSourcePath));
         }
+    }
+
+    // the naming rules share one ID, and each has lines and a severity of its own
+    private void ReportNames(IReadOnlyList<NamingMatch> matches, string absoluteSourcePath, List<Finding> findings)
+    {
+        if(matches.Count == 0)
+            return;
+
+        var resolved = new Dictionary<NamingRule, FileRule>();
+
+        foreach(var match in matches)
+        {
+            if(!resolved.TryGetValue(match.Rule, out var rule))
+            {
+                rule = RuleOf(match.Rule.Option, RelativePath(absoluteSourcePath));
+                resolved.Add(match.Rule, rule);
+            }
+
+            findings.Add(FindingOf(rule, new StyleMatch(match.Span, match.Span), MessageOf(match), absoluteSourcePath));
+        }
+    }
+
+    private static Finding FindingOf(FileRule rule, StyleMatch match, string message, string absoluteSourcePath)
+    {
+        return new Finding
+        {
+            RuleId = rule.Id,
+            Source = FindingSource.EditorConfig,
+            Severity = Strictness.Standard.EffectOf(rule.Setting).Value,
+            FileSeverity = rule.Setting,
+            Language = "csharp",
+            File = absoluteSourcePath,
+            Line = match.Location.StartLine,
+            Column = match.Location.StartColumn,
+            Message = message,
+            Reach = ArtifactReach.OfSpan(match.Reach),
+            ResolvedFileRule = rule
+        };
     }
 
     private static string TitleOf(StyleOption option)
@@ -146,9 +180,16 @@ internal sealed class StyleFindings
             case StylePreference.ExpressionBody:
             case StylePreference.SingleLineExpressionBody:
                 return BodyMessages.TitleOf(option);
+            case StylePreference.Naming:
+                return "Naming rule violation";
             default:
                 throw new ArgumentOutOfRangeException(nameof(option), option.Choice, null);
         }
+    }
+
+    private static string MessageOf(NamingMatch match)
+    {
+        return "The name '" + match.Name + "' does not follow the naming rule '" + match.Rule.Name + "': " + match.Rule.Convention.Description + ".";
     }
 
     private static string MessageOf(StyleOption option)

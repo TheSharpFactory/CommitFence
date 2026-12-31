@@ -55,7 +55,7 @@ internal sealed class EditorConfigStyle
     private static string PreambleSource { get; } = "/preamble/source.cs";
     private static string Unset { get; } = "unset";
 
-    /// <summary>The keys that can decide a check.</summary>
+    /// <summary>The keys that can decide a check, or how they begin where the file chooses the rest.</summary>
     private static string[] Keys { get; } = new string[]
     {
         BlankLinesKey,
@@ -84,6 +84,10 @@ internal sealed class EditorConfigStyle
         SeverityKeyOf(AccessorBodyId),
         SeverityKeyOf(LambdaBodyId),
         SeverityKeyOf(LocalFunctionBodyId),
+        NamingSettings.RulePrefix,
+        NamingSettings.GroupPrefix,
+        NamingSettings.StylePrefix,
+        SeverityKeyOf(NamingSettings.Id),
         CategoryKey,
         GeneralKey,
         GeneratedKey
@@ -95,6 +99,11 @@ internal sealed class EditorConfigStyle
 
     // by the list as the preference writes it: most files of a repository share one
     private readonly Dictionary<string, ModifierOrder> _orders = new Dictionary<string, ModifierOrder>(StringComparer.Ordinal);
+
+    // the naming rules of the last file that had any, with the lines they were read from: most files share them
+    private Dictionary<string, MarkedSetting> _namingLines = new Dictionary<string, MarkedSetting>(StringComparer.OrdinalIgnoreCase);
+    private StyleSetting _namingSeverity;
+    private IReadOnlyList<NamingRule> _naming = Array.Empty<NamingRule>();
 
     public EditorConfigStyle(IReadOnlyList<ProjectFileText> configs)
     {
@@ -157,7 +166,8 @@ internal sealed class EditorConfigStyle
             NamespaceDeclaration = NamespaceDeclaration(lines),
             UsingPlacement = UsingPlacement(lines),
             ModifierOrder = Modifiers(lines),
-            Bodies = Bodies(lines)
+            Bodies = Bodies(lines),
+            Naming = Naming(lines)
         };
     }
 
@@ -368,6 +378,91 @@ internal sealed class EditorConfigStyle
     }
 
     /// <summary>
+    /// The naming rules. A file without a naming line needs no severity for them, so a misspelled one does not matter there.
+    /// </summary>
+    /// <exception cref="AnalysisNotReadyException">The severity set for all the rules is not one.</exception>
+    private IReadOnlyList<NamingRule> Naming(Dictionary<string, List<MarkedSetting>> lines)
+    {
+        var count = 0;
+
+        foreach(var key in lines.Keys)
+        {
+            if(NamingSettings.IsNamingKey(key))
+                count++;
+        }
+
+        if(count == 0)
+            return Array.Empty<NamingRule>();
+
+        var severity = SeverityLineOf(lines, NamingSettings.Id);
+
+        if(count != _namingLines.Count || !IsSameLine(severity, _namingSeverity) || !HasLastNamingLines(lines))
+            ReadNaming(lines, severity);
+
+        return _naming;
+    }
+
+    /// <summary>
+    /// Whether every naming line that counts is the one the last rules were read from. The files do not change, so the same
+    /// line has the same value.
+    /// </summary>
+    private bool HasLastNamingLines(Dictionary<string, List<MarkedSetting>> lines)
+    {
+        foreach(var pair in lines)
+        {
+            if(!NamingSettings.IsNamingKey(pair.Key))
+                continue;
+
+            var line = Last(lines, pair.Key);
+
+            if(!_namingLines.TryGetValue(pair.Key, out var last))
+                return false;
+
+            if(line.Config != last.Config || line.HeaderLine != last.HeaderLine || line.Line != last.Line)
+                return false;
+        }
+
+        return true;
+    }
+
+    private void ReadNaming(Dictionary<string, List<MarkedSetting>> lines, StyleSetting severity)
+    {
+        var namingLines = new Dictionary<string, MarkedSetting>(StringComparer.OrdinalIgnoreCase);
+        var settings = new Dictionary<string, StyleSetting>(StringComparer.OrdinalIgnoreCase);
+
+        foreach(var key in lines.Keys)
+        {
+            if(!NamingSettings.IsNamingKey(key))
+                continue;
+
+            var line = Last(lines, key);
+
+            namingLines.Add(key, line);
+            settings.Add(key, Setting(line, WrittenKey(line, key.Length)));
+        }
+
+        _naming = NamingSettings.Read(settings, severity);
+        _namingLines = namingLines;
+        _namingSeverity = severity;
+    }
+
+    /// <summary>
+    /// The key as the file spells it, since the compiler's parser gives it in lower case, of the same length.
+    /// </summary>
+    private string WrittenKey(MarkedSetting line, int length)
+    {
+        return _lines[line.Config][line.Line].ToString().AsSpan().TrimStart().Slice(0, length).ToString();
+    }
+
+    private static bool IsSameLine(StyleSetting left, StyleSetting right)
+    {
+        if(left == null || right == null)
+            return left == right;
+
+        return left.Line == right.Line && string.CompareOrdinal(left.File, right.File) == 0 && string.CompareOrdinal(left.Value, right.Value) == 0;
+    }
+
+    /// <summary>
     /// The line of a preference that applies, or null when there is none or it is unset.
     /// </summary>
     /// <exception cref="AnalysisNotReadyException">The word behind its colon is not a severity.</exception>
@@ -536,7 +631,10 @@ internal sealed class EditorConfigStyle
         return line != null && !Is(line.Value, Unset);
     }
 
-    private static bool IsReported(string word)
+    /// <summary>
+    /// Whether a severity in lower case shows what a check finds.
+    /// </summary>
+    public static bool IsReported(string word)
     {
         return string.CompareOrdinal(word, "error") == 0
             || string.CompareOrdinal(word, "warning") == 0

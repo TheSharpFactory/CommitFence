@@ -31,6 +31,12 @@ internal sealed class StyleFileReview
     /// </summary>
     public bool MissingBinding { get; set; }
 
+    /// <summary>
+    /// Whether a name that breaks its naming rule was left alone only because the file's model could not tell if an interface
+    /// or a base class decides it.
+    /// </summary>
+    public bool MissingNamingBinding { get; set; }
+
     /// <summary>Whether the file's text was read as a script, which no style check looks at.</summary>
     public bool IsScript { get; set; }
 }

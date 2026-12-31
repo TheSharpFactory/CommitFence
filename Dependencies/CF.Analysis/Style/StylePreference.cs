@@ -33,5 +33,8 @@ internal enum StylePreference
     ExpressionBody,
 
     /// <summary>A body behind an arrow where that expression fits on one line, under the same IDs.</summary>
-    SingleLineExpressionBody
+    SingleLineExpressionBody,
+
+    /// <summary>Names spelled as a <see cref="NamingRule" /> wants them, IDE1006.</summary>
+    Naming
 }

@@ -19,6 +19,9 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
     private static string MissingBindingNote { get; } =
         "Some lambdas were left out of the check of their body style (IDE0053), because the code read for this review does not show whether the change would keep their meaning.";
 
+    private static string MissingNamingBindingNote { get; } =
+        "Some names were left out of the check of the naming rules (IDE1006), because the code read for this review does not show whether an interface or a base class decides them.";
+
     private readonly string _root;
     private readonly StyleFindings _findings;
 
@@ -89,7 +92,10 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
         }
 
         if(review.MissingBinding)
-            NoteMissingBinding();
+            NoteOnce(MissingBindingNote);
+
+        if(review.MissingNamingBinding)
+            NoteOnce(MissingNamingBindingNote);
 
         var all = new List<Finding>(findings);
 
@@ -106,7 +112,10 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
             var analysis = CodeAnalyzer.AnalyzeReviewedFolder(folder, project, above, checks);
 
             if(checks.MissingBinding)
-                NoteMissingBinding();
+                NoteOnce(MissingBindingNote);
+
+            if(checks.MissingNamingBinding)
+                NoteOnce(MissingNamingBindingNote);
 
             return analysis;
         }
@@ -127,10 +136,10 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
         return new StyleFileReview { Path = path, Project = project, Options = options, Reporter = _findings };
     }
 
-    private void NoteMissingBinding()
+    private void NoteOnce(string note)
     {
-        if(!_notes.Contains(MissingBindingNote))
-            _notes.Add(MissingBindingNote);
+        if(!_notes.Contains(note))
+            _notes.Add(note);
     }
 
     private static string IdsOf(StyleOptions options)
@@ -149,6 +158,10 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
             if(option != null)
                 ids.Add(option.Id);
         }
+
+        // one ID for all the naming rules
+        if(options.Naming.Count > 0)
+            ids.Add(NamingSettings.Id);
 
         return string.Join(", ", ids);
     }

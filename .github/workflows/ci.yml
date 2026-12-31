@@ -4,6 +4,8 @@ name: CI Windows + Linux
 # often all busy, and a job that never gets one would fail this one
 on:
   push:
+    branches: ['**']
+    tags-ignore: ['v*']
   pull_request:
 
 jobs:

@@ -4,6 +4,8 @@ name: CI macOS
 # and a run that gets none is cancelled after about 15 minutes. Re-run it from the Actions tab when that happens.
 on:
   push:
+    branches: ['**']
+    tags-ignore: ['v*']
   pull_request:
 
 jobs:

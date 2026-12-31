@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0.53 - 2026-12-31
+- Catch unnecessary constants beside array reads in selected C# files
+  Treat element access as a runtime operation when deciding whether an
+  expression can be constant. This lets CR19-1 report an unnecessary
+  constant in a sum passed to a method declared outside the reviewed file.
+  Exercise the same expression in named-file, staged and whole-repository
+  reviews alongside the existing checks for required constants.
+
 ## 1.0.0.52 - 2026-12-31
 - Fix three CR19-1 errors in selected C# file reviews
   Preserve a possible constant conversion through conditional and binary

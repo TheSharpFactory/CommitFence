@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0.55 - 2026-12-31
+- Keep var advice from changing the overload selected by a lambda
+  Include indexers and conditional indexer access in the existing overload
+  check. Follow a returned lambda through the statements around its return
+  so the checker can compare the enclosing call before recommending var.
+  Respect local function boundaries and keep safe recommendations.
+  Exercise both choices with real compiler bindings, including cases where
+  applying two recommendations together would switch overloads. Update the
+  README to describe the additional checks.
+
 ## 1.0.0.54 - 2026-12-31
 - Check C# var and explicit type preferences from .editorconfig
   Read the built-in, apparent and elsewhere preferences independently and

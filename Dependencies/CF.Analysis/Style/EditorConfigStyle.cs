@@ -33,6 +33,9 @@ internal sealed class EditorConfigStyle
     private static string IndexerBodiesKey { get; } = "csharp_style_expression_bodied_indexers";
     private static string AccessorBodiesKey { get; } = "csharp_style_expression_bodied_accessors";
     private static string LambdaBodiesKey { get; } = "csharp_style_expression_bodied_lambdas";
+    private static string BuiltInVariablesKey { get; } = "csharp_style_var_for_built_in_types";
+    private static string ApparentVariablesKey { get; } = "csharp_style_var_when_type_is_apparent";
+    private static string OtherVariablesKey { get; } = "csharp_style_var_elsewhere";
     private static string BlankLinesId { get; } = "IDE2000";
     private static string BlockNamespaceId { get; } = "IDE0160";
     private static string FileNamespaceId { get; } = "IDE0161";
@@ -47,6 +50,8 @@ internal sealed class EditorConfigStyle
     private static string AccessorBodyId { get; } = "IDE0027";
     private static string LambdaBodyId { get; } = "IDE0053";
     private static string LocalFunctionBodyId { get; } = "IDE0061";
+    private static string ImplicitTypeId { get; } = "IDE0007";
+    private static string ExplicitTypeId { get; } = "IDE0008";
     private static string CategoryKey { get; } = "dotnet_analyzer_diagnostic.category-Style.severity";
     private static string GeneralKey { get; } = "dotnet_analyzer_diagnostic.severity";
     private static string GeneratedKey { get; } = "generated_code";
@@ -69,6 +74,9 @@ internal sealed class EditorConfigStyle
         IndexerBodiesKey,
         AccessorBodiesKey,
         LambdaBodiesKey,
+        BuiltInVariablesKey,
+        ApparentVariablesKey,
+        OtherVariablesKey,
         SeverityKeyOf(BlankLinesId),
         SeverityKeyOf(BlockNamespaceId),
         SeverityKeyOf(FileNamespaceId),
@@ -83,6 +91,8 @@ internal sealed class EditorConfigStyle
         SeverityKeyOf(AccessorBodyId),
         SeverityKeyOf(LambdaBodyId),
         SeverityKeyOf(LocalFunctionBodyId),
+        SeverityKeyOf(ImplicitTypeId),
+        SeverityKeyOf(ExplicitTypeId),
         NamingSettings.RulePrefix,
         NamingSettings.GroupPrefix,
         NamingSettings.StylePrefix,
@@ -166,6 +176,7 @@ internal sealed class EditorConfigStyle
             UsingPlacement = UsingPlacement(lines),
             ModifierOrder = Modifiers(lines),
             Bodies = Bodies(lines),
+            Variables = Variables(lines),
             Naming = Naming(lines)
         };
     }
@@ -377,6 +388,43 @@ internal sealed class EditorConfigStyle
     }
 
     /// <summary>
+    /// The checks of "var" and of written types. A kind of variable without a preference is off: it takes neither the SDK's
+    /// default nor the preference of another kind.
+    /// </summary>
+    private VariableOptions Variables(Dictionary<string, List<MarkedSetting>> lines)
+    {
+        var builtIn = PreferenceOf(lines, BuiltInVariablesKey);
+
+        var variables = new VariableOptions
+        {
+            BuiltIn = VariableOptionOf(lines, builtIn),
+            Apparent = VariableOptionOf(lines, PreferenceOf(lines, ApparentVariablesKey)),
+            Elsewhere = VariableOptionOf(lines, PreferenceOf(lines, OtherVariablesKey)),
+            PreferBuiltInVar = builtIn != null && PrefersVar(builtIn)
+        };
+
+        return variables.AreAllOff ? VariableOptions.AllOff : variables;
+    }
+
+    private StyleOption VariableOptionOf(Dictionary<string, List<MarkedSetting>> lines, StyleSetting preference)
+    {
+        if(preference == null)
+            return null;
+
+        var choice = PrefersVar(preference) ? StylePreference.ImplicitType : StylePreference.ExplicitType;
+
+        return OptionOf(lines, preference, choice, null);
+    }
+
+    private static bool PrefersVar(StyleSetting preference)
+    {
+        if(!bool.TryParse(ValueOf(preference), out var implicitly))
+            throw Unreadable(preference);
+
+        return implicitly;
+    }
+
+    /// <summary>
     /// The naming rules. A file without a naming line needs no severity for them, so a misspelled one does not matter there.
     /// </summary>
     /// <exception cref="AnalysisNotReadyException">The severity set for all the rules is not one.</exception>
@@ -582,6 +630,10 @@ internal sealed class EditorConfigStyle
                 return UsingId;
             case StylePreference.ModifiersInOrder:
                 return ModifiersId;
+            case StylePreference.ImplicitType:
+                return ImplicitTypeId;
+            case StylePreference.ExplicitType:
+                return ExplicitTypeId;
             default:
                 throw new ArgumentOutOfRangeException(nameof(choice), choice, null);
         }

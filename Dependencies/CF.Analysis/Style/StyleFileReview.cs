@@ -32,6 +32,11 @@ internal sealed class StyleFileReview
     public bool MissingBinding { get; set; }
 
     /// <summary>
+    /// Whether a variable was left alone only because the file's model could not tell if the change keeps its type.
+    /// </summary>
+    public bool MissingVariableBinding { get; set; }
+
+    /// <summary>
     /// Whether a name that breaks its naming rule was left alone only because the file's model could not tell if an interface
     /// or a base class decides it.
     /// </summary>

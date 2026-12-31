@@ -35,6 +35,12 @@ internal enum StylePreference
     /// <summary>A body behind an arrow where that expression fits on one line, under the same IDs.</summary>
     SingleLineExpressionBody,
 
+    /// <summary>A variable declared with "var", IDE0007.</summary>
+    ImplicitType,
+
+    /// <summary>A variable declared with its type written out, IDE0008.</summary>
+    ExplicitType,
+
     /// <summary>Names spelled as a <see cref="NamingRule" /> wants them, IDE1006.</summary>
     Naming
 }

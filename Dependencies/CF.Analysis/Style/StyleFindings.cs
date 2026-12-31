@@ -32,7 +32,7 @@ internal sealed class StyleFindings
     /// The style findings of a file, under the path given.
     /// </summary>
     /// <param name="model">The model the file's analysis already has.</param>
-    /// <param name="review">What is asked of the file; it is told whether evidence was missing for a body or for a name.</param>
+    /// <param name="review">What is asked of the file; it is told whether evidence was missing for a body, a variable or a name.</param>
     /// <returns>The findings of all the checks, in the order of the file.</returns>
     public IReadOnlyList<Finding> ForFile(SemanticModel model, StyleFileReview review)
     {
@@ -41,6 +41,7 @@ internal sealed class StyleFindings
         var findings = new List<Finding>();
 
         review.MissingBinding = false;
+        review.MissingVariableBinding = false;
         review.MissingNamingBinding = false;
 
         if(options.MultipleBlankLines != null)
@@ -65,6 +66,17 @@ internal sealed class StyleFindings
             }
 
             review.MissingBinding = bodies.MissingBinding;
+        }
+
+        if(!options.Variables.AreAllOff)
+        {
+            var variables = VariableTypeChecks.Find(model, options.Variables);
+
+            Report(options.Variables.BuiltIn, variables.MatchesOf(options.Variables.BuiltIn), review.Path, findings);
+            Report(options.Variables.Apparent, variables.MatchesOf(options.Variables.Apparent), review.Path, findings);
+            Report(options.Variables.Elsewhere, variables.MatchesOf(options.Variables.Elsewhere), review.Path, findings);
+
+            review.MissingVariableBinding = variables.MissingBinding;
         }
 
         if(options.Naming.Count > 0)
@@ -106,6 +118,7 @@ internal sealed class StyleFindings
         return string.CompareOrdinal(left.RuleId, right.RuleId);
     }
 
+    // a check that is off comes as null, with no matches
     private void Report(StyleOption option, IReadOnlyList<StyleMatch> matches, string absoluteSourcePath, List<Finding> findings)
     {
         if(matches.Count == 0)
@@ -180,6 +193,10 @@ internal sealed class StyleFindings
             case StylePreference.ExpressionBody:
             case StylePreference.SingleLineExpressionBody:
                 return BodyMessages.TitleOf(option);
+            case StylePreference.ImplicitType:
+                return "Use var instead of an explicit type";
+            case StylePreference.ExplicitType:
+                return "Use an explicit type instead of var";
             case StylePreference.Naming:
                 return "Naming rule violation";
             default:
@@ -213,6 +230,10 @@ internal sealed class StyleFindings
             case StylePreference.ExpressionBody:
             case StylePreference.SingleLineExpressionBody:
                 return BodyMessages.MessageOf(option);
+            case StylePreference.ImplicitType:
+                return "Use var instead of an explicit type.";
+            case StylePreference.ExplicitType:
+                return "Use an explicit type instead of var.";
             default:
                 throw new ArgumentOutOfRangeException(nameof(option), option.Choice, null);
         }

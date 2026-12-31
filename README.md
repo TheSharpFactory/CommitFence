@@ -404,7 +404,7 @@ applies the highest one. A program older than that says the review is incomplete
 
 ## C# style from .editorconfig
 
-A review checks six kinds of C# style itself, from settings `.editorconfig` may already hold:
+A review checks seven kinds of C# style itself, from settings `.editorconfig` may already hold:
 
 | Finding | Preference | What it reports |
 |---|---|---|
@@ -413,6 +413,7 @@ A review checks six kinds of C# style itself, from settings `.editorconfig` may 
 | `IDE0065` | `csharp_using_directive_placement` | A `using` directive on the wrong side of the namespace |
 | `IDE0036` | `csharp_preferred_modifier_order` | Modifiers out of the order listed |
 | Nine IDs | Eight `csharp_style_expression_bodied_*` settings | A body in braces or behind an arrow, when you ask for the other ([bodies](#bodies-braces-or-an-arrow)) |
+| `IDE0007`, `IDE0008` | Three `csharp_style_var_*` settings | A type written where you ask for `var` (`IDE0007`), or `var` where you ask for the type (`IDE0008`) ([variables](#variables-var-or-the-type)) |
 | `IDE1006` | `dotnet_naming_rule.*`, with its `dotnet_naming_symbols.*` and `dotnet_naming_style.*` | A name that breaks the naming rule for it ([names](#names-your-naming-rules)) |
 
 ```ini
@@ -552,6 +553,73 @@ Order.cs(3,17): error IDE1006: The name 'Total' does not follow the naming rule 
 - **Nothing is renamed.** A finding offers no fix, and the rules stay in `.editorconfig`: they do not become team rules.
 - **How far it was compared.** The choice between two rules that cover the same name was compared with the .NET 11 SDK,
   in either order. Three or more rules for one name were not.
+
+### Variables: var or the type
+
+Three settings each decide for one kind of variable. `true` asks for `var` and reports a written type as `IDE0007`.
+`false` asks for the type and reports `var` as `IDE0008`.
+
+| Setting | Decides for |
+|---|---|
+| `csharp_style_var_for_built_in_types` | A type C# has a keyword for, such as `int` or `string`, and also `int?` and `int[]` |
+| `csharp_style_var_when_type_is_apparent` | A local variable whose value names its type: `new Order()`, `(Order)item`, `item as Order`, `default(Order)`, `Order.Create()` that returns an `Order`, `item.ToOrder()` |
+| `csharp_style_var_elsewhere` | Every other variable, such as one that takes the result of another call |
+
+```ini
+[*.cs]
+csharp_style_var_for_built_in_types = false:warning
+csharp_style_var_when_type_is_apparent = true:error
+csharp_style_var_elsewhere = true:suggestion
+```
+
+```csharp
+var count = 3;
+Order order = new Order();
+Order copy = order.Copy();
+```
+
+With these lines at 7 to 9 of `Order.cs`, where `Order` is declared, the review reports:
+
+```text
+Order.cs(7,9): warning IDE0008: Use an explicit type instead of var.
+Order.cs(8,9): error IDE0007: Use var instead of an explicit type.
+Order.cs(9,9): warning IDE0007: Use var instead of an explicit type.
+```
+
+- **One setting for each variable.** The table is in order: the first row that fits decides, so `int count = 3;` goes by
+  the first setting although its value shows the type. If the setting that decides is off, the variable is not checked:
+  the next one does not take over.
+- **What is checked.** Local variables with a value, those of `for`, `using` and `foreach`, `out` variables and
+  deconstructions. `foreach`, `out` and deconstruction never count as apparent, and `var (a, b)` always goes by
+  `elsewhere`. Fields, constants, variables in patterns, several variables in one declaration and variables without a
+  value are not checked.
+- **Only what you write.** A setting without its line, or without a severity, is off. The .NET SDK takes a missing one
+  as `false`, so with a line such as `dotnet_diagnostic.IDE0008.severity = warning` it can report every `var`. A review
+  does not.
+- **Severity.** A suffix of `:none` always turns that preference off. Otherwise the review checks the shared diagnostic
+  ID (`IDE0007` or `IDE0008`), then the Style category, then the global severity. If no override applies, it uses the
+  preference's own suffix. A nested file can change one preference independently. In the app, a finding from the
+  working folder opens the line that set its severity.
+- **Left alone.** A type is not reported when `var` would change it or would not compile, as in `long size = 1;`,
+  `IOrder order = new Order();` and `Order order = new();`. An `out` variable is left alone when `var` would call
+  another overload, and `var` is left alone when its type has no name to write. A `?` on a class does not count:
+  `string? name = Find();` is reported, although `var` does not show the `?`.
+- **Types the review did not find.** A review of a change or of `--files` reads each file alone. A variable that rests
+  on a type or a method of another file is then left out, and so is `Order order = new Order();` when `Order` is
+  declared in another file. The command line says once, in its summary, that variables were left out. The app does not
+  show it. `--all` reads the files of a project together and reports them. It still leaves out what rests on code it
+  cannot find, such as a package. Even with `--all`, the review can skip an `out` variable in a call to an extension
+  method or a method on a partial type when it cannot confirm which overload would run.
+- **Check the advice when you apply it.** The review compares the types and the calls around a variable before it
+  reports one, but this is no guarantee. Two rare cases are known in which `IDE0007` is reported although `var` can
+  change the type and the overload called. Both are variables inside a lambda whose parameter has no type written: a
+  lambda passed to an indexer with several overloads, and a lambda that another lambda gives back with a `return`
+  statement.
+- **Changed lines.** A review of a change reports a variable when a changed line touches its declaration, or the header
+  of its `foreach` or `using`. An edit in the body of the loop does not bring it up.
+- **Suppressions.** CommitFence still checks variables under `#pragma warning disable IDE0007` or `[SuppressMessage]`.
+  Put `// commitfence:allow IDE0007: the reason` on the line of the variable or alone on the line immediately above.
+- **Nothing is rewritten.** A finding offers no fix, and the review never changes a declaration.
 
 ## Excluded folders
 

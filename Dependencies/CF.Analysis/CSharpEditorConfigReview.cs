@@ -19,6 +19,9 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
     private static string MissingBindingNote { get; } =
         "Some lambdas were left out of the check of their body style (IDE0053), because the code read for this review does not show whether the change would keep their meaning.";
 
+    private static string MissingVariableBindingNote { get; } =
+        "Some variable types were left out of the style checks (IDE0007, IDE0008) because the code read for this review does not show whether changing the declaration would preserve its type.";
+
     private static string MissingNamingBindingNote { get; } =
         "Some names were left out of the check of the naming rules (IDE1006), because the code read for this review does not show whether an interface or a base class decides them.";
 
@@ -94,6 +97,9 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
         if(review.MissingBinding)
             NoteOnce(MissingBindingNote);
 
+        if(review.MissingVariableBinding)
+            NoteOnce(MissingVariableBindingNote);
+
         if(review.MissingNamingBinding)
             NoteOnce(MissingNamingBindingNote);
 
@@ -113,6 +119,9 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
 
             if(checks.MissingBinding)
                 NoteOnce(MissingBindingNote);
+
+            if(checks.MissingVariableBinding)
+                NoteOnce(MissingVariableBindingNote);
 
             if(checks.MissingNamingBinding)
                 NoteOnce(MissingNamingBindingNote);
@@ -146,16 +155,19 @@ internal sealed class CSharpEditorConfigReview : IEditorConfigReview
     {
         var ids = new List<string>();
         var bodies = options.Bodies;
+        var variables = options.Variables;
         var checks = new StyleOption[]
         {
             options.MultipleBlankLines, options.NamespaceDeclaration, options.UsingPlacement, options.ModifierOrder,
             bodies.Constructors, bodies.Methods, bodies.Conversions, bodies.Operators, bodies.Properties, bodies.Indexers,
-            bodies.Accessors, bodies.Lambdas, bodies.LocalFunctions
+            bodies.Accessors, bodies.Lambdas, bodies.LocalFunctions,
+            variables.BuiltIn, variables.Apparent, variables.Elsewhere
         };
 
         foreach(var option in checks)
         {
-            if(option != null)
+            // the three preferences for variables share two IDs
+            if(option != null && !ids.Contains(option.Id))
                 ids.Add(option.Id);
         }
 

@@ -53,6 +53,12 @@ internal sealed class FolderChecks
     public bool MissingBinding { get; private set; }
 
     /// <summary>
+    /// Whether a variable in one of the files taken was left alone only because the file's model could not tell if the
+    /// change keeps its type.
+    /// </summary>
+    public bool MissingVariableBinding { get; private set; }
+
+    /// <summary>
     /// Whether a name in one of the files taken was left alone only because the file's model could not tell if an interface
     /// or a base class decides it.
     /// </summary>
@@ -105,6 +111,9 @@ internal sealed class FolderChecks
 
         if(review.MissingBinding)
             MissingBinding = true;
+
+        if(review.MissingVariableBinding)
+            MissingVariableBinding = true;
 
         if(review.MissingNamingBinding)
             MissingNamingBinding = true;

@@ -25,6 +25,9 @@ internal sealed class StyleOptions
     /// <summary>IDE0021 to IDE0027, IDE0053 and IDE0061. Never null.</summary>
     public BodyOptions Bodies { get; init; } = BodyOptions.AllOff;
 
+    /// <summary>IDE0007 and IDE0008. Never null.</summary>
+    public VariableOptions Variables { get; init; } = VariableOptions.AllOff;
+
     /// <summary>IDE1006: the rules for names, the ones that are turned off included. Empty when none reports. Never null.</summary>
     public IReadOnlyList<NamingRule> Naming { get; init; } = Array.Empty<NamingRule>();
 
@@ -33,7 +36,7 @@ internal sealed class StyleOptions
         get
         {
             return MultipleBlankLines == null && NamespaceDeclaration == null && UsingPlacement == null && ModifierOrder == null
-                && Bodies.AreAllOff && Naming.Count == 0;
+                && Bodies.AreAllOff && Variables.AreAllOff && Naming.Count == 0;
         }
     }
 }

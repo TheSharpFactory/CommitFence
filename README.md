@@ -611,9 +611,9 @@ Order.cs(9,9): warning IDE0007: Use var instead of an explicit type.
   cannot find, such as a package. Even with `--all`, the review can skip an `out` variable in a call to an extension
   method or a method on a partial type when it cannot confirm which overload would run.
 - **Check the advice when you apply it.** The review compares the types and the calls around a variable before it
-  reports one, but this is no guarantee. Two rare cases are known in which `IDE0007` is reported although `var` can
-  change the type and the overload called. Both are variables inside a lambda whose parameter has no type written: a
-  lambda passed to an indexer with several overloads, and a lambda that another lambda gives back with a `return`
+  reports one, but this is no guarantee. A variable inside a lambda whose parameter has no type written can decide which
+  overload is called. The review binds the code once more with the change and leaves the variable alone when another
+  method, constructor or indexer would be chosen. That includes a lambda that another lambda gives back with a `return`
   statement.
 - **Changed lines.** A review of a change reports a variable when a changed line touches its declaration, or the header
   of its `foreach` or `using`. An edit in the body of the loop does not bring it up.

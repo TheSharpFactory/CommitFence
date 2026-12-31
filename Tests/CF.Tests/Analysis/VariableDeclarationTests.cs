@@ -138,6 +138,12 @@ public sealed class VariableDeclarationTests
             public bool Trim(object key, Func<Keeper, bool> test) { return true; }
             public bool Trim(string key, Func<Slim, bool> test) { return true; }
             public bool Each(Func<Keeper, bool> test) { return true; }
+            public bool Late(object key, Func<Func<Keeper, bool>> test) { return true; }
+            public bool Late(string key, Func<Func<Finder, bool>> test) { return true; }
+            public bool this[object key, Func<Keeper, bool> test] { get { return true; } set { } }
+            public bool this[string key, Func<Finder, bool> test] { get { return true; } set { } }
+            public bool this[object key, Func<Keeper, bool> one, Func<Keeper, bool> two] { get { return true; } }
+            public bool this[string key, Func<Finder, bool> one, Func<Finder, bool> two] { get { return true; } }
             public bool Two(object key, out int one, out int two) { one = 1; two = 1; return true; }
             public bool Two<T, U>(string key, out T one, out U two) { one = default; two = default; return true; }
 
@@ -401,6 +407,67 @@ public sealed class VariableDeclarationTests
         AssertAllGo("store.Each(x => { [(# a, _) = x.Both]; [# b = x.Count;] return true; });", "var", "int");
         AssertAllGo("store.Find(\"item\", x => { int kept = x.Count; [# a = 42;] [foreach(# b in Array.Empty<int>())] { } return true; });", "int", "var");
         Assert.Equal("elsewhere: var in var (a, b) = x.Both", FoundAmong(Options("type off type"), new SyntaxTree[] { Overloaded("store.Each(x => { var (a, b) = x.Both; return true; });") }));
+    }
+
+    /// <summary>
+    /// A lambda can also decide between indexers. One that another lambda returns decides with that lambda, whatever
+    /// statements are around the "return". Following the advice would change the type of "a" and what is called.
+    /// </summary>
+    /// <param name="code">The statement, with "#" for the type.</param>
+    /// <param name="chosen">What is called with the type written, with "{0}" and "{1}" for the types that "var" changes.</param>
+    [Theory]
+    [InlineData("_ = store[\"item\", x => { # a = x.Count; return true; }];", "Store.this[{0}, Func<{1}, bool>]")]
+    [InlineData("_ = store?[\"item\", x => { # a = x.Count; return true; }];", "Store.this[{0}, Func<{1}, bool>]")]
+    [InlineData("_ = store?.Next[\"item\", x => { # a = x.Count; return true; }];", "Store.this[{0}, Func<{1}, bool>]")]
+    [InlineData("store[\"item\", x => { # a = x.Count; return true; }] = true;", "Store.this[{0}, Func<{1}, bool>]")]
+    [InlineData("if(store[\"item\", x => { foreach(# a in x.All) { } return true; }]) { }", "Store.this[{0}, Func<{1}, bool>]")]
+    [InlineData("store.Late(\"item\", () => { return x => { # a = x.Count; return true; }; });", "Store.Late({0}, Func<Func<{1}, bool>>)")]
+    [InlineData("store.Late(\"item\", () => { return x => { (# a, _) = x.Both; return true; }; });", "Store.Late({0}, Func<Func<{1}, bool>>)")]
+    [InlineData("store.Late(\"item\", () => { if(store == null) { return x => { # a = x.Count; return true; }; } return y => true; });", "Store.Late({0}, Func<Func<{1}, bool>>)")]
+    [InlineData("store.Late(\"item\", delegate { return x => { # a = x.Count; return true; }; });", "Store.Late({0}, Func<Func<{1}, bool>>)")]
+    public void ALambdaForAnIndexerOrFromAReturnDecidesToo(string code, string chosen)
+    {
+        var kept = Filled(chosen, "object", "Keeper") + ": int";
+        var other = Filled(chosen, "string", "Finder") + ": string";
+
+        AssertStays(code.Replace("#", "int", StringComparison.Ordinal), code.Replace("#", "var", StringComparison.Ordinal), kept, other);
+    }
+
+    /// <summary>
+    /// Variables in such lambdas are still told when the same is called without their types. Two that decide together are
+    /// not both told.
+    /// </summary>
+    [Fact]
+    public void VariablesInSuchLambdasAreToldWhileTheChoiceStays()
+    {
+        // a number is no text, so nothing else fits
+        AssertAllGo("store.Late(1, () => { return x => { [# a = x.Count;] [# b = x.Count;] return true; }; });", "int", "var");
+        AssertAllGo("store.Late(1, () => { return x => { [# a = x.Count;] [# b = x.Count;] return true; }; });", "var", "int");
+
+        // these return to a local function, or go to a variable, and have their type from there
+        AssertAllGo("store.Late(\"item\", () => { return Make(); Func<Keeper, bool> Make() { return x => { [# a = x.Count;] [# b = x.Count;] return true; }; } });", "int", "var");
+        AssertAllGo("store.Late(\"item\", () => { Func<Keeper, bool> made = x => { [# a = x.Count;] [# b = x.Count;] return true; }; return made; });", "int", "var");
+
+        AssertOneGoes("store.Late(\"item\", () => { return x => { [# a = x.Count;] # b = x.Count; return true; }; });", "int", "Store.Late(object, Func<Func<Keeper, bool>>): int", "Store.Late(string, Func<Func<Finder, bool>>): string");
+
+        var told = "built-in: int in int a = x.Count;";
+        var safe = "_ = store[1, x => { int a = x.Count; return true; }];";
+        var kept = "Store.this[object, Func<Keeper, bool>]: int";
+
+        Assert.Equal(kept, CallsIn(Overloaded(safe)));
+        Assert.Equal(kept, CallsIn(Overloaded(safe.Replace("int a", "var a", StringComparison.Ordinal))));
+        Assert.Equal(told, FoundAmong(Options("var off off"), new SyntaxTree[] { Overloaded(safe) }));
+
+        var both = "_ = store[\"item\", x => { int a = x.Count; return true; }, y => { int b = y.Count; return true; }];";
+        var one = both.Replace("int a", "var a", StringComparison.Ordinal);
+
+        kept = "Store.this[object, Func<Keeper, bool>, Func<Keeper, bool>]: int";
+
+        Assert.Equal(kept, CallsIn(Overloaded(both)));
+        Assert.Equal(kept, CallsIn(Overloaded(one)));
+        Assert.Equal("Store.this[string, Func<Finder, bool>, Func<Finder, bool>]: string", CallsIn(Overloaded(one.Replace("int b", "var b", StringComparison.Ordinal))));
+        Assert.Equal(told, FoundAmong(Options("var off off"), new SyntaxTree[] { Overloaded(both) }));
+        Assert.Equal("", FoundAmong(Options("var off off"), new SyntaxTree[] { Overloaded(one) }));
     }
 
     /// <summary>
@@ -738,7 +805,7 @@ public sealed class VariableDeclarationTests
         return errors;
     }
 
-    // the methods the compiler chooses for the calls of a sample without errors, and the type of its variable "a"
+    // the methods and indexers the compiler chooses for a sample without errors, and the type of its variable "a"
     private static string CallsIn(SyntaxTree tree)
     {
         var compilation = Compiled(tree);
@@ -751,7 +818,7 @@ public sealed class VariableDeclarationTests
 
         foreach(var node in tree.GetRoot(TestContext.Current.CancellationToken).DescendantNodes())
         {
-            if(node is InvocationExpressionSyntax)
+            if(node is InvocationExpressionSyntax || node is ElementAccessExpressionSyntax || node is ElementBindingExpressionSyntax)
                 calls.Add(model.GetSymbolInfo(node, TestContext.Current.CancellationToken).Symbol.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat));
 
             if(model.GetDeclaredSymbol(node, TestContext.Current.CancellationToken) is ILocalSymbol local && string.CompareOrdinal(local.Name, "a") == 0)

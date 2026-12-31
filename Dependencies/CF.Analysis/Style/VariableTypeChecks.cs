@@ -242,11 +242,15 @@ internal sealed class VariableTypeChecks
     }
 
     /// <summary>
-    /// Whether a method or a constructor is chosen by the arguments of a node.
+    /// Whether a method, a constructor or an indexer is chosen by the arguments of a node.
     /// </summary>
     public static bool IsCall(SyntaxNode node)
     {
         if(node is ConstructorInitializerSyntax || node is PrimaryConstructorBaseTypeSyntax)
+            return true;
+
+        // "a[b]" and the "[b]" of "a?[b]"
+        if(node is ElementAccessExpressionSyntax || node is ElementBindingExpressionSyntax)
             return true;
 
         return node is InvocationExpressionSyntax || node is BaseObjectCreationExpressionSyntax;
@@ -272,7 +276,8 @@ internal sealed class VariableTypeChecks
 
     /// <summary>
     /// What is chosen together with a call. The parameters of a lambda that are written without a type have one for each
-    /// method the lambda can be given to, so the call can decide which of those fits. The same goes for a query.
+    /// method the lambda can be given to, so the call can decide which of those fits. The same goes for a query. A lambda that
+    /// another one returns goes where that one is given to.
     /// </summary>
     /// <returns>The outermost call that is given such a lambda, or the lambda when it goes elsewhere; the query; or else the
     /// call itself. Two calls with the same answer can decide together.</returns>
@@ -281,8 +286,14 @@ internal sealed class VariableTypeChecks
         var outermost = call;
         var isGiven = false;
 
+        // from the "return" of a lambda up to the function it is in, the statements in between do not matter
+        var isReturned = false;
+
         for(var node = call.Parent; node != null && !(node is MemberDeclarationSyntax); node = node.Parent)
         {
+            if(node is AnonymousFunctionExpressionSyntax)
+                isReturned = false;
+
             if(node is QueryExpressionSyntax || (node is LambdaExpressionSyntax lambda && VariableTypeSafety.NeedsTarget(lambda)))
             {
                 outermost = node;
@@ -293,9 +304,14 @@ internal sealed class VariableTypeChecks
                 outermost = node;
                 isGiven = false;
             }
-            else if(node is StatementSyntax)
+            else if(node is ReturnStatementSyntax)
+            {
+                isReturned = isGiven;
+            }
+            else if(node is LocalFunctionStatementSyntax || (node is StatementSyntax && !isReturned))
             {
                 isGiven = false;
+                isReturned = false;
             }
         }
 

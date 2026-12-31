@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0.48 - 2026-12-30
+- Keep the last complete download available while a new release builds
+  Opt in to draft creation for CommitFence tags. Serialize release runs and
+  publish only after the ten downloads, checksum list and signature on the
+  draft match the signed build in name, state, byte count and SHA-256.
+  On retry replace incomplete or stale assets only on the matching draft.
+  Keep a newer release as Latest if an older build finishes later. Explain
+  the draft requirement and verification step in the release instructions.
+
 ## 1.0.0.47 - 2026-12-30
 - Remove unused SARIF path masking and explain uploaded diagnostics
   Delete the five-pass scanner, its path types and the unused repository folder option. Keep structured artifact URIs relative and escaped. Document that diagnostic text retains local paths so users can check it before sharing reports.

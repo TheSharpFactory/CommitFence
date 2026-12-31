@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.0.54 - 2026-12-31
+- Check C# var and explicit type preferences from .editorconfig
+  Read the built-in, apparent and elsewhere preferences independently and
+  report IDE0007 and IDE0008 with the severity and source of each preference.
+  Use the semantic model already available for the selected C# files.
+  Check that a change preserves the type and overload for locals, loops,
+  out variables and deconstructions. Consider earlier suggestions together
+  when checking a call. Skip uncertain advice and give a single CLI notice
+  when the review lacks binding information.
+  Cover the CLI and desktop review paths, changed lines, settings precedence
+  and overload selection. Document the settings, examples and limits.
+- Separate EditorConfig source tracking from C# style preferences
+  Move section recognition, source-line marking and ordered lookup into
+  EditorConfigLines. Keep the supported keys and option resolution in
+  EditorConfigStyle so additional preferences can reuse the same file
+  and line information. Existing style checks retain their locations
+  and precedence.
+
 ## 1.0.0.53 - 2026-12-31
 - Catch unnecessary constants beside array reads in selected C# files
   Treat element access as a runtime operation when deciding whether an

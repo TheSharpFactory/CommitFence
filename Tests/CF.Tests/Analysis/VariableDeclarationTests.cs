@@ -50,6 +50,14 @@ public sealed class VariableDeclarationTests
 
         public class Loose { public void Deconstruct(out int a, out dynamic b) { a = 1; b = 1; } }
 
+        public class Either { public Either(out int value) { value = 1; } public Either(out string value) { value = ""; } }
+
+        public class Twin
+        {
+            public Twin(out int one, out int two) { one = 1; two = 1; }
+            public Twin(out string one, out string two) { one = ""; two = ""; }
+        }
+
         public ref struct Spans
         {
             public Spans GetEnumerator() { return this; }
@@ -57,7 +65,7 @@ public sealed class VariableDeclarationTests
             public Span<int> Current { get { return default; } }
         }
 
-        public static class Ext { public static bool Read(this Thing thing, out int value) { value = 1; return true; } }
+        public static class Ext { public static bool Read(this Thing thing, out int value) { value = 1; return true; } extension(Thing thing) { public int this[Thing made] => 1; } }
 
         public partial class Open
         {
@@ -71,6 +79,7 @@ public sealed class VariableDeclarationTests
             public static Amount One(string text) { return null; }
             public static void Note(object text, out int value) { value = 1; }
             public static (Amount, int) Both(string text) { return (null, 1); }
+            public static void Make(string text, Thing made) { }
         }
 
         public class Wide : Open { public bool Own(out int value) { value = 1; return true; } }
@@ -91,6 +100,7 @@ public sealed class VariableDeclarationTests
             public static void Like<T>(T like, out T value) { value = like; }
             public static void ListOf<T>(T one, out List<T> value) { value = null; }
             public static void Two(out int value, int other) { value = 1; }
+            public static void Make(Thing made) { }
             public static void Any(out dynamic value) { value = 1; }
             public static void Tuple(out (int x, Thing y) value) { value = (1, null); }
             public static bool Pick(Func<Thing, bool> f) { return true; }
@@ -116,6 +126,8 @@ public sealed class VariableDeclarationTests
         public class Reader { public long Count; public bool Get(out long value) { value = 1; return true; } }
 
         public class Slim { public short Count; public (short, short) Both; }
+
+        public class Maker { public Maker Made; public Maker(object key, out int count) { count = 1; } public Maker(string key, out long count) { count = 1; } }
 
         public class Store
         {
@@ -164,6 +176,8 @@ public sealed class VariableDeclarationTests
         {
             public int Value;
             public List<Thing> Things;
+            public Sibling() { }
+            public Sibling(out int value) { value = 1; }
             public bool Get(out int value) { value = 1; return true; }
             public void Deconstruct(out int a, out Thing b) { a = 1; b = null; }
         }
@@ -178,6 +192,7 @@ public sealed class VariableDeclarationTests
             public static int One(int value) { return 1; }
             public static void Note<T>(string text, out T value) { value = default; }
             public static (int, int) Both(int value) { return (1, 1); }
+            public static void Make(int value, Either made) { }
         }
         """;
 
@@ -210,6 +225,10 @@ public sealed class VariableDeclarationTests
     [InlineData("dynamic", "elsewhere", "(_, # a) = new Loose();", "(_, # a) = new Loose()")]
     [InlineData("Thing", "elsewhere", "foreach((_, # a) in Tool.Map) { }", "foreach((_, # a) in Tool.Map)")]
     [InlineData("int", "built-in", "for((# a, _) = (0, 0); flag; ) { }", "(# a, _) = (0, 0)")]
+    [InlineData("int", "built-in", "Thing made = new(out # a);", "out # a")]
+    [InlineData("Int32", "built-in", "given = new(out # _);", "out # _")]
+    [InlineData("int", "built-in", "for(Thing made = new(out # a); flag; ) { }", "out # a")]
+    [InlineData("int", "built-in", "IEnumerable<Thing> Made() { yield return flag ? new(out # a) : null; }", "out # a")]
     public void OneOfTwoPreferencesDecidesInBothDirections(string type, string decidedBy, string code, string reach)
     {
         var written = code.Replace("#", type, StringComparison.Ordinal);
@@ -284,6 +303,7 @@ public sealed class VariableDeclarationTests
     [InlineData("Tool.Two(out int a, a = 1);")]
     [InlineData("Tool.Dynamic.Find(out int a);")]
     [InlineData("Tool.Pick(x => x.Get(out int a));")]
+    [InlineData("Either made = new(out int a);")]
     public void AnArgumentThatDecidesTheCallStays(string code)
     {
         Assert.Equal("", Told("var var var", code));
@@ -315,6 +335,14 @@ public sealed class VariableDeclarationTests
     [InlineData("%Case() : base(out int a) { }")]
     [InlineData("%} public class Based() : Thing(out int a) {")]
     [InlineData("%void Other<T>(T one) where T : Thing { one.Get(out int a); }")]
+    [InlineData("Tool.Make(new(out int a));")]
+    [InlineData("var made = Thing.Create(); made = new(out int a);")]
+    [InlineData("var all = new Thing[1]; all[0] = new(out int a);")]
+    [InlineData("Tool.Map[\"a\"] = new(out int a);")]
+    [InlineData("%Thing _made = new(out int a);")]
+    [InlineData("%Thing Made() => new(out int a);")]
+    [InlineData("%IEnumerable<Thing> Made() { yield return new(out int a); }")]
+    [InlineData("%IEnumerable<Thing> Made(int one) { yield return one switch { 1 => (new(out int a)), _ => null }; }")]
     public void AnArgumentThatDecidesNothingIsTold(string code)
     {
         Assert.Equal("built-in: int in out int a", Told("var var var", code));
@@ -337,6 +365,7 @@ public sealed class VariableDeclarationTests
     [InlineData("store.Save(1, out # a);", "Store.Save(object, out int)", "Store.Save(object, out int)")]
     [InlineData("store.Save<int>(\"item\", out # a);", "Store.Save<int>(string, out int)", "Store.Save<int>(string, out int)")]
     [InlineData("store.Hold(\"item\", out # a);", "Store.Hold(object, out int)", "Store.Hold(object, out int)")]
+    [InlineData("Maker made = new(1, out # a);", "Maker.Maker(object, out int)", "Maker.Maker(object, out int)")]
     [InlineData("store?.Next?.Fill(\"item\", out # a);", "Store.Fill<string>(string, out int)", "Store.Fill<string>(string, out int)")]
     public void ACallOfAnotherMethodIsNeverAskedFor(string code, string inferred, string written)
     {
@@ -407,6 +436,41 @@ public sealed class VariableDeclarationTests
         AssertAllGo("store.Each(x => { [(# a, _) = x.Both]; [# b = x.Count;] return true; });", "var", "int");
         AssertAllGo("store.Find(\"item\", x => { int kept = x.Count; [# a = 42;] [foreach(# b in Array.Empty<int>())] { } return true; });", "int", "var");
         Assert.Equal("elsewhere: var in var (a, b) = x.Both", FoundAmong(Options("type off type"), new SyntaxTree[] { Overloaded("store.Each(x => { var (a, b) = x.Both; return true; });") }));
+    }
+
+    /// <summary>
+    /// In "new(out int a)" the type can decide the constructor, alone or along with that of another variable. The compiler has
+    /// the type for "var" there, and the answer is the same when the variable itself was asked for its type first.
+    /// </summary>
+    [Fact]
+    public void AVariableInNewWithoutATypeKeepsTheConstructor()
+    {
+        AssertStays("Maker made = new(\"item\", out int a);", "Maker made = new(\"item\", out var a);", "Maker.Maker(object, out int): int", "Maker.Maker(string, out long): long");
+
+        // the other type still tells the two constructors apart
+        Assert.Equal("built-in: int in out int a", Told("var var var", "Twin made = new(out int a, out int b);"));
+        Assert.Equal("", Told("var var var", "Twin made = new(out var a, out int b);"));
+
+        // the same where "yield return" gives the type to a part of an expression
+        AssertStays("System.Collections.Generic.IEnumerable<Maker> Made() { yield return store == null ? new(\"item\", out int a) : null; }", "System.Collections.Generic.IEnumerable<Maker> Made() { yield return store == null ? new(\"item\", out var a) : null; }", "Maker.Maker(object, out int): int", "Maker.Maker(string, out long): long");
+        Assert.Equal("built-in: int in out int a", Told("var var var", "%IEnumerable<Twin> Made(bool flag) { yield return flag ? new(out int a, out int b) : null; }"));
+        Assert.Equal("", Told("var var var", "%IEnumerable<Twin> Made(bool flag) { yield return flag ? new(out var a, out int b) : null; }"));
+
+        var tree = Sample("Thing made = new(out var a);");
+        var model = Compiled(tree).GetSemanticModel(tree);
+        var options = Options("type off off");
+
+        foreach(var node in tree.GetRoot(TestContext.Current.CancellationToken).DescendantNodes())
+        {
+            // only asked, as what the compiler answers before the statement is bound does not matter
+            if(node is SingleVariableDesignationSyntax)
+                Assert.NotNull(((ILocalSymbol)model.GetDeclaredSymbol(node, TestContext.Current.CancellationToken)).Type);
+        }
+
+        var result = VariableTypeChecks.Find(model, options);
+
+        Assert.Single(result.MatchesOf(options.BuiltIn));
+        Assert.False(result.MissingBinding);
     }
 
     /// <summary>
@@ -586,6 +650,11 @@ public sealed class VariableDeclarationTests
     [InlineData("type type type", "if(Open.One(sibling.Value) is var x) { }", "", "")]
     [InlineData("type off off", "Open.Note(\"key\", out var a);", "?", "")]
     [InlineData("type off off", "Open.Note((object)\"key\", out var a);", "built-in: var in out var a", "built-in: var in out var a")]
+    [InlineData("var off off", "Sibling made = new(out int a);", "?", "built-in: int in out int a")]
+    [InlineData("type off off", "Sibling made = new(out var a);", "?", "built-in: var in out var a")]
+    [InlineData("var off off", "var made = sibling.Things; made[0] = new(out int a);", "?", "built-in: int in out int a")]
+    [InlineData("var off off", "Open.Make(sibling.Value, new(out int a));", "?", "")]
+    [InlineData("type off off", "Open.Make(\"key\", new(out var a));", "?", "?")]
     public void WhatIsNotKnownIsSaidWhereItMatters(string preferences, string code, string alone, string complete)
     {
         Assert.Equal(alone, Told(preferences, code));
@@ -602,10 +671,12 @@ public sealed class VariableDeclarationTests
     /// <param name="isBeaten">Whether what it adds can also be chosen once the type is written.</param>
     [Theory]
     [InlineData("new Open(out # a);", true, false)]
+    [InlineData("Open made = new(out # a);", true, false)]
     [InlineData("new Open().Get(out # a);", true, false)]
     [InlineData("new Wide().Get(out # a);", true, false)]
     [InlineData("new Wide().Own(out # a);", false, false)]
     [InlineData("given.Read(out # a);", true, true)]
+    [InlineData("_ = given[new(out # a)];", true, true)]
     [InlineData("Ext.Read(given, out # a);", false, false)]
     [InlineData("given.Get(out # a);", false, false)]
     public void ACallThatAnotherFileCanChangeStays(string call, bool isOpen, bool isBeaten)
@@ -737,13 +808,13 @@ public sealed class VariableDeclarationTests
         return Parsed(Members + "async Task Run(Thing given, Sibling sibling, int[] numbers, bool flag, Parser parser)\n{\n" + code + "\n}\n}\npublic delegate bool Parser(string text, out int value);\n");
     }
 
-    private static SyntaxTree Parsed(string source)
+    internal static SyntaxTree Parsed(string source)
     {
         return CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken);
     }
 
     // for built-in types, for apparent types and for the rest: "var", "type" or "off"
-    private static VariableOptions Options(string preferences)
+    internal static VariableOptions Options(string preferences)
     {
         var rest = preferences.AsSpan();
         var builtIn = rest.Slice(0, rest.IndexOf(' '));
@@ -771,7 +842,7 @@ public sealed class VariableDeclarationTests
     }
 
     // looks at the first file, with the others in the same compilation
-    private static string FoundAmong(VariableOptions options, SyntaxTree[] trees)
+    internal static string FoundAmong(VariableOptions options, SyntaxTree[] trees)
     {
         var tree = trees[0];
         var model = Compiled(trees).GetSemanticModel(tree);
@@ -805,10 +876,11 @@ public sealed class VariableDeclarationTests
         return errors;
     }
 
-    // the methods and indexers the compiler chooses for a sample without errors, and the type of its variable "a"
-    private static string CallsIn(SyntaxTree tree)
+    // the methods, indexers and constructors chosen in the first file, without errors in any, and the type of its variable "a"
+    internal static string CallsIn(params SyntaxTree[] trees)
     {
-        var compilation = Compiled(tree);
+        var tree = trees[0];
+        var compilation = Compiled(trees);
 
         Assert.Empty(ErrorsOf(compilation));
 
@@ -818,7 +890,7 @@ public sealed class VariableDeclarationTests
 
         foreach(var node in tree.GetRoot(TestContext.Current.CancellationToken).DescendantNodes())
         {
-            if(node is InvocationExpressionSyntax || node is ElementAccessExpressionSyntax || node is ElementBindingExpressionSyntax)
+            if(node is InvocationExpressionSyntax || node is ElementAccessExpressionSyntax || node is ElementBindingExpressionSyntax || node is ImplicitObjectCreationExpressionSyntax)
                 calls.Add(model.GetSymbolInfo(node, TestContext.Current.CancellationToken).Symbol.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat));
 
             if(model.GetDeclaredSymbol(node, TestContext.Current.CancellationToken) is ILocalSymbol local && string.CompareOrdinal(local.Name, "a") == 0)

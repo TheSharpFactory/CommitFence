@@ -30,6 +30,9 @@ internal sealed class VariableDeclarations
     private readonly VariableResult _result;
     private readonly SourceLines _lines;
 
+    // knows what another file can change
+    private readonly VariableTarget _target;
+
     // the variables whose type is known to rest on a call for which no method fits, and those known to rest on none
     private readonly HashSet<ISymbol> _open = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
     private readonly HashSet<ISymbol> _closed = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
@@ -43,6 +46,7 @@ internal sealed class VariableDeclarations
         _options = options;
         _result = result;
         _lines = new SourceLines(model.SyntaxTree);
+        _target = new VariableTarget(model, this);
     }
 
     /// <summary>
@@ -241,7 +245,7 @@ internal sealed class VariableDeclarations
     /// <summary>
     /// The expressions a variable gets its type from: none when that is written, and null when it comes from an open call.
     /// </summary>
-    private List<ExpressionSyntax> SourcesOf(ISymbol local)
+    public List<ExpressionSyntax> SourcesOf(ISymbol local)
     {
         var sources = new List<ExpressionSyntax>();
 
@@ -285,7 +289,7 @@ internal sealed class VariableDeclarations
             return sources;
 
         if(IsOut(declaration))
-            return SourcesOf((ArgumentListSyntax)declaration.Parent.Parent);
+            return SourcesOf(declaration.Parent.Parent);
 
         var whole = SourceOf(TargetOf(declaration, path));
 
@@ -296,20 +300,22 @@ internal sealed class VariableDeclarations
     }
 
     /// <summary>
-    /// The expressions that a call is chosen by, or null when no method fits it.
+    /// The expressions that the call of some arguments is chosen by, or null when no method fits it; or an expression itself.
     /// </summary>
-    private List<ExpressionSyntax> SourcesOf(ArgumentListSyntax arguments)
+    public List<ExpressionSyntax> SourcesOf(SyntaxNode place)
     {
-        if(_model.GetSymbolInfo(arguments.Parent).Symbol == null)
+        var sources = new List<ExpressionSyntax>();
+        var arguments = place as BaseArgumentListSyntax;
+        var user = arguments == null ? place : arguments.Parent;
+
+        if(arguments != null && _model.GetSymbolInfo(user).Symbol == null)
             return null;
 
-        var sources = new List<ExpressionSyntax>();
-
-        if(arguments.Parent is InvocationExpressionSyntax invocation)
+        if(user is ExpressionSyntax expression && (arguments == null || !(user is BaseObjectCreationExpressionSyntax)))
         {
-            var receiver = VariableTypeChecks.ReceiverOf(invocation);
+            var receiver = VariableTypeChecks.ReceiverOf(expression);
 
-            sources.Add(invocation);
+            sources.Add(expression);
 
             if(receiver != null)
                 sources.Add(receiver);
@@ -363,7 +369,7 @@ internal sealed class VariableDeclarations
         return VariableTypeSafety.IsNameless(declared) || (declared.TypeKind == TypeKind.Error && string.CompareOrdinal(declared.Name, VarName) == 0);
     }
 
-    private static bool IsOut(DeclarationExpressionSyntax node)
+    public static bool IsOut(DeclarationExpressionSyntax node)
     {
         return node.Parent is ArgumentSyntax argument && argument.RefKindKeyword.IsKind(SyntaxKind.OutKeyword) && argument.Parent is ArgumentListSyntax;
     }
@@ -423,7 +429,11 @@ internal sealed class VariableDeclarations
         return null;
     }
 
-    private static ExpressionSyntax TargetOf(DeclarationExpressionSyntax node, Stack<int> path)
+    /// <summary>
+    /// The whole left side that a declaration is a part of. Which part of which part it is goes on the path, the outermost on
+    /// top.
+    /// </summary>
+    public static ExpressionSyntax TargetOf(DeclarationExpressionSyntax node, Stack<int> path)
     {
         ExpressionSyntax target = node;
 
@@ -530,27 +540,13 @@ internal sealed class VariableDeclarations
             }
             else
             {
-                given = PartOf(given, info, index);
+                given = VariableTypeChecks.PartOf(given, info, index);
             }
 
             info = info.Nested[index];
         }
 
         return IsGiven(declared, given, info.Conversion.HasValue && info.Conversion.Value.IsIdentity, node.SpanStart);
-    }
-
-    // what a Deconstruct method gives out, or a part of a tuple; null when neither is known
-    private static ITypeSymbol PartOf(ITypeSymbol whole, DeconstructionInfo info, int index)
-    {
-        if(info.Method != null)
-        {
-            // an extension also has what it is called on
-            var first = info.Method.Parameters.Length - info.Nested.Length;
-
-            return info.Method.Parameters[first + index].Type;
-        }
-
-        return whole is INamedTypeSymbol named && named.IsTupleType && index < named.TupleElements.Length ? named.TupleElements[index].Type : null;
     }
 
     private bool UsesVariable(ExpressionSyntax value, DeclarationExpressionSyntax node)
@@ -564,8 +560,8 @@ internal sealed class VariableDeclarations
         var call = arguments.Parent;
         var info = _model.GetSymbolInfo(call);
 
-        // a call that is only bound when it runs needs the type, and the model has none for the "var" in "new(out var a)"
-        if(info.CandidateReason == CandidateReason.LateBound || call is ImplicitObjectCreationExpressionSyntax)
+        // a call that is only bound when it runs needs the type
+        if(info.CandidateReason == CandidateReason.LateBound)
             return;
 
         var method = info.Symbol as IMethodSymbol;
@@ -623,10 +619,10 @@ internal sealed class VariableDeclarations
         changes.Add(change);
     }
 
-    // whether no method fits a call, or something it is chosen by rests on such a call
-    private bool IsCallOpen(ArgumentListSyntax arguments)
+    // whether no method fits the call that some arguments are for, or something it is chosen by rests on such a call
+    private bool IsCallOpen(SyntaxNode place)
     {
-        var sources = SourcesOf(arguments);
+        var sources = SourcesOf(place);
 
         if(sources == null)
             return true;
@@ -637,7 +633,10 @@ internal sealed class VariableDeclarations
                 return true;
         }
 
-        return false;
+        // what "new(...)" is given to also gives it its type
+        var target = place is BaseArgumentListSyntax ? VariableTarget.GivenTo(place.Parent) : null;
+
+        return target != null && IsCallOpen(target);
     }
 
     /// <summary>
@@ -681,7 +680,7 @@ internal sealed class VariableDeclarations
         if(method == null)
             return true;
 
-        return IsClosed(call, method, node.Type.IsVar && IsExact((ArgumentListSyntax)node.Parent.Parent, method)) ? true : null;
+        return _target.IsClosed(call, method, node.Type.IsVar && IsExact((ArgumentListSyntax)node.Parent.Parent, method)) ? true : null;
     }
 
     /// <summary>
@@ -788,61 +787,5 @@ internal sealed class VariableDeclarations
         }
 
         return true;
-    }
-
-    /// <summary>
-    /// Whether no file that the model does not hold can add a method that a call would choose instead.
-    /// </summary>
-    /// <param name="call">The call.</param>
-    /// <param name="method">The method it chooses.</param>
-    /// <param name="isExact">Whether none that is added to the type of that method can be better.</param>
-    private bool IsClosed(SyntaxNode call, IMethodSymbol method, bool isExact)
-    {
-        // a local function and a delegate have one signature
-        if(method.MethodKind == MethodKind.LocalFunction || method.MethodKind == MethodKind.DelegateInvoke)
-            return true;
-
-        if(method.MethodKind == MethodKind.Constructor)
-            return isExact || !VariableTypeChecks.IsOpenType(method.ContainingType);
-
-        // any file can declare another extension
-        if(method.MethodKind == MethodKind.ReducedExtension || !(call is InvocationExpressionSyntax invocation))
-            return false;
-
-        // an override is chosen where the method was first declared, among the methods there
-        while(method.OverriddenMethod != null)
-        {
-            method = method.OverriddenMethod;
-        }
-
-        if(!(invocation.Expression is SimpleNameSyntax))
-            return VariableTypeChecks.AreMembersClosed(LookedUpIn(invocation), method.ContainingType, isExact);
-
-        // a bare name is looked up in the type around the call, then in the one around that
-        var enclosing = _model.GetEnclosingSymbol(call.SpanStart);
-
-        for(var type = enclosing == null ? null : enclosing.ContainingType; type != null; type = type.ContainingType)
-        {
-            if(!VariableTypeChecks.AreMembersClosed(type, method.ContainingType, isExact))
-                return false;
-
-            if(VariableTypeChecks.IsOrInherits(type, method.ContainingType))
-                return true;
-        }
-
-        return isExact || !VariableTypeChecks.IsOpenType(method.ContainingType);
-    }
-
-    private ITypeSymbol LookedUpIn(InvocationExpressionSyntax call)
-    {
-        var receiver = call.Expression is MemberAccessExpressionSyntax access ? access.Expression : VariableTypeChecks.ReceiverOf(call);
-
-        if(receiver == null)
-            return null;
-
-        var type = _model.GetSymbolInfo(receiver).Symbol is ITypeSymbol owner ? owner : _model.GetTypeInfo(receiver).Type;
-
-        // "a?.M()" on an "S?" is looked up in S
-        return type is INamedTypeSymbol named && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ? named.TypeArguments[0] : type;
     }
 }

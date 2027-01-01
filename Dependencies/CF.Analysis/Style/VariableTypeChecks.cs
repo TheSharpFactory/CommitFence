@@ -74,6 +74,22 @@ internal sealed class VariableTypeChecks
     public static HashSet<ISymbol> LocalsBehind(ExpressionSyntax value, SemanticModel model)
     {
         var locals = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+
+        foreach(var part in PartsBehind(value, model))
+        {
+            if(part is IdentifierNameSyntax && model.GetSymbolInfo(part).Symbol is ILocalSymbol local)
+                locals.Add(local);
+        }
+
+        return locals;
+    }
+
+    /// <summary>
+    /// The parts of a value that its type can rest on, with the value itself: none when it has a type of its own.
+    /// </summary>
+    public static List<SyntaxNode> PartsBehind(ExpressionSyntax value, SemanticModel model)
+    {
+        var parts = new List<SyntaxNode>();
         var pending = new Stack<SyntaxNode>();
 
         pending.Push(value);
@@ -83,8 +99,7 @@ internal sealed class VariableTypeChecks
             if(HasFixedType(node, model))
                 continue;
 
-            if(node is IdentifierNameSyntax && model.GetSymbolInfo(node).Symbol is ILocalSymbol local)
-                locals.Add(local);
+            parts.Add(node);
 
             foreach(var part in node.ChildNodes())
             {
@@ -93,7 +108,7 @@ internal sealed class VariableTypeChecks
             }
         }
 
-        return locals;
+        return parts;
     }
 
     /// <summary>
@@ -242,6 +257,26 @@ internal sealed class VariableTypeChecks
     }
 
     /// <summary>
+    /// The type of a part of what is deconstructed: what its Deconstruct method gives out, or an element of a tuple.
+    /// </summary>
+    /// <param name="whole">The type that is deconstructed.</param>
+    /// <param name="info">How that is done.</param>
+    /// <param name="index">Which part it is.</param>
+    /// <returns>Null when neither is known.</returns>
+    public static ITypeSymbol PartOf(ITypeSymbol whole, DeconstructionInfo info, int index)
+    {
+        if(info.Method != null)
+        {
+            // an extension also has what it is called on
+            var first = info.Method.Parameters.Length - info.Nested.Length;
+
+            return info.Method.Parameters[first + index].Type;
+        }
+
+        return whole is INamedTypeSymbol named && named.IsTupleType && index < named.TupleElements.Length ? named.TupleElements[index].Type : null;
+    }
+
+    /// <summary>
     /// Whether a method, a constructor or an indexer is chosen by the arguments of a node.
     /// </summary>
     public static bool IsCall(SyntaxNode node)
@@ -257,9 +292,10 @@ internal sealed class VariableTypeChecks
     }
 
     /// <summary>
-    /// What stands before the "?" for the M of "a?.M()": "a", and ".B" for that of "a?.B?.M()"; null for any other call.
+    /// What stands before the "?" for the M of "a?.M()": "a", and ".B" for that of "a?.B?.M()"; null for any other
+    /// expression. "a?[b]" and "a?.B = b" have one as well.
     /// </summary>
-    public static ExpressionSyntax ReceiverOf(InvocationExpressionSyntax call)
+    public static ExpressionSyntax ReceiverOf(ExpressionSyntax call)
     {
         SyntaxNode child = call;
 
@@ -350,19 +386,27 @@ internal sealed class VariableTypeChecks
 
     /// <summary>
     /// The least code around a node that can be bound by itself: a statement with nothing but an expression, the expression a
-    /// larger statement starts with, or what gives a member its value.
+    /// larger statement starts with, or what gives a member its value. "new(...)" has no type by itself, so it is bound with
+    /// the statement that gives it one, and so is the expression around it that "yield return" gives one.
     /// </summary>
     public static SyntaxNode RootOf(SyntaxNode start)
     {
-        SyntaxNode expression = null;
+        ExpressionSyntax expression = null;
+        var isInNew = false;
 
         for(var node = start; node != null; node = node.Parent)
         {
+            if(node is ImplicitObjectCreationExpressionSyntax)
+                isInNew = true;
+
             if(node is ExpressionStatementSyntax || node is LocalDeclarationStatementSyntax || node is ReturnStatementSyntax)
                 return node;
 
+            if(node is YieldStatementSyntax && isInNew)
+                return node;
+
             if(node is StatementSyntax)
-                return expression;
+                return VariableTypeSafety.WithoutParentheses(expression) is ImplicitObjectCreationExpressionSyntax ? node : expression;
 
             if(node is ArrowExpressionClauseSyntax || node is ConstructorInitializerSyntax || node is PrimaryConstructorBaseTypeSyntax)
                 return node;
@@ -370,8 +414,8 @@ internal sealed class VariableTypeChecks
             if(node is EqualsValueClauseSyntax && !(node.Parent.Parent.Parent is StatementSyntax))
                 return node;
 
-            if(node is ExpressionSyntax)
-                expression = node;
+            if(node is ExpressionSyntax larger)
+                expression = larger;
         }
 
         return null;
@@ -389,7 +433,11 @@ internal sealed class VariableTypeChecks
 
         var type = (TypeSyntax)variable;
 
-        return type.IsVar ? Written(model.GetTypeInfo(type).Type) : SyntaxFactory.IdentifierName(VarName);
+        if(!type.IsVar)
+            return SyntaxFactory.IdentifierName(VarName);
+
+        // the word "var" itself can have no type in "new(out var a)", while the declaration does
+        return Written(model.GetTypeInfo(type.Parent is DeclarationExpressionSyntax declaration ? declaration : type).Type);
     }
 
     /// <summary>

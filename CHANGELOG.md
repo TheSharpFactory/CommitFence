@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0.56 - 2026-12-31
+- Check out-variable style in target-typed constructors
+  Apply IDE0007 and IDE0008 to out declarations inside new(...) when
+  the constructor and inferred variable type stay the same. Bind the
+  surrounding expression with its target, including conditional yield
+  returns, and check the effects of suggestions applied together.
+  Follow the members and inferred delegates that supply the target
+  type. Report missing information when another file could change
+  lookup and make a seemingly safe edit select a different overload.
+  Exercise both preferences and check actual Roslyn bindings with and
+  without a second partial declaration, alongside stable controls.
+
 ## 1.0.0.55 - 2026-12-31
 - Keep var advice from changing the overload selected by a lambda
   Include indexers and conditional indexer access in the existing overload

@@ -228,6 +228,8 @@ public sealed class VariableDeclarationTests
     [InlineData("int", "built-in", "Thing made = new(out # a);", "out # a")]
     [InlineData("Int32", "built-in", "given = new(out # _);", "out # _")]
     [InlineData("int", "built-in", "for(Thing made = new(out # a); flag; ) { }", "out # a")]
+    [InlineData("int", "built-in", "for(Thing made = flag ? new(out # a) : null; flag; ) { }", "out # a")]
+    [InlineData("int", "built-in", "Func<Thing> make = () => { return new(out # a); };", "out # a")]
     [InlineData("int", "built-in", "IEnumerable<Thing> Made() { yield return flag ? new(out # a) : null; }", "out # a")]
     public void OneOfTwoPreferencesDecidesInBothDirections(string type, string decidedBy, string code, string reach)
     {
@@ -455,6 +457,14 @@ public sealed class VariableDeclarationTests
         AssertStays("System.Collections.Generic.IEnumerable<Maker> Made() { yield return store == null ? new(\"item\", out int a) : null; }", "System.Collections.Generic.IEnumerable<Maker> Made() { yield return store == null ? new(\"item\", out var a) : null; }", "Maker.Maker(object, out int): int", "Maker.Maker(string, out long): long");
         Assert.Equal("built-in: int in out int a", Told("var var var", "%IEnumerable<Twin> Made(bool flag) { yield return flag ? new(out int a, out int b) : null; }"));
         Assert.Equal("", Told("var var var", "%IEnumerable<Twin> Made(bool flag) { yield return flag ? new(out var a, out int b) : null; }"));
+
+        // the same where a loop or a delegate is declared with the type
+        AssertStays("for(Maker made = store == null ? new(\"item\", out int a) : null; store == null; ) { }", "for(Maker made = store == null ? new(\"item\", out var a) : null; store == null; ) { }", "Maker.Maker(object, out int): int", "Maker.Maker(string, out long): long");
+        AssertStays("Func<Maker> make = () => { return new(\"item\", out int a); };", "Func<Maker> make = () => { return new(\"item\", out var a); };", "Maker.Maker(object, out int): int", "Maker.Maker(string, out long): long");
+        Assert.Equal("built-in: int in out int a", Told("var var var", "for(Twin made = flag ? new(out int a, out int b) : null; flag; ) { }"));
+        Assert.Equal("", Told("var var var", "for(Twin made = flag ? new(out var a, out int b) : null; flag; ) { }"));
+        Assert.Equal("built-in: int in out int a", Told("var var var", "Func<Twin> make = null; make = () => { return new(out int a, out int b); };"));
+        Assert.Equal("", Told("var var var", "Func<Twin> make = null; make = () => { return new(out var a, out int b); };"));
 
         var tree = Sample("Thing made = new(out var a);");
         var model = Compiled(tree).GetSemanticModel(tree);

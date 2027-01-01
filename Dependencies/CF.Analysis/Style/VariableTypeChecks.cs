@@ -179,6 +179,10 @@ internal sealed class VariableTypeChecks
             return true;
         }
 
+        // no file can add a member to an array, and an extension is in neither of these types
+        if(type is IArrayTypeSymbol)
+            return declaring.SpecialType == SpecialType.System_Array || declaring.SpecialType == SpecialType.System_Object;
+
         if(!(type is INamedTypeSymbol))
             return false;
 
@@ -197,7 +201,7 @@ internal sealed class VariableTypeChecks
         // an interface has its members from others
         foreach(var inherited in type.AllInterfaces)
         {
-            if(type.TypeKind == TypeKind.Interface && IsOpenType(inherited))
+            if(type.TypeKind == TypeKind.Interface && IsOpenType(inherited) && !(isExact && IsSameDefinition(inherited, declaring)))
                 return false;
         }
 
@@ -236,18 +240,20 @@ internal sealed class VariableTypeChecks
     }
 
     /// <summary>
-    /// The parameter an argument is for, or null when a method has none for it.
+    /// The parameter an argument is for, or null when a method or an indexer has none for it.
     /// </summary>
-    public static IParameterSymbol ParameterOf(IMethodSymbol method, ArgumentSyntax argument)
+    public static IParameterSymbol ParameterOf(ISymbol member, ArgumentSyntax argument)
     {
+        var parameters = member is IPropertySymbol indexer ? indexer.Parameters : ((IMethodSymbol)member).Parameters;
+
         if(argument.NameColon == null)
         {
-            var index = ((ArgumentListSyntax)argument.Parent).Arguments.IndexOf(argument);
+            var index = ((BaseArgumentListSyntax)argument.Parent).Arguments.IndexOf(argument);
 
-            return index < method.Parameters.Length ? method.Parameters[index] : null;
+            return index < parameters.Length ? parameters[index] : null;
         }
 
-        foreach(var parameter in method.Parameters)
+        foreach(var parameter in parameters)
         {
             if(string.CompareOrdinal(parameter.Name, argument.NameColon.Name.Identifier.ValueText) == 0)
                 return parameter;
@@ -292,6 +298,28 @@ internal sealed class VariableTypeChecks
     }
 
     /// <summary>
+    /// Whether a node is an operator or an "await", which use a method of the types they are for. "??" uses none.
+    /// </summary>
+    public static bool IsOperator(SyntaxNode node)
+    {
+        return node is PrefixUnaryExpressionSyntax || node is AwaitExpressionSyntax || (node is BinaryExpressionSyntax && !node.IsKind(SyntaxKind.CoalesceExpression));
+    }
+
+    /// <summary>
+    /// What a method is called with or an indexer is used with, or null for any other expression.
+    /// </summary>
+    public static BaseArgumentListSyntax ArgumentsOf(SyntaxNode call)
+    {
+        if(call is InvocationExpressionSyntax invocation)
+            return invocation.ArgumentList;
+
+        if(call is ElementAccessExpressionSyntax element)
+            return element.ArgumentList;
+
+        return call is ElementBindingExpressionSyntax binding ? binding.ArgumentList : null;
+    }
+
+    /// <summary>
     /// What stands before the "?" for the M of "a?.M()": "a", and ".B" for that of "a?.B?.M()"; null for any other
     /// expression. "a?[b]" and "a?.B = b" have one as well.
     /// </summary>
@@ -305,6 +333,58 @@ internal sealed class VariableTypeChecks
                 return access.Expression;
 
             child = node;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// What an indexer, or a name alone or in a call, is looked up on; null for a bare name.
+    /// </summary>
+    public static ExpressionSyntax LookedUpOn(SyntaxNode place)
+    {
+        if(place is ElementAccessExpressionSyntax element)
+            return element.Expression;
+
+        if(InitializerOf(place) is InitializerExpressionSyntax initializer)
+            return OwnerOf(initializer);
+
+        var name = place is InvocationExpressionSyntax call ? call.Expression : place;
+
+        if(name.Parent is MemberAccessExpressionSyntax whole && whole.Name == name)
+            return whole.Expression;
+
+        if(name is MemberAccessExpressionSyntax access)
+            return access.Expression;
+
+        return name is SimpleNameSyntax && !(name.Parent is MemberBindingExpressionSyntax) ? null : ReceiverOf((ExpressionSyntax)name);
+    }
+
+    /// <summary>
+    /// The "{ ... }" that something is set in: the "[b]" and the "B" of "new A { [b] = c, B = c }".
+    /// </summary>
+    public static InitializerExpressionSyntax InitializerOf(SyntaxNode set)
+    {
+        return set.Parent is AssignmentExpressionSyntax assignment && assignment.Left == set ? assignment.Parent as InitializerExpressionSyntax : null;
+    }
+
+    /// <summary>
+    /// What the "{ ... }" belongs to: the "new A", or the "B" of "B = { ... }".
+    /// </summary>
+    public static ExpressionSyntax OwnerOf(InitializerExpressionSyntax initializer)
+    {
+        return initializer.Parent is AssignmentExpressionSyntax outer ? outer.Left : initializer.Parent as ExpressionSyntax;
+    }
+
+    /// <summary>
+    /// The lambda or the "delegate { }" that a statement is in, or null when a member or a local function is nearer.
+    /// </summary>
+    public static AnonymousFunctionExpressionSyntax LambdaAround(SyntaxNode statement)
+    {
+        for(var node = statement; node != null && !(node is MemberDeclarationSyntax || node is LocalFunctionStatementSyntax); node = node.Parent)
+        {
+            if(node is AnonymousFunctionExpressionSyntax lambda)
+                return lambda;
         }
 
         return null;
@@ -387,31 +467,44 @@ internal sealed class VariableTypeChecks
     /// <summary>
     /// The least code around a node that can be bound by itself: a statement with nothing but an expression, the expression a
     /// larger statement starts with, or what gives a member its value. "new(...)" has no type by itself, so it is bound with
-    /// the statement that gives it one, and so is the expression around it that "yield return" gives one.
+    /// the statement that gives it one, and so is the expression around it that "yield return" or the variable of a "for"
+    /// gives one. What a lambda returns has its type from where the lambda goes, so that is bound as well.
     /// </summary>
     public static SyntaxNode RootOf(SyntaxNode start)
     {
         ExpressionSyntax expression = null;
         var isInNew = false;
 
+        // whether the last expression has a "new(...)" that gets its type from what is around that expression
+        var needsType = false;
+
         for(var node = start; node != null; node = node.Parent)
         {
             if(node is ImplicitObjectCreationExpressionSyntax)
+            {
                 isInNew = true;
+                needsType = true;
+            }
+            else if(node is ExpressionSyntax && !VariableTarget.IsPassedOn(node) && !(node is CollectionExpressionSyntax))
+            {
+                needsType = false;
+            }
 
-            if(node is ExpressionStatementSyntax || node is LocalDeclarationStatementSyntax || node is ReturnStatementSyntax)
-                return node;
+            if(needsType && node is ReturnStatementSyntax && LambdaAround(node) is AnonymousFunctionExpressionSyntax lambda)
+            {
+                expression = lambda;
+                node = lambda;
+
+                continue;
+            }
 
             if(node is YieldStatementSyntax && isInNew)
                 return node;
 
-            if(node is StatementSyntax)
-                return VariableTypeSafety.WithoutParentheses(expression) is ImplicitObjectCreationExpressionSyntax ? node : expression;
+            if(node is StatementSyntax statement)
+                return RootInStatement(statement, start, expression, needsType);
 
-            if(node is ArrowExpressionClauseSyntax || node is ConstructorInitializerSyntax || node is PrimaryConstructorBaseTypeSyntax)
-                return node;
-
-            if(node is EqualsValueClauseSyntax && !(node.Parent.Parent.Parent is StatementSyntax))
+            if(IsMemberValue(node))
                 return node;
 
             if(node is ExpressionSyntax larger)
@@ -473,6 +566,33 @@ internal sealed class VariableTypeChecks
         }
 
         return model;
+    }
+
+    /// <summary>
+    /// What <see cref="RootOf" /> gives once it reaches a statement: the statement itself or the expression it starts with.
+    /// </summary>
+    /// <param name="statement">The statement around the node.</param>
+    /// <param name="start">The node.</param>
+    /// <param name="expression">The largest expression around the node within the statement; null when there is none.</param>
+    /// <param name="needsType">Whether that expression has a "new(...)" that gets its type from the statement.</param>
+    private static SyntaxNode RootInStatement(StatementSyntax statement, SyntaxNode start, ExpressionSyntax expression, bool needsType)
+    {
+        if(statement is ExpressionStatementSyntax || statement is LocalDeclarationStatementSyntax || statement is ReturnStatementSyntax)
+            return statement;
+
+        if(needsType && statement is ForStatementSyntax loop && loop.Declaration != null && loop.Declaration.Span.Contains(start.Span))
+            return statement;
+
+        return VariableTypeSafety.WithoutParentheses(expression) is ImplicitObjectCreationExpressionSyntax ? statement : expression;
+    }
+
+    // whether a node is what gives a member its value, or what a constructor hands on: nothing around it is bound with it
+    private static bool IsMemberValue(SyntaxNode node)
+    {
+        if(node is ArrowExpressionClauseSyntax || node is ConstructorInitializerSyntax || node is PrimaryConstructorBaseTypeSyntax)
+            return true;
+
+        return node is EqualsValueClauseSyntax && !(node.Parent.Parent.Parent is StatementSyntax);
     }
 
     // "(int a, (string b, var _))" for "(a, (b, _))"
@@ -661,7 +781,7 @@ internal sealed class VariableTypeChecks
         }
         else if(VariableTypeSafety.CanSpell(local.Type, _model, type.SpanStart))
         {
-            _declarations.Tell(option, type, reach);
+            _declarations.Ask(option, type, _declarations.IsValueClosed(value) ? true : null, reach);
         }
     }
 
@@ -677,14 +797,11 @@ internal sealed class VariableTypeChecks
         if(option == null)
             return;
 
-        if(!isInferred.HasValue)
-        {
-            _result.RecordMissingBinding();
-        }
-        else
-        {
-            _declarations.Tell(option, type, reach);
-        }
+        // another file can give the value another type, which "var" would take over
+        if(isInferred.HasValue && !_declarations.IsValueClosed(value))
+            isInferred = null;
+
+        _declarations.Ask(option, type, isInferred, reach);
     }
 
     /// <summary>

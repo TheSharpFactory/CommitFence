@@ -166,14 +166,14 @@ internal sealed class VariableDeclarations
     /// </summary>
     /// <param name="type">The word "var".</param>
     /// <param name="declared">The type of the variable.</param>
-    /// <param name="isOpen">Whether that type rests on a call for which no method fits.</param>
+    /// <param name="value">What it is a part or an element of.</param>
     /// <param name="reach">The code a change has to touch for a finding to be about it.</param>
-    public void AskForType(TypeSyntax type, ITypeSymbol declared, bool isOpen, TextSpan reach)
+    public void AskForType(TypeSyntax type, ITypeSymbol declared, ExpressionSyntax value, TextSpan reach)
     {
-        var option = OptionForType(type, declared, isOpen);
+        var option = OptionForType(type, declared, IsOpen(value));
 
         if(option != null)
-            Tell(option, type, reach);
+            Ask(option, type, IsPartClosed(type, value) ? true : null, reach);
     }
 
     /// <summary>
@@ -210,6 +210,26 @@ internal sealed class VariableDeclarations
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether no other file can give a value another type through a partial type that something in it is looked up in.
+    /// </summary>
+    public bool IsValueClosed(ExpressionSyntax value)
+    {
+        return _target.IsValueClosed(value);
+    }
+
+    /// <summary>
+    /// The same for the variable of a loop or of a deconstruction, which also rests on methods whose names are not written.
+    /// </summary>
+    /// <param name="type">The type of the variable as written, or "var".</param>
+    /// <param name="value">What the variable is a part or an element of.</param>
+    public bool IsPartClosed(TypeSyntax type, ExpressionSyntax value)
+    {
+        var holder = type.Parent is RefTypeSyntax ? type.Parent.Parent : type.Parent;
+
+        return _target.IsGivenOutAlike(holder) && _target.IsValueClosed(value);
     }
 
     /// <summary>
@@ -297,6 +317,21 @@ internal sealed class VariableDeclarations
             sources.Add(PartOf(whole, path));
 
         return sources;
+    }
+
+    /// <summary>
+    /// The declaration, the loop or the pattern that a variable is declared by, with "var (a, b)" as one.
+    /// </summary>
+    public static SyntaxNode HolderOf(ISymbol local)
+    {
+        var node = local.DeclaringSyntaxReferences[0].GetSyntax();
+
+        while(node is VariableDesignationSyntax)
+        {
+            node = node.Parent;
+        }
+
+        return node;
     }
 
     /// <summary>
@@ -403,7 +438,7 @@ internal sealed class VariableDeclarations
 
         if(node.Type.IsVar)
         {
-            AskForType(node.Type, declared, IsOpen(value), reach);
+            AskForType(node.Type, declared, value, reach);
 
             return;
         }
@@ -414,7 +449,12 @@ internal sealed class VariableDeclarations
         if(option == null || (target.Parent is AssignmentExpressionSyntax && UsesVariable(source, node)))
             return;
 
-        Ask(option, node.Type, IsOpen(value) ? null : IsPartGiven(node, source, path, declared), reach);
+        var isKept = IsOpen(value) ? null : IsPartGiven(node, source, path, declared);
+
+        if(isKept.HasValue && isKept.Value && !IsPartClosed(node.Type, value))
+            isKept = null;
+
+        Ask(option, node.Type, isKept, reach);
     }
 
     // what is taken apart into a target, or the collection of a loop; null when the code is neither
@@ -478,14 +518,7 @@ internal sealed class VariableDeclarations
             }
         }
 
-        if(isKnown)
-        {
-            Tell(option, node.Type, reach);
-        }
-        else
-        {
-            _result.RecordMissingBinding();
-        }
+        Ask(option, node.Type, isKnown && IsPartClosed(node.Type, value) ? true : null, reach);
     }
 
     /// <summary>
@@ -685,18 +718,24 @@ internal sealed class VariableDeclarations
 
     /// <summary>
     /// Whether a method takes all its arguments just as they are. A written type only adds generic methods to choose from, and
-    /// of two methods of a type that take the same the one without type parameters wins.
+    /// of two methods of a type that take the same the one without type parameters wins. One that takes nothing has its type
+    /// arguments written.
     /// </summary>
-    private bool IsExact(ArgumentListSyntax arguments, IMethodSymbol method)
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="member">The method, or the indexer.</param>
+    public bool IsExact(BaseArgumentListSyntax arguments, ISymbol member)
     {
-        if(method.IsGenericMethod || method.Parameters.Length != arguments.Arguments.Count)
+        var parameters = member is IPropertySymbol indexer ? indexer.Parameters : ((IMethodSymbol)member).Parameters;
+        var isGeneric = member is IMethodSymbol method && method.IsGenericMethod;
+
+        if(parameters.Length != arguments.Arguments.Count || (isGeneric && parameters.Length > 0))
             return false;
 
         foreach(var argument in arguments.Arguments)
         {
-            var parameter = VariableTypeChecks.ParameterOf(method, argument);
+            var parameter = VariableTypeChecks.ParameterOf(member, argument);
 
-            if(parameter == null || !VariableTypeSafety.SameType(parameter.Type, _model.GetTypeInfo(argument.Expression).Type))
+            if(parameter == null || !IsTakenAsIs(argument.Expression, parameter.Type))
                 return false;
 
             // "in" can be left out, and then a method without it is better
@@ -705,6 +744,15 @@ internal sealed class VariableDeclarations
         }
 
         return true;
+    }
+
+    // null has no type, and fits a sealed class as well as it can: no other type converts to that
+    private bool IsTakenAsIs(ExpressionSyntax value, ITypeSymbol type)
+    {
+        if(value.IsKind(SyntaxKind.NullLiteralExpression))
+            return type.IsReferenceType && type.IsSealed;
+
+        return VariableTypeSafety.SameType(type, _model.GetTypeInfo(value).Type);
     }
 
     /// <summary>

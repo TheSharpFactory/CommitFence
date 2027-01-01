@@ -27,7 +27,7 @@ internal static class VariableIteration
 
         if(type.IsVar)
         {
-            checks.AskForType(type, local.Type, checks.IsOpen(node.Expression), reach);
+            checks.AskForType(type, local.Type, node.Expression, reach);
 
             return;
         }
@@ -42,6 +42,10 @@ internal static class VariableIteration
 
         if(!checks.IsOpen(node.Expression))
             isKept = checks.IsGiven(local.Type, info.ElementType, info.ElementConversion.IsIdentity, type.SpanStart);
+
+        // another file can give the elements another type, which "var" would take over
+        if(isKept.HasValue && isKept.Value && !checks.IsPartClosed(type, node.Expression))
+            isKept = null;
 
         checks.Ask(option, type, isKept, reach);
     }

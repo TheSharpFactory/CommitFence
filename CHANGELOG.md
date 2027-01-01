@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.0.58 - 2027-01-01
+- Catch regressions in rule edits, Git reviews and desktop fixes
+  Compare saved settings, platform file names and offered versions against
+  independent expectations. Exercise the CLI with two Git indexes, check
+  the rule trial verdicts for direct and recursive paths, and require the
+  repair action when the pre-push hook is missing.
+  Check fix eligibility from the reviewed rules and verify the actual file
+  written by each command and desktop action. Wait for the initial staged
+  lookup before holding the explicit refresh so the test can detect stale
+  results without racing disposal of the release signal.
+- Check the facts shown for a push and remove unused review code
+  Assert that each push verdict shows the file count and time without a
+  staged or folder label. Drop duplicate scope and index cases already
+  covered by real Git runs, and remove checks of fixtures and defaults.
+  Remove the unused SectionHead control and two uncalled filesystem
+  operations with their test forwarding methods. Call Add directly for
+  statements and constructs and keep the directive visitor as an ordinary
+  private method. The visitor order and artifact parent stack stay intact.
+
 ## 1.0.0.57 - 2027-01-01
 - Keep var advice safe when another file can change the selected constructor
   Check out declarations in target-typed new expressions in conditional

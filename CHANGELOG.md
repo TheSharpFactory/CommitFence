@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.0.57 - 2027-01-01
+- Keep var advice safe when another file can change the selected constructor
+  Check out declarations in target-typed new expressions in conditional
+  for initializers and block lambdas with a known delegate type. Follow
+  the sources of other arguments so applying suggested type changes
+  together cannot silently switch the constructor in these cases.
+  Check inherited members and extensions on partial receivers even when
+  a method is named after its return type. Leave the uncertain declaration
+  alone and report missing information. Keep advice for known inputs,
+  including members of System.Array.
+  Compile the regression examples with the second declaration present
+  and verify which overload runs, in both directions of the style rule.
+- Test variable style categories on calls with a known receiver
+  Use the nonpartial Conv fixture for the inherited ToString and extension
+  ToGen checks. Keep their built-in and apparent-type assertions in both
+  directions independent of the missing-file checks on partial types.
+
 ## 1.0.0.56 - 2026-12-31
 - Check out-variable style in target-typed constructors
   Apply IDE0007 and IDE0008 to out declarations inside new(...) when

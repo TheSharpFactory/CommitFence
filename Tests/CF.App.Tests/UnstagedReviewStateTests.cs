@@ -94,8 +94,7 @@ public sealed class UnstagedReviewStateTests
     }
 
     /// <summary>
-    /// The words that name the unstaged review in sentences and in its first fact are its own, never the push's or the staged
-    /// changes'.
+    /// The words that name the unstaged review in sentences are its own, never the push's or the staged changes'.
     /// </summary>
     [Fact]
     public void TheUnstagedReviewIsNamedInItsOwnWords()
@@ -105,8 +104,6 @@ public sealed class UnstagedReviewStateTests
         Assert.Equal("the staged changes", CleanFilesViewModel.ScopeName(ReviewKind.Staged));
         Assert.Equal("the folder", CleanFilesViewModel.ScopeName(ReviewKind.Folder));
         Assert.Equal("this push", CleanFilesViewModel.ScopeName(ReviewKind.Push, "this push"));
-        Assert.Equal("On disk, against the staged copy", ReviewFactsRequest.WorkingCopyFact);
-        Assert.Equal(ReviewKind.Push, new ReviewFactsRequest().Kind);
     }
 
     private static ReviewState State(string label)

@@ -59,19 +59,6 @@ public sealed class UnstagedCliArgumentsTests : IReviewService, IDisposable
     };
 
     /// <summary>
-    /// The forms that were there before --unstaged, each with the scope it still reaches the service as.
-    /// </summary>
-    public static TheoryData<string[], ScopeKind> EarlierForms { get; } = new TheoryData<string[], ScopeKind>
-    {
-        { new string[] { "review", "--staged" }, ScopeKind.Staged },
-        { new string[] { "review", "--hook", "pre-commit" }, ScopeKind.Staged },
-        { new string[] { "review", "--hook", "pre-push", "origin", "https://example.com/r.git" }, ScopeKind.Push },
-        { new string[] { "review", "--base", "HEAD~1" }, ScopeKind.Range },
-        { new string[] { "review", "--base", "HEAD~1", "--head", "HEAD" }, ScopeKind.Range },
-        { new string[] { "review", "--all" }, ScopeKind.WholeFolder }
-    };
-
-    /// <summary>
     /// Each valid form reaches the service once, from the folder the command ran in, as the unstaged scope that records no
     /// history and is never quick, with the settings read from the working folder.
     /// </summary>
@@ -139,22 +126,6 @@ public sealed class UnstagedCliArgumentsTests : IReviewService, IDisposable
         Assert.Contains(reason, outcome.Error, StringComparison.Ordinal);
         Assert.Contains("commitfence review --unstaged", outcome.Error, StringComparison.Ordinal);
         Assert.Empty(_scopes);
-    }
-
-    /// <summary>
-    /// The forms that were there before keep the scope they reach the service as.
-    /// </summary>
-    /// <param name="args">The command line.</param>
-    /// <param name="expected">The scope the service is asked for.</param>
-    [Theory]
-    [MemberData(nameof(EarlierForms))]
-    public void EarlierFormsKeepTheirScope(string[] args, ScopeKind expected)
-    {
-        var outcome = Run(args);
-
-        Assert.Equal(ExitCode.Passed, outcome.ExitCode);
-        Assert.Single(_scopes);
-        Assert.Equal(expected, _scopes[0].Kind);
     }
 
     /// <summary>

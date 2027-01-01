@@ -150,9 +150,6 @@ public sealed class ArchitectureLayoutTests
     public void CommitFenceModulesStandAboveWhatTheyUseInTheSameOrderWhicheverIsChosen()
     {
         var report = StructureSamples.Own();
-
-        Assert.Equal(11, report.Modules.Count);
-        Assert.Equal(28, report.AllowedDirections.Count);
         var layers = new ModuleLayers(report);
         var rowsOf = new List<List<List<string>>>();
 

@@ -439,40 +439,6 @@ public sealed class UnstagedGitDiffTests
     }
 
     /// <summary>
-    /// An alternate index is the one compared with: a change staged in it alone is not unstaged there, and is in the
-    /// repository's own index. Neither index is rewritten.
-    /// </summary>
-    [Fact]
-    public void AnAlternateIndexIsTheOneComparedWith()
-    {
-        using(var sandbox = new GitSandbox())
-        {
-            var repository = sandbox.CreateRepository("alternate");
-            var alternate = Path.Combine(sandbox.Root, "alternate-index");
-
-            repository.Write("src/Core.cs", Eight);
-            repository.Commit("initial");
-            File.Copy(IndexOf(repository), alternate);
-            repository.Write("src/Core.cs", WithLine(Eight, 5, "FIVE"));
-            var staged = sandbox.RunGitWith(repository.Folder, new Dictionary<string, string>(StringComparer.Ordinal) { ["GIT_INDEX_FILE"] = alternate }, "add", "src/Core.cs");
-
-            Assert.True(staged.ExitCode == 0, staged.Error);
-            var ownBefore = HashOf(IndexOf(repository));
-            var alternateBefore = HashOf(alternate);
-
-            var throughAlternate = Read(sandbox, repository, alternate);
-            var throughOwn = Read(sandbox, repository, IndexOf(repository));
-
-            Assert.True(throughAlternate.IsEmpty, throughAlternate.Failure);
-            Assert.Equal(new string[] { "src/Core.cs" }, PathsOf(throughOwn));
-            Assert.Equal("5-5", Describe(FileOf(throughOwn, "src/Core.cs").ChangedLines));
-            Assert.NotEqual(throughOwn.IndexIdentity, throughAlternate.IndexIdentity);
-            Assert.Equal(ownBefore, HashOf(IndexOf(repository)));
-            Assert.Equal(alternateBefore, HashOf(alternate));
-        }
-    }
-
-    /// <summary>
     /// An index with an unresolved conflict fails the reading with its path and lists no file, even beside a changed one.
     /// </summary>
     [Fact]

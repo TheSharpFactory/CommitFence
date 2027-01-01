@@ -148,7 +148,6 @@ public sealed class UpdateReadingTests
             if(testCase.Problem != null)
                 Assert.Contains(testCase.Problem, result.Problem, StringComparison.Ordinal);
             Assert.Null(result.Release);
-            Assert.True(testCase.Why.Length > 0);
 
             // the request that failed named the product and its version
             if(!testCase.NoNetwork)

@@ -125,16 +125,6 @@ internal sealed class CountingFileSystem : IFileSystem
         _inner.DeleteFile(path);
     }
 
-    public void DeleteFolder(string path)
-    {
-        _inner.DeleteFolder(path);
-    }
-
-    public long FileSize(string path)
-    {
-        return _inner.FileSize(path);
-    }
-
     public DateTime LastWriteTimeUtc(string path)
     {
         return _inner.LastWriteTimeUtc(path);

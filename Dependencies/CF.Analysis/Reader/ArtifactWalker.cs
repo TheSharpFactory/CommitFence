@@ -4,7 +4,6 @@ using CF.Analysis.Facts;
 using CF.Core.Code;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CF.Analysis.Reader;
 
@@ -51,12 +50,6 @@ internal sealed partial class ArtifactWalker : CSharpSyntaxWalker
     }
 
     /// <summary>
-    /// Called once for a file that has preprocessor directives, before its members are visited. Nothing happens until a
-    /// partial file implements it.
-    /// </summary>
-    private partial void VisitDirectives(CompilationUnitSyntax node);
-
-    /// <summary>
     /// Adds an artifact whose parent is the nearest artifact around it, and makes it the parent of what is inside it. The
     /// caller pops it when it is done with the node.
     /// </summary>
@@ -65,15 +58,6 @@ internal sealed partial class ArtifactWalker : CSharpSyntaxWalker
         var artifact = Add(type, properties, reach);
 
         _parents.Push(artifact);
-    }
-
-    /// <summary>
-    /// Adds an artifact whose parent is the nearest artifact around it, without making it a parent: for many small
-    /// artifacts inside a method.
-    /// </summary>
-    public void AddLeaf(string type, SyntaxNode node, IReadOnlyList<Property> properties, ArtifactReach reach)
-    {
-        Add(type, properties, reach);
     }
 
     private Artifact Add(string type, IReadOnlyList<Property> properties, ArtifactReach reach)

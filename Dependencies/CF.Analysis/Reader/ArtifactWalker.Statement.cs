@@ -49,7 +49,7 @@ internal sealed partial class ArtifactWalker
             var reach = new ArtifactReach(own, new SourceSpan[] { dependency }, null);
             var properties = new StatementProperties(statement, previous, openingDeclarations).Create(own, gap, firstAssert);
 
-            AddLeaf(StatementType.Name, statement, properties, reach);
+            Add(StatementType.Name, properties, reach);
             awaitingAssert &= !includesFirstAssert;
             openingDeclarations &= statement is LocalDeclarationStatementSyntax;
             previous = statement;

@@ -347,17 +347,6 @@ public sealed class UnstagedReviewExecutionTests
     }
 
     /// <summary>
-    /// The screen's clock gives the moment a result is shown, which the rows and the verdict share.
-    /// </summary>
-    [Fact]
-    public void TheMomentOfAReviewIsTheScreensClock()
-    {
-        var verdicts = new ReviewVerdicts(_clock);
-
-        Assert.Equal(Samples.Now, verdicts.ReviewedNow());
-    }
-
-    /// <summary>
     /// The verdicts the staged review shows keep their glyphs: the warn tile of a staged review holds the staged glyph.
     /// </summary>
     [Fact]

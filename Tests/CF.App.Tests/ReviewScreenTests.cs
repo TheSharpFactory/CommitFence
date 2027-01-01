@@ -185,6 +185,10 @@ public sealed class ReviewScreenTests
             var model = host.Model;
 
             Assert.True(model.HasResult);
+            Assert.Equal(2, model.Verdict.Facts.Count);
+            Assert.True(model.Verdict.Facts[0].IsFiles);
+            Assert.Equal("3 files", model.Verdict.Facts[0].Text);
+            Assert.True(model.Verdict.Facts[1].IsTime);
             var shown = ShownFindings(model.FileGroups);
 
             if(outcome == "refused" || outcome == "warnings only")

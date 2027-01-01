@@ -283,7 +283,7 @@ internal sealed partial class ArtifactWalker
     }
 
     /// <summary>Reads nullable directives without walking structured trivia unrelated to directives.</summary>
-    private partial void VisitDirectives(CompilationUnitSyntax node)
+    private void VisitDirectives(CompilationUnitSyntax node)
     {
         foreach(var trivia in node.DescendantTrivia(descendIntoChildren: ContainsDirectives))
         {
@@ -351,6 +351,6 @@ internal sealed partial class ArtifactWalker
             .Syntax(CSharpNames.Lines, reach.Own.EndLine - reach.Own.StartLine + 1);
 
         AddConstructMeaning(properties, node, kind);
-        AddLeaf(ConstructType.Name, node, properties.ToList(), reach);
+        Add(ConstructType.Name, properties.ToList(), reach);
     }
 }

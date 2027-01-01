@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Xml.Linq;
@@ -232,7 +233,7 @@ public sealed class BuildUsingsTests
     {
         var lowerCase = Path.Combine(TestPaths.Temp, "work", "directory.build.props");
         var read = Read(new ProjectFileText(lowerCase, "<Project><ItemGroup><Using Include=\"System.Text\" /></ItemGroup></Project>"), Project("<TargetFramework>net11.0</TargetFramework>"));
-        var sameName = string.Equals("directory.build.props", "Directory.Build.props", FilePaths.Comparison());
+        var sameName = OperatingSystem.IsWindows();
 
         Assert.Equal(sameName ? Lines("System.Text") : new List<string>(), read.Directives);
         Assert.Equal(sameName, CodeAnalyzer.IsSharedBuildFile(lowerCase));

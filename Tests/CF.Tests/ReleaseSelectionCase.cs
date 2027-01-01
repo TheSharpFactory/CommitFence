@@ -1,3 +1,4 @@
+using System;
 using CF.Core.Updates;
 
 namespace CF.Tests;
@@ -24,6 +25,9 @@ internal sealed class ReleaseSelectionCase
 
     /// <summary>The expected <see cref="UpdateCheckStatus"/> name.</summary>
     public string Status { get; init; }
+
+    /// <summary>The version expected of the offered release; <c>null</c> when none is offered.</summary>
+    public Version Offered { get; init; }
 
     /// <summary>Whether the offered release is expected to be installable.</summary>
     public bool Installable { get; init; }

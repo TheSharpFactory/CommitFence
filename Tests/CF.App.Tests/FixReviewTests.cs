@@ -24,16 +24,17 @@ using Xunit;
 namespace CF.Integration.Tests;
 
 /// <summary>
-/// A fix applied from the command line and from the Review screen: the same bytes are written, the findings it covers are
-/// marked, and the counts follow the rule filter.
+/// A fix applied from the command line and from the Review screen: each writes the fixed bytes to the file it asked the fix for, the
+/// findings it covers are marked, and the counts follow the rule filter.
 /// </summary>
 public sealed class FixReviewTests
 {
     /// <summary>
-    /// The fix command and the Review screen apply identical bytes, and the focus moves to the next finding.
+    /// The fix command and then the Review screen each ask for the fix of the reviewed file and write its fixed bytes to that file on
+    /// disk. On the screen the keyboard alone applies it, and the focus moves to the next finding.
     /// </summary>
     [AvaloniaFact]
-    public async Task CommandAndReviewApplyIdenticalBytesAndFocusMovesToTheNextFinding()
+    public async Task CommandAndReviewEachWriteTheFixToTheReviewedFileAndFocusMovesToTheNextFinding()
     {
         using(var scratch = new TestFolder())
         {
@@ -100,7 +101,7 @@ public sealed class FixReviewTests
                         shell.Review.Result = new FixtureReviewResult(fixture, false).Answer;
                         Assert.Contains("Applied the fix to InvoiceTotals.cs." + Environment.NewLine + "Line 6 and line 8: an if with a body on its line now has braces.", output.ToString(), StringComparison.Ordinal);
 
-                        var commandBytes = File.ReadAllBytes(fixture.PathToSource);
+                        Assert.Equal(FixReviewFixture.After, File.ReadAllBytes(fixture.PathToSource));
 
                         File.WriteAllBytes(fixture.PathToSource, FixReviewFixture.Before);
 
@@ -158,8 +159,7 @@ public sealed class FixReviewTests
                             Assert.Equal(reviewsBeforeApply, shell.Review.Scopes.Count);
                             Assert.True(first.IsFixed);
                             Assert.False(first.IsOpen);
-                            Assert.Equal(FixReviewFixture.After, commandBytes);
-                            Assert.Equal(commandBytes, File.ReadAllBytes(fixture.PathToSource));
+                            Assert.Equal(FixReviewFixture.After, File.ReadAllBytes(fixture.PathToSource));
                             Assert.True(findings[1].IsFixed);
                             Assert.False(findings[1].IsOpen);
                             Assert.Same(findings[2], Assert.IsType<Button>(FocusedElement.In(host)).DataContext);
@@ -184,7 +184,7 @@ public sealed class FixReviewTests
                             Assert.Same(group, panelFile.Group);
                             Assert.Contains("0 blocking, 2 warning, 2 fixed", panelFile.SpokenName, StringComparison.Ordinal);
                             Assert.Equal(2, fixture.Previews);
-                            Assert.Equal(commandBytes, File.ReadAllBytes(fixture.PathToSource));
+                            Assert.Equal(FixReviewFixture.After, File.ReadAllBytes(fixture.PathToSource));
                         }
                     }
                 }
@@ -419,7 +419,8 @@ public sealed class FixReviewTests
     }
 
     /// <summary>
-    /// A finding of a rule that has a fix offers it; a finding of a rule of .editorconfig, or of a rule with no fix, offers none.
+    /// Both findings of a code rule that has a fix offer it. A finding of a rule of .editorconfig offers none, and neither does a finding
+    /// of a code rule whose definition the review names but that has no fix.
     /// </summary>
     [AvaloniaFact]
     public async Task OnlyAFindingOfARuleThatCanBeFixedOffersTheFix()
@@ -440,20 +441,24 @@ public sealed class FixReviewTests
 
                 await shell.Model.Review.RunCommand.ExecuteAsync(null);
 
-                var group = Assert.Single(shell.Model.Review.FileGroups);
+                var findings = Assert.Single(shell.Model.Review.FileGroups).Findings;
 
-                foreach(var finding in group.Findings)
+                Assert.Equal(new string[] { "IDE0011", "IDE0011", "IDE0055", FixReviewFixture.RuleWithNoFix.Id }, RuleIdsOf(findings));
+                Assert.Equal(FixReviewFixture.RuleWithNoFix.Title, findings[3].Title);
+
+                foreach(var fixable in new FindingViewModel[] { findings[0], findings[1] })
                 {
-                    finding.IsOpen = true;
+                    fixable.IsOpen = true;
+                    Assert.NotNull(fixable.Preparation);
+                    await fixable.Preparation;
+                    Assert.True(fixable.OffersFix);
+                }
 
-                    if(finding.RuleId == "IDE0011")
-                    {
-                        Assert.NotNull(finding.Preparation);
-                    }
-                    else
-                    {
-                        Assert.Null(finding.Preparation);
-                    }
+                foreach(var unfixable in new FindingViewModel[] { findings[2], findings[3] })
+                {
+                    unfixable.IsOpen = true;
+                    Assert.Null(unfixable.Preparation);
+                    Assert.True(unfixable.ShowsNoFix);
                 }
             }
         }
@@ -535,6 +540,18 @@ public sealed class FixReviewTests
         }
 
         return labels;
+    }
+
+    private static List<string> RuleIdsOf(IReadOnlyList<FindingViewModel> findings)
+    {
+        var ids = new List<string>();
+
+        foreach(var finding in findings)
+        {
+            ids.Add(finding.RuleId);
+        }
+
+        return ids;
     }
 
     private static FindingViewModel SingleFindingAtLine(FileGroupViewModel group, int line)

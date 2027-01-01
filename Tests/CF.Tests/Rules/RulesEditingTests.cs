@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using CF.Adapters.Storage;
 using CF.Core.Findings;
 using CF.Core.Review;
 using CF.Core.Rules;
-using CF.Core.Rules.Settings;
 using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
@@ -191,39 +191,27 @@ public sealed class RulesEditingTests
         using(var fixture = new RulesFixture(UntidySettings))
         {
             fixture.Write("commitfence.json.new", "KEEP");
-            var before = fixture.Settings();
 
             var result = fixture.Commands.Run("rules", "severity", "TEAM011", "warn");
 
-            // everything but the one value is what it was: the requirement, the other rule, the modules and both lists of directions
             Assert.Equal(ExitCode.Passed, result.ExitCode);
 
-            var updatedRules = new List<RuleDefinition>(before.Rules.Count);
+            // everything but the one value is what it was; the product may lay the file out and order the keys of an object its own way
+            var text = fixture.SettingsText();
+            var expected = UntidySettings.Replace("\"for\":\"method\",\"severity\":\"block\"", "\"for\":\"method\",\"severity\":\"warn\"", StringComparison.Ordinal);
 
-            foreach(var rule in before.Rules)
+            using(var expectedJson = JsonDocument.Parse(expected))
             {
-                if(string.CompareOrdinal(rule.Id, "TEAM011") == 0)
+                using(var savedJson = JsonDocument.Parse(text))
                 {
-                    updatedRules.Add(rule.WithSeverity(Severity.Warn));
-                }
-                else
-                {
-                    updatedRules.Add(rule);
+                    Assert.True(JsonElement.DeepEquals(expectedJson.RootElement, savedJson.RootElement), text);
                 }
             }
 
-            var expected = new RuleSettings(updatedRules)
-            {
-                Requires = before.Requires,
-                Structure = before.Structure
-            };
-
-            Assert.Equal(new SettingsWriter("\n").Write(expected), new SettingsWriter("\n").Write(fixture.Settings()));
-            Assert.Equal("Tidy > ünïcode", fixture.Settings().FindRule("TEAM011").Title);
+            // letters outside ASCII stay as they were typed, not as escapes
+            Assert.Contains("\"Tidy > ünïcode\"", text, StringComparison.Ordinal);
 
             // the file keeps its line ends, and nothing was left or touched beside it
-            var text = fixture.SettingsText();
-
             Assert.Contains("\r\n", text, StringComparison.Ordinal);
             Assert.DoesNotContain("\n", text.Replace("\r\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
             Assert.Equal("KEEP", File.ReadAllText(Path.Combine(fixture.Folder, "commitfence.json.new"), Encoding.UTF8));

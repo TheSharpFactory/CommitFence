@@ -312,7 +312,8 @@ public sealed class UnstagedReviewPageTests
     }
 
     /// <summary>
-    /// A lookup of the push or of the index that ends after the choice moved to the unstaged changes changes nothing on that page.
+    /// A lookup of the push or of the index that has begun, and ends after the choice moved to the unstaged changes, changes nothing on
+    /// that page.
     /// </summary>
     [AvaloniaFact]
     public async Task ALateLookupDoesNotReplaceTheUnstagedPage()
@@ -327,10 +328,17 @@ public sealed class UnstagedReviewPageTests
                 host.Review.PushScope = push.Answer;
                 var pushLookup = model.RefreshAsync();
 
-                push.Entered.Wait(TimeSpan.FromSeconds(60));
-                model.SelectedChoice = model.Choices[3];
-                release.Set();
-                await pushLookup;
+                try
+                {
+                    Assert.True(push.Entered.Wait(TimeSpan.FromSeconds(60)));
+                    model.SelectedChoice = model.Choices[3];
+                }
+                finally
+                {
+                    release.Set();
+                    await pushLookup;
+                }
+
                 Dispatcher.UIThread.RunJobs();
 
                 Assert.Equal(VerdictKind.UnstagedReady, model.Verdict.Kind);
@@ -339,14 +347,28 @@ public sealed class UnstagedReviewPageTests
             using(var release = new ManualResetEventSlim())
             {
                 var model = host.Model;
+                var oneStaged = new StagedAnswer { Staged = new string[] { "a.cs" }, HeadCommit = "4f2a91c" };
+                var staged = new GatedStagedAnswer(release, oneStaged);
 
-                host.Review.StagedNow = new GatedStagedAnswer(release, new StagedAnswer { Staged = new string[] { "a.cs" } }).Answer;
+                // choosing the staged changes starts a lookup of its own: it ends before the one the test holds back begins
+                host.Review.StagedNow = new FixedStagedAnswer(oneStaged).Answer;
                 model.SelectedChoice = model.Choices[1];
+                await Signals.Until(model, new StagedVerdictReady(model).IsMet);
+
+                host.Review.StagedNow = staged.Answer;
                 var stagedLookup = model.RefreshAsync();
 
-                model.SelectedChoice = model.Choices[3];
-                release.Set();
-                await stagedLookup;
+                try
+                {
+                    await staged.Entered.WaitAsync(TimeSpan.FromSeconds(60));
+                    model.SelectedChoice = model.Choices[3];
+                }
+                finally
+                {
+                    release.Set();
+                    await stagedLookup;
+                }
+
                 Dispatcher.UIThread.RunJobs();
 
                 Assert.Equal(VerdictKind.UnstagedReady, model.Verdict.Kind);

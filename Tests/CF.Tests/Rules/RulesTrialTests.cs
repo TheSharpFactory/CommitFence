@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using CF.Core.Review;
 using CF.Core.Rules.Settings;
-using CF.Core.Structure;
 using CF.Core.Texts;
 using CF.Tests.Review.Support;
 using CF.Tests.Rules.Support;
@@ -40,11 +39,9 @@ public sealed class RulesTrialTests
 
     private static string Visible { get; } = "namespace Sample;\n\npublic class Visible\n{\n    public int Run(int v)\n    {\n        if(v > 0) { return 1; }\n\n        return 0;\n    }\n}\n";
 
-    private static readonly string[] _patternFiles = new string[] { "src/A.cs", "src/deep/B.cs", "other/C.cs", "srcOther/D.cs" };
-    private static readonly string[] _recursivePattern = new string[] { "src/**/*.cs" };
-    private static readonly string[] _directPattern = new string[] { "src/*.cs" };
-    private static readonly string[] _expectedRecursiveFiles = new string[] { "src/A.cs", "src/deep/B.cs" };
-    private static readonly string[] _expectedDirectFiles = new string[] { "src/A.cs" };
+    private static string DirectRule { get; } = /*lang=json,strict*/ "{\"id\":\"DIRECT\",\"language\":\"csharp\",\"for\":\"if-statement\",\"severity\":\"block\",\"title\":\"No braced if directly in src\",\"paths\":[\"src/*.cs\"],\"require\":{\"braces\":false}}";
+
+    private static string RecursiveRule { get; } = /*lang=json,strict*/ "{\"id\":\"RECURSIVE\",\"language\":\"csharp\",\"for\":\"if-statement\",\"severity\":\"block\",\"title\":\"No braced if anywhere below src\",\"paths\":[\"src/**/*.cs\"],\"require\":{\"braces\":false}}";
 
     private static readonly RuleTrialCase[] _trialCases = new RuleTrialCase[]
     {
@@ -217,16 +214,31 @@ public sealed class RulesTrialTests
     }
 
     /// <summary>
-    /// Rule path filters distinguish recursive <c>**</c> globs from direct folder globs.
+    /// Trying a rule on a file judges the code only when the rule's paths take the file in: <c>src/*.cs</c> stops at the
+    /// folder itself and <c>src/**/*.cs</c> reaches every folder below it. The same code breaks the rule in every file.
     /// </summary>
-    [Fact]
-    public void RulePatternsSelectTheIntendedFiles()
+    /// <param name="file">The file the rules are tried on.</param>
+    /// <param name="direct">What the rule for <c>src/*.cs</c> says of the code.</param>
+    /// <param name="recursive">What the rule for <c>src/**/*.cs</c> says of the code.</param>
+    [Theory]
+    [InlineData("src/A.cs", "breaks it", "breaks it")]
+    [InlineData("src/deep/down/B.cs", "not covered", "breaks it")]
+    [InlineData("other/C.cs", "not covered", "not covered")]
+    [InlineData("srcOther/D.cs", "not covered", "not covered")]
+    public void TrialJudgesOnlyTheFilesInThePathsOfTheRule(string file, string direct, string recursive)
     {
-        var recursive = FilterMatchingFiles(_patternFiles, _recursivePattern);
-        var direct = FilterMatchingFiles(_patternFiles, _directPattern);
+        using(var fixture = RulesFixture.Canonical(DirectRule, RecursiveRule))
+        {
+            fixture.Write(file, Visible);
 
-        Assert.Equal(_expectedRecursiveFiles, recursive);
-        Assert.Equal(_expectedDirectFiles, direct);
+            var directTrial = fixture.Commands.Run("rules", "try", "DIRECT", file);
+            var recursiveTrial = fixture.Commands.Run("rules", "try", "RECURSIVE", file);
+
+            Assert.Equal(ExitCode.Passed, directTrial.ExitCode);
+            Assert.Equal(ExitCode.Passed, recursiveTrial.ExitCode);
+            Assert.StartsWith($"{file}(7,9): {direct}: ", directTrial.Output, StringComparison.Ordinal);
+            Assert.StartsWith($"{file}(7,9): {recursive}: ", recursiveTrial.Output, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>
@@ -277,18 +289,5 @@ public sealed class RulesTrialTests
         }
 
         return Assert.Single(matches);
-    }
-
-    private static List<string> FilterMatchingFiles(string[] files, string[] patterns)
-    {
-        var matches = new List<string>();
-
-        foreach(var file in files)
-        {
-            if(PathFilter.Matches(patterns, file))
-                matches.Add(file);
-        }
-
-        return matches;
     }
 }

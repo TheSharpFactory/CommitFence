@@ -152,6 +152,21 @@ internal sealed class FixReviewFixture : IFixService
         Enabled = true
     };
 
+    /// <summary>A code rule of the team that <see cref="CanFix"/> refuses: its finding is reported with its definition, and no fix.</summary>
+    public static RuleDefinition RuleWithNoFix { get; } = new RuleDefinition
+    {
+        Id = "TEAM002",
+        Language = "csharp",
+        ArtifactType = "method",
+        Severity = Severity.Warn,
+        Title = "Methods are documented",
+        Where = Array.Empty<RuleCondition>(),
+        Require = new RuleCondition[] { new RuleCondition("documented", Comparison.Is, new PropertyValue[] { PropertyValue.FromBoolean(true) }) },
+        Forbid = false,
+        Paths = Array.Empty<string>(),
+        Enabled = true
+    };
+
     public static byte[] AfterFirstPlaceOnly
     {
         get { return WithMark(FirstPlaceOnlySource); }
@@ -250,9 +265,10 @@ internal sealed class FixReviewFixture : IFixService
         {
             File = Source,
             Line = 4,
-            RuleId = "TEAM002",
+            RuleId = RuleWithNoFix.Id,
             Severity = Severity.Warn,
-            Message = "A method needs a documentation comment."
+            Message = "A method needs a documentation comment.",
+            Source = FindingSource.CodeRule
         });
         var findings = new List<Finding> { first, second, formatting, team };
         var run = new ReviewRun { Tree = "tree" };
@@ -285,6 +301,8 @@ internal sealed class FixReviewFixture : IFixService
             if(finding.RuleId == "IDE0011")
                 reviewed.Add(finding, new ReviewedRule(BracesRule, null));
         }
+
+        reviewed.Add(team, new ReviewedRule(RuleWithNoFix, null));
 
         return new ReviewResult
         {
@@ -327,7 +345,7 @@ internal sealed class FixReviewFixture : IFixService
         return new Fix(Before, After)
         {
             Repository = request.Repository,
-            File = Source,
+            File = request.File,
             RuleId = "IDE0011",
             Patch = Patch,
             PlacesFixed = 2,
@@ -340,7 +358,7 @@ internal sealed class FixReviewFixture : IFixService
         return new Fix(Before, AfterFirstPlaceOnly)
         {
             Repository = request.Repository,
-            File = Source,
+            File = request.File,
             RuleId = "IDE0011",
             Patch = FirstPlaceOnlyPatch,
             PlacesFixed = 1,
@@ -348,16 +366,17 @@ internal sealed class FixReviewFixture : IFixService
         };
     }
 
-    private Fix FromTheFileOnDisk(FixRequest request)
+    private static Fix FromTheFileOnDisk(FixRequest request)
     {
-        var before = File.ReadAllBytes(PathToSource);
-        var text = File.ReadAllText(PathToSource).ReplaceLineEndings("\n");
+        var path = Path.Combine(request.Repository.WorkFolder, request.File);
+        var before = File.ReadAllBytes(path);
+        var text = File.ReadAllText(path).ReplaceLineEndings("\n");
         var after = text.Replace(FirstPlace, FirstPlaceWithBraces, StringComparison.Ordinal);
 
         return new Fix(before, WithMark(after))
         {
             Repository = request.Repository,
-            File = Source,
+            File = request.File,
             RuleId = "IDE0011",
             Patch = FirstPlaceOnlyPatch,
             PlacesFixed = 1,

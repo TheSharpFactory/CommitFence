@@ -430,28 +430,50 @@ public sealed class UnstagedGitTests
     }
 
     /// <summary>
-    /// The adapter made from a process runner, called through its port, compares with the index git's environment names,
-    /// which is the repository's own here.
+    /// The program reviews what the active index leaves unstaged: both files break the rule in the working folder, each index
+    /// has one of them staged, and the review reports only the other one. Both index files keep their original bytes.
     /// </summary>
     [Fact]
-    public void ThePortComparesWithTheActiveIndex()
+    public void TheProgramReportsWhatTheActiveIndexLeavesUnstaged()
     {
         using(var sandbox = new GitSandbox())
         {
-            var repository = sandbox.CreateRepository("port");
-            var location = LocationOf(repository);
+            var repository = sandbox.CreateRepository("active");
+            var alternate = Path.Combine(sandbox.Root, "alternate-index");
+            var useOwn = new Dictionary<string, string>(StringComparer.Ordinal) { ["GIT_OPTIONAL_LOCKS"] = null };
+            var useAlternate = new Dictionary<string, string>(useOwn, StringComparer.Ordinal) { ["GIT_INDEX_FILE"] = alternate };
 
-            repository.Write("src/Core.cs", Eight);
+            repository.Write("commitfence.json", ReviewSources.Settings(ReviewSources.Team010));
+            repository.Write("src/Left.cs", ReviewSources.Class("Left", ReviewSources.Add));
+            repository.Write("src/Right.cs", ReviewSources.Class("Right", ReviewSources.Add));
             repository.Commit("initial");
-            repository.Write("src/Core.cs", Eight.Replace("three", "THREE", StringComparison.Ordinal));
-            var port = (IUnstagedChanges)new UnstagedGitChanges(sandbox.Runner);
+            File.Copy(IndexOf(repository), alternate);
 
-            var list = port.Read(location, LanguageOf);
+            repository.Write("src/Left.cs", ReviewSources.Class("Left", ReviewSources.SignBad));
+            repository.Write("src/Right.cs", ReviewSources.Class("Right", ReviewSources.SignBad));
+            repository.Git("add", "src/Left.cs");
+            var staged = sandbox.RunGitWith(repository.Folder, useAlternate, "add", "src/Right.cs");
 
-            Assert.True(list.Succeeded, list.Failure);
-            Assert.Equal(new string[] { "src/Core.cs Modified 3-3" }, Describe(list));
-            Assert.Equal(UnstagedGitDiff.IdentityOfIndex(UnstagedGitDiff.ActiveIndexOf(location)), list.IndexIdentity);
+            Assert.True(staged.ExitCode == 0, staged.Error);
+            var ownBefore = HashOf(IndexOf(repository));
+            var alternateBefore = HashOf(alternate);
+
+            var throughOwn = sandbox.RunProgramWith(repository.Folder, useOwn, "review", "--unstaged");
+            var throughAlternate = sandbox.RunProgramWith(repository.Folder, useAlternate, "review", "--unstaged");
+
+            AssertBlocksOnly(throughOwn, "src/Right.cs", "src/Left.cs");
+            AssertBlocksOnly(throughAlternate, "src/Left.cs", "src/Right.cs");
+            Assert.Equal(ownBefore, HashOf(IndexOf(repository)));
+            Assert.Equal(alternateBefore, HashOf(alternate));
         }
+    }
+
+    private static void AssertBlocksOnly(ProcessResult review, string reported, string staged)
+    {
+        Assert.True(review.ExitCode == 1, $"The review ended with {review.ExitCode}: {review.Output}{review.Error}");
+        Assert.Contains(reported + "(7,9): error TEAM010", review.Output, StringComparison.Ordinal);
+        Assert.Contains("1 of 1 files reviewed", review.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain(staged, review.Output, StringComparison.Ordinal);
     }
 
     /// <summary>

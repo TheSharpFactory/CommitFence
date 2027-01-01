@@ -17,13 +17,13 @@ public sealed class UpdateReadingTests
 
     private static readonly ReleaseSelectionCase[] _releaseSelectionCases = new ReleaseSelectionCase[]
     {
-        new ReleaseSelectionCase { Why = "a newer release", Tag = "v9.0.0.0", Running = "1.2.0.3", WithChecksums = true, WithSignature = true, Status = "Available", Installable = true },
-        new ReleaseSelectionCase { Why = "versions are numbers, not text", Tag = "v1.0.10.0", Running = "1.0.9.0", WithChecksums = true, WithSignature = true, Status = "Available", Installable = true },
+        new ReleaseSelectionCase { Why = "a newer release, by its fourth number alone", Tag = "v1.2.0.4", Running = "1.2.0.3", WithChecksums = true, WithSignature = true, Status = "Available", Offered = new Version(1, 2, 0, 4), Installable = true },
+        new ReleaseSelectionCase { Why = "versions are numbers, not text", Tag = "v1.0.10.0", Running = "1.0.9.0", WithChecksums = true, WithSignature = true, Status = "Available", Offered = new Version(1, 0, 10, 0), Installable = true },
         new ReleaseSelectionCase { Why = "the same release", Tag = "v1.2.0.3", Running = "1.2.0.3", WithChecksums = true, WithSignature = true, Status = "UpToDate", Installable = false },
         new ReleaseSelectionCase { Why = "an older release", Tag = "v1.1.8.8", Running = "1.2.0.3", WithChecksums = true, WithSignature = true, Status = "UpToDate", Installable = false },
         new ReleaseSelectionCase { Why = "an older release, as text it would be newer", Tag = "v1.0.9.0", Running = "1.0.10.0", WithChecksums = true, WithSignature = true, Status = "UpToDate", Installable = false },
-        new ReleaseSelectionCase { Why = "no checksums", Tag = "v9.0.0.0", Running = "1.0", WithChecksums = false, WithSignature = true, Status = "Available", Installable = false },
-        new ReleaseSelectionCase { Why = "no signature", Tag = "v9.0.0.0", Running = "1.0", WithChecksums = true, WithSignature = false, Status = "Available", Installable = false }
+        new ReleaseSelectionCase { Why = "no checksums", Tag = "v9.0.0.0", Running = "1.0", WithChecksums = false, WithSignature = true, Status = "Available", Offered = new Version(9, 0, 0, 0), Installable = false },
+        new ReleaseSelectionCase { Why = "no signature", Tag = "v9.0.0.0", Running = "1.0", WithChecksums = true, WithSignature = false, Status = "Available", Offered = new Version(9, 0, 0, 0), Installable = false }
     };
 
     private static readonly FeedFailureCase[] _feedFailureCases = new FeedFailureCase[]
@@ -68,8 +68,7 @@ public sealed class UpdateReadingTests
             var pageUri = result.Release.PageUri == null ? null : result.Release.PageUri.ToString();
 
             Assert.Equal(testCase.Installable, result.Release.CanInstall);
-            Assert.True(UpdateChecker.TryParseVersion(testCase.Tag, out var version));
-            Assert.Equal(version, result.Release.Version);
+            Assert.Equal(testCase.Offered, result.Release.Version);
             Assert.Equal(new Uri(LocalFeed.Address + Package), result.Release.PackageUri);
             Assert.Equal("https://github.com/TheSharpFactory/CommitFence/releases/tag/" + testCase.Tag, pageUri);
             Assert.Equal(testCase.WithChecksums, result.Release.ChecksumsUri != null);

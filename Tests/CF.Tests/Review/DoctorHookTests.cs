@@ -85,8 +85,15 @@ public sealed class DoctorHookTests
             Assert.Equal(testCase.Found, result.Found.ToString());
             Assert.Equal(testCase.Line, DoctorFixtures.ExcerptLineOf(result));
 
-            if(result.Fix != null)
+            if(testCase.Outcome == DoctorOutcome.Fails)
+            {
+                Assert.NotNull(result.Fix);
                 Assert.True(DoctorFixtures.HasCopyTextAction(result.Fix.Actions, HookLine.PrePush));
+            }
+            else
+            {
+                Assert.Null(result.Fix);
+            }
 
             if(string.CompareOrdinal(testCase.Script, FirstCommandHookScript) == 0)
             {
